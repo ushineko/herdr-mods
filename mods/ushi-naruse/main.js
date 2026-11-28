@@ -482,6 +482,8 @@ export default class Chat extends View {
     cx.spawn(async (cx) => {
       while (this.streamLoop === loop && this.terminal()?.status === "working") {
         loop.beat = Date.now();
+        // --lines only here: herdr-core reads a working agent's screen as is (it
+        // scrolls only an idle one, see check()).
         const r = await hc(["read", this.term, "--lines", "80"]).catch(() => null);
         let now = r ? live(r.stdout, kind) : null;
         // ushi-naruse: a reply taller than the screen is seen in parts (no scrollback):
@@ -1010,7 +1012,7 @@ export default class Chat extends View {
   readMode(cx) {
     if (this.current().kind !== "claude") return;
     cx.spawn(async (cx) => {
-      const r = await hc(["read", this.term, "--lines", "3"]).catch(() => null);
+      const r = await hc(["read", this.term]).catch(() => null);
       if (r) { this.mode = { id: modeOf(r.stdout), logged: this.t?.mode }; cx.notify(); }
     });
   }
@@ -1027,7 +1029,7 @@ export default class Chat extends View {
         await hc(["send", this.term, "/permissions"]);
         for (let i = 0; i < 15; i++) {
           await sleep(0.3);
-          const lines = (await hc(["read", this.term, "--lines", "20"])).stdout.split("\n");
+          const lines = (await hc(["read", this.term])).stdout.split("\n");
           const row = lines.map((l) => /^\s*(?:›\s*)?(\d)\.\s+(.*)$/.exec(l)).find((m) => m && mode.match.test(m[2]));
           if (row) { await hc(["keys", this.term, row[1]]); return cx.notify(); }
         }
@@ -1037,7 +1039,7 @@ export default class Chat extends View {
         return cx.notify();
       }
       for (let i = 0; i < 6; i++) {
-        const screen = (await hc(["read", this.term, "--lines", "3"])).stdout;
+        const screen = (await hc(["read", this.term])).stdout;
         if (modeOf(screen) === mode.id) break;
         await hc(["keys", this.term, "shift+tab"]);
         await sleep(0.35);
@@ -1187,7 +1189,7 @@ export default class Chat extends View {
         return cx.notify();
       }
       if (card === "status") {
-        const screen = (await hc(["read", this.term, "--lines", "4"])).stdout;
+        const screen = (await hc(["read", this.term])).stdout;
         const { cat, model, effort } = this.current();
         Object.assign(e, {
           rows: [
@@ -1288,7 +1290,7 @@ export default class Chat extends View {
       while (this.panel === panel) {
         await cx.sleep(400);
         if (this.panel !== panel) break;
-        const r = await hc(["read", this.term, "--lines", "40"]).catch(() => null);
+        const r = await hc(["read", this.term]).catch(() => null);
         const screen = r?.stdout ?? "";
         const tail = screen.split("\n").slice(-30).join("\n");
         const open = DIALOG.test(tail);
@@ -1485,7 +1487,7 @@ export default class Chat extends View {
     if (term?.status === "blocked" || (term && !this.t && term.state === "live" && !started)) {
       this.idleAsk = null;
       cx.spawn(async (cx) => {
-        const r = await hc(["read", this.term, "--lines", "40"]);
+        const r = await hc(["read", this.term]);
         this.screen = r.stdout.replace(/\s+$/, "");
         this.trustFolder();
         this.cacheShown(cx);
@@ -1494,8 +1496,12 @@ export default class Chat extends View {
     } else if (this.t && ["idle", "done"].includes(term?.status) && !this.panelLive()) {
       // A menu the agent opens on its own once a turn ends (an offer, a setup
       // form) doesn't report "blocked": only the screen shows it.
+      // The screen only, never --lines: herdr-core reads an idle full-screen
+      // app's history by scrolling it with the wheel and holds the person's
+      // keys until it has scrolled back (stitch.rs). Claude Code's fullscreen
+      // renderer is one: typing came through in ~1 s bursts (2026-11-28).
       cx.spawn(async (cx) => {
-        const r = await hc(["read", this.term, "--lines", "40"]);
+        const r = await hc(["read", this.term]);
         const screen = r.stdout.replace(/\s+$/, "");
         const ask = menuAtBottom(screen);
         if (!ask && !this.idleAsk) return;
@@ -3050,7 +3056,7 @@ export default class Chat extends View {
       let now = before;
       for (let i = 0; i < 12 && now === before && this.term === term; i++) {
         await cx.sleep(150);
-        const r = await hc(["read", term, "--lines", "40"]).catch(() => null);
+        const r = await hc(["read", term]).catch(() => null);
         if (r) now = r.stdout.replace(/\s+$/, "");
       }
       this.answering = false;
