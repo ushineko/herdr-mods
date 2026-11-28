@@ -6,12 +6,32 @@
 // whose first words name a tool ("⏺ Bash(…)") is a tool call, its output
 // under "⎿"; a "! " line is a shell command typed into it. Codex: the same
 // with "• ", its tool lines naming what it does, output under "└".
-const CLAUDE = { mark: "⏺ ", prompt: /^❯ \S/, run: /^! \S/, tool: /^⏺ [\w.:-]+\(|^⏺ (Read|Searched|Listed|Wrote|Updated|Edited|Fetched|Ran|Called|Found)\b.*\b(file|files|pattern|patterns|lines?|director(y|ies)|command|tools?)\b/ };
+const CLAUDE = { mark: "⏺ ", prompt: /^❯ \S/, run: /^! \S/, tool: /^⏺ [\w.:-]+\(|^⏺ [\w .:-]+ \(MCP\)\(/ };
+// Tools Claude Code names in a call's first line. Any other "name(" first line is a
+// call only if the call ends there ("⏺ parsePrompt() returns…" is a reply).
+const TOOLS = /^⏺ (Bash|Read|Write|Edit|Update|MultiEdit|Glob|Grep|Search|List|LS|WebFetch|Fetch|WebSearch|Web Search|Task|Agent|Explore|Plan|TodoWrite|NotebookEdit|Skill|ToolSearch|Monitor|BashOutput|KillShell)\(|^⏺ [\w .:-]+ \(MCP\)\(/;
 const CODEX = { mark: "• ", prompt: /^› \S/, run: /^\$ \S/, tool: /^• (Running|Ran|Explored|Exploring|Edited|Editing|Read|Reading|Searched|Searching|Called|Calling|Updated Plan|Added|Deleted|Listed|Viewed|Applied|Proposed)\b/ };
 const STATUS = /^• (Working|Waiting|Interrupted)\b/;
 // The full-screen view's one-line summaries of tool calls ("Running 1 shell
-// command…", "Read 2 files"): a command running, not text.
-const SUMMARY = /^(Running|Ran|Reading|Read|Searching|Searched|Listing|Listed|Writing|Wrote|Editing|Edited|Updating|Updated|Fetching|Fetched|Calling|Called|Creating|Created|Stopping|Stopped)\b.*\b(commands?|files?|patterns?|director(y|ies)|tools?|agents?|pages?|tasks?|searches)\b|^\d+ tool calls?\b/i;
+// command…", "Ran 2 shell commands", "Searched for 1 pattern, read 3 files"): a
+// command running, not text. Only that exact form: a verb, a count, a noun, more of
+// the same after commas, an ellipsis or a key hint, nothing else ("…updated both
+// files." is a reply).
+const VERB = "Running|Ran|Reading|Read|Searching|Searched|Listing|Listed|Writing|Wrote|Editing|Edited|Updating|Updated|Fetching|Fetched|Calling|Called|Creating|Created|Stopping|Stopped";
+const NOUN = "commands?|files?|patterns?|director(?:y|ies)|tools?|agents?|pages?|tasks?|searches|times|lines?";
+const ITEM = `(?:${VERB})(?: for| [\\w.-]+)? \\d+ (?:[\\w.-]+ )?(?:${NOUN})`;
+const SUMMARY = new RegExp(`^${ITEM}(?:, ${ITEM})*(?:…|\\.\\.\\.)?(?: \\((?:ctrl|esc)[^)]*\\))?$|^\\d+ tool calls?(?:…)?$`, "i");
+
+// A call's first line, with the lines it wraps onto (up to its output or a blank).
+function isTool(k, head, body) {
+  if (k !== CLAUDE) return k.tool.test(head);
+  if (TOOLS.test(head)) return true;
+  if (!k.tool.test(head)) return false;
+  const stop = body.findIndex((l) => !l.trim() || /^\s*[⎿└]/.test(l));
+  const call = [head, ...body.slice(0, stop < 0 ? body.length : stop)].join(" ")
+    .replace(/\s+·\s+\d+[hms](?: \d+[ms])*$/, "").trim();
+  return /\)$/.test(call);
+}
 
 // ushi-naruse: Claude Code's notices above its message box ("Update available! Run:
 // brew upgrade claude-code") are pushed to the right; a reply is indented 2 columns.
@@ -64,7 +84,14 @@ export function live(screen, kind) {
   if (g >= 0) {
     while (g > 0 && isOut(body[g - 1])) g--;
     let last = g;
-    while (last + 1 < body.length && (isOut(body[last + 1]) || (body[last + 1].trim() && depth(body[last + 1]) > depth(body[g])))) last++;
+    // Its output: "⎿" lines and the lines indented under them, across blank lines
+    // (output can have them); text written after the tool is back at the reply's depth.
+    const under = (l) => isOut(l) || (l.trim() && depth(l) > depth(body[g]));
+    for (let j = last + 1; j < body.length; j++) {
+      if (!body[j].trim()) continue;
+      if (!under(body[j])) break;
+      last = j;
+    }
     const after = body.slice(last + 1);
     const said = after.filter((l) => l.trim());
     if (said.length && said.every((l) => SUMMARY.test(l.trim()))) return runOf(said[said.length - 1].trim(), []);
@@ -78,7 +105,7 @@ export function live(screen, kind) {
       return runOf(title, body.slice(g, last + 1));
     }
   }
-  if (k.run.test(head) || k.tool.test(head)) return runOf(k.run.test(head) ? `$ ${head.slice(2)}` : head.slice(k.mark.length), body);
+  if (k.run.test(head) || isTool(k, head, body)) return runOf(k.run.test(head) ? `$ ${head.slice(2)}` : head.slice(k.mark.length), body);
   // A summary line last in a text block: the tool it's running now.
   const lastLine = [...body].reverse().find((l) => l.trim());
   if (lastLine && SUMMARY.test(lastLine.trim())) return runOf(lastLine.trim(), []);

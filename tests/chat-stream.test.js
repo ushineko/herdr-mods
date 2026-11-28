@@ -31,3 +31,30 @@ test("flat: the screen's rendering of a reply equals the log's Markdown", () => 
   assert.equal(flat(screen), flat(log));
   assert.equal(flat("a hard-wrapped long/path/to/some-\nfile.js"), flat("a hard-wrapped long/path/to/some-file.js"));
 });
+
+const turn = (...lines) => ["❯ do it", "", ...lines].join("\n");
+
+test("live: a reply that starts with a function call is text; a tool's call line is a call", () => {
+  assert.equal(live(turn("⏺ parsePrompt() returns the question it read."), "claude").kind, "text");
+  assert.equal(live(turn("⏺ helper(x) does the rest of it"), "claude").kind, "text");
+  assert.equal(live(turn("⏺ Bash(npm test)"), "claude").kind, "run");
+  assert.equal(live(turn("⏺ Bash(npm test)", "  ⎿  Running…"), "claude").kind, "run");
+  assert.equal(live(turn("⏺ claude-artifacts - get_artifact (MCP)(slug: \"x\")"), "claude").kind, "run");
+  assert.equal(live(turn("⏺ helper(a, b)"), "claude").kind, "run", "an unknown name, the call alone on its line");
+});
+
+test("live: only the summary line's exact form is a running tool", () => {
+  assert.equal(live(turn("⏺ I looked at the code.", "  Ran 2 shell commands"), "claude").kind, "run");
+  assert.equal(live(turn("⏺ Searched for 1 pattern, read 3 files (ctrl+o to expand)"), "claude").kind, "run");
+  assert.equal(live(turn("⏺ Running 1 shell command…"), "claude").kind, "run");
+  assert.equal(live(turn("⏺ That's done: the fix is in and", "  updated both files."), "claude").kind, "text");
+  assert.equal(live(turn("⏺ Read the spec first: it says", "  Read 2 files before the tools are done."), "claude").kind, "text");
+});
+
+test("live: a tool's output runs on across blank lines; text after it is back at the reply's depth", () => {
+  const run = live(turn("⏺ Show the log", "  ⎿  first line", "", "     after a blank"), "claude");
+  assert.equal(run.kind, "run");
+  assert.ok(run.out.includes("after a blank"), JSON.stringify(run.out));
+  const text = live(turn("⏺ Show the log", "  ⎿  first line", "", "     after a blank", "", "  Then I fixed it."), "claude");
+  assert.deepEqual(text, { kind: "text", text: "Then I fixed it." });
+});
