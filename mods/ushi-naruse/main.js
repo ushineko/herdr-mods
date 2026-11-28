@@ -1516,6 +1516,10 @@ export default class Chat extends View {
       this.stream = null; this.streamRaw = null; this.running = null;
       cx.notify();
     }
+    // After the machine slept, timers wake in any order: the log reader gets its 60 s
+    // before it's taken for stopped.
+    if (this.lastCheck && Date.now() - this.lastCheck > 10000) this.beat = Date.now();
+    this.lastCheck = Date.now();
     if (this.file && kind && quiet(this.beat, 60000)) this.start(this.file, machineOf(this.term), kind, cx);
     if (this.locating && quiet(this.locating, 60000)) this.locating = null;
     const sig = term && kind ? `${kind}:${term.foreground?.pid}` : null;
@@ -1620,14 +1624,27 @@ export default class Chat extends View {
     });
   }
 
+  // Reads the session log into a new transcript. The chat keeps showing the one it has
+  // until the new one's first read is in, then swaps (no blank chat while it loads).
+  // The same log read again (a reader restarted) keeps the scroll and what's open;
+  // another log (a /clear, another session) starts at the bottom.
   start(file, on, kind, cx) {
     const gen = ++this.gen;
+    const same = file === this.file && this.t?.kind === kind;
     this.file = file;
-    this.t = new Transcript(kind);
-    this.liveIds = {};
-    this.liveShown = false;
-    this.limit = PAGE; this.grownBy = 0; this.seenCount = null;
-    this.off = 0;
+    const t = new Transcript(kind);
+    if (!this.t) this.t = t;
+    let swapped = this.t === t;
+    const swap = () => {
+      if (!same) {
+        this.liveIds = {};
+        this.liveShown = false;
+        this.limit = PAGE; this.grownBy = 0; this.seenCount = null;
+        this.off = 0;
+      }
+      this.t = t;
+      swapped = true;
+    };
     this.error = null;
     const tail = new Tail(file, on);
     const dir = file.slice(0, Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")));
@@ -1639,8 +1656,9 @@ export default class Chat extends View {
           const lines = await tail.read();
           if (gen !== this.gen) return;
           this.truncated = tail.truncated;
+          for (const l of lines) t.feed(l);
+          if (!swapped) { swap(); this.grew = true; this.cacheShown(cx); cx.notify(); }
           if (lines.length) {
-            for (const l of lines) this.t.feed(l);
             this.grew = true;
             this.cacheShown(cx);
             this.nameSpace();

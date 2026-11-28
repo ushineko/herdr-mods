@@ -52,6 +52,7 @@ export class Transcript {
     this.entries = [];
     this.tools = new Map();
     this.next = 0;
+    this.keys = new Set();
     this.title = null;
     // Messages waiting in Claude Code's own queue (sent while it worked), as its
     // queue operations record them: taken in order, absorbed mid-turn, or popped
@@ -96,8 +97,17 @@ export class Transcript {
     item.error = n.status === "failed" || n.status === "error";
   }
 
+  // An entry is keyed by the log line it came from (Claude Code's uuid, else the
+  // line's time): read again from another offset (a restarted reader, a log past the
+  // 4 MB window), the same entry gets the same key, so the rows open, their heights and
+  // a seek stay on it. A counter only for a line with neither.
   push(entry) {
-    entry.key = `e${this.next++}`;
+    const base = this.lineKey ? `${this.lineKey}-${this.lineN++}` : `e${this.next}`;
+    this.next++;
+    let key = base;
+    for (let n = 1; this.keys.has(key); n++) key = `${base}~${n}`;
+    this.keys.add(key);
+    entry.key = key;
     this.entries.push(entry);
     return entry;
   }
@@ -217,6 +227,9 @@ export class Transcript {
   feed(line) {
     let d;
     try { d = JSON.parse(line); } catch { return; }
+    const id = d.uuid ?? d.timestamp ?? null;
+    this.lineKey = id == null ? null : String(id).replace(/[^\w-]/g, "_");
+    this.lineN = 0;
     if (this.kind === "codex") this.codex(d);
     else this.claude(d);
   }
