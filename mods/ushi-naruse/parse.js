@@ -178,12 +178,11 @@ export class Transcript {
     if (id) this.tools.set(id, item);
   }
 
-  // The last tool call without a result yet (a question or permission prompt asks
-  // about it, herdr-mods spec 025): { name, input }, or null.
+  // The tool calls without a result yet, oldest first (a question or permission
+  // prompt asks about one of them, herdr-mods spec 025): [{ name, input }]. Parallel
+  // calls are asked about in turn, so the one on screen isn't always the last.
   pending() {
-    let last = null;
-    for (const item of this.tools.values()) if (item.result === null && !item.bg) last = item;
-    return last;
+    return [...this.tools.values()].filter((item) => item.result === null && !item.bg);
   }
 
   toolResult(id, content, error, extra) {

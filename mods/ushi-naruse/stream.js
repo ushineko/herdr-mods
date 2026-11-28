@@ -146,3 +146,9 @@ export const streaming = (screen, kind) => {
   const x = live(screen, kind);
   return x?.kind === "text" ? x.text : null;
 };
+
+// A reply as letters and digits only, lower case: the screen's rendering of a reply and
+// the log's Markdown compare equal (link targets and URLs dropped, as the screen may
+// show either; tables, marks and wrapping gone).
+export const flat = (s) => String(s ?? "").replace(/\]\([^)\s]*\)/g, "]").replace(/https?:\/\/\S+/g, "")
+  .replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();

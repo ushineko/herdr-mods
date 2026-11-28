@@ -188,3 +188,29 @@ test("layout: a fenced block in a question (a Mermaid diagram) passes through as
   const md = layout(["Pick a flow:", "```mermaid", "graph LR", "  A[app] --> B[api]", "```", "Which first?"]);
   assert.equal(md, "Pick a flow:\n\n```mermaid\ngraph LR\n  A[app] --> B[api]\n```\n\nWhich first?");
 });
+
+test("withCall: of parallel calls, the one whose whole command is on screen", () => {
+  const rm = parsePrompt(fixture("claude-permission-rm.txt"));
+  const call = { name: "Bash", input: { command: RM } };
+  const other = { name: "Bash", input: { command: "ls -la" } };
+  assert.equal(withCall(rm, [call, other]).call.command, RM);
+  assert.equal(withCall(rm, [other, call]).call.command, RM);
+});
+
+test("withCall: a command that only starts like the one on screen isn't it", () => {
+  const rm = parsePrompt(fixture("claude-permission-rm.txt"));
+  const longer = { name: "Bash", input: { command: RM + " && echo more" } };
+  assert.equal(withCall(rm, [longer]), rm);
+  assert.equal(withCall(rm, [longer, { name: "Bash", input: { command: RM } }]).call.command, RM);
+});
+
+test("withCall: an edit needs more than its basename; two that fit equally change nothing", () => {
+  const q = { options: ["Yes", "No"], lines: ["Edit file", "mods/ushi-naruse/main.js", "  12 + const fresh = text && !this.seen(text);"] };
+  const edit = (file, text) => ({ name: "Edit", input: { file_path: file, old_string: "x", new_string: text } });
+  const right = edit("/Users/me/git/herdr-mods/mods/ushi-naruse/main.js", "const fresh = text && !this.seen(text);");
+  assert.equal(withCall(q, [edit("/Users/me/git/other/main.js", "something else entirely"), right]).call.input, right.input);
+  assert.equal(withCall(q, [edit("/Users/me/git/other/main.js", "something else entirely")]), q);
+  const a = edit("/Users/me/git/herdr-mods/mods/ushi-naruse/main.js", "not on the screen at all");
+  const b = edit("/Users/me/git/herdr-mods/mods/ushi-naruse/main.js", "nor is this one, either");
+  assert.equal(withCall(q, [a, b]), q);
+});

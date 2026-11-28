@@ -27,7 +27,7 @@ import { parsePrompt, choose, menuAtBottom, withCall } from "./prompt.js";
 import { loadCommands, matchCommands } from "./commands.js";
 import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls } from "./sdk.js";
 import { copyText, pasteImage, openFile, pickFiles, imageSize } from "./platform.js";
-import { live, textFromRaw } from "./stream.js";
+import { live, textFromRaw, flat } from "./stream.js";
 import { herdr, chatTab, away, hide, show, adopt, waitWith } from "./backstage.js";
 
 const ASK_FIRST = "Answer the question above first.";
@@ -59,6 +59,8 @@ const tsz = (n) => Math.round(n * SCALE * 10) / 10;
 const termFont = () => Number(settings()?.font_size) || BASE_TEXT;
 const chatFont = () => Number(shared(FONT_KEY)) || termFont();
 const PAGE = 60;
+// A live reply shorter than this (flat) matches a logged one only whole.
+const SHORT = 24;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
 const AGENTS = { claude: "Claude Code", codex: "Codex" };
@@ -212,6 +214,10 @@ export default class Chat extends View {
     this.liveIds = {};
     this.streamN = 0;
     this.liveShown = false;
+    // Live replies the log has had (flat text): never shown live again, though a later
+    // user entry hides them from logged() (a queued message starting the next turn
+    // while the screen still shows the old reply).
+    this.matched = new Set();
     this.limit = PAGE;
     this.open = new Set();
     // ushi-naruse (spec 009): subagent logs being followed and scripts' latest output,
@@ -496,20 +502,20 @@ export default class Chat extends View {
         // Between steps the screen can show nothing new, or only text the chat
         // already has: keep the last command's card rather than drop it and
         // bring one back (the page would jump). New reply text replaces it.
-        const fresh = text && !this.logged(text);
+        const fresh = text && !this.seen(text);
         const run = now?.kind === "run" ? now : fresh ? null : this.running;
         // ushi-naruse: a reply the log doesn't have yet stays while a command runs under
         // it (the screen moves on before the log is written).
-        const shown = text ?? (this.stream && !this.logged(this.stream) ? this.stream : null);
+        const shown = text ?? (this.stream && !this.seen(this.stream) ? this.stream : null);
         if (shown !== this.stream || JSON.stringify(run) !== JSON.stringify(this.running)) {
           this.streamShown(); // a reply now logged takes over its live copy's id
-          this.stream = shown; this.running = run; cx.notify();
+          this.stream = shown; this.running = run; this.streamAt = Date.now(); cx.notify();
         }
         await cx.sleep(350);
       }
       if (this.streamLoop === loop) this.streamLoop = null;
       // ushi-naruse: the last reply stays until the log has it (a few seconds at most).
-      for (let i = 0; i < 15 && !this.streamLoop && this.stream && !this.logged(this.stream); i++) await cx.sleep(350);
+      for (let i = 0; i < 15 && !this.streamLoop && this.stream && !this.seen(this.stream); i++) await cx.sleep(350);
       if (this.streamLoop) return;
       this.streamShown();
       this.stream = null;
@@ -630,19 +636,32 @@ export default class Chat extends View {
         .children(out.map((l) => div().h(LH).flex_none().truncate().child(l || " "))));
   }
 
-  // Whether the log already has this reply text (in this turn).
+  // Whether the log already has this reply text (in this turn). Compared as letters
+  // and digits only (flat): the screen shows the reply as Claude Code renders it
+  // (links as their text, tables drawn, lines wrapped), the log has its Markdown.
   logged(text) {
-    const norm = (x) => (x ?? "").replace(/[\s*_`#>]+/g, " ").trim();
-    // The start or the end: a long reply can be partly off the terminal's screen.
-    const n = norm(text), head = n.slice(0, 80), tail = n.slice(-80);
+    const n = flat(text);
+    if (!n) return null;
+    // The start or the end: a long reply can be partly off the terminal's screen. A
+    // short one whole: its first words ("Now I'll") are in many replies.
+    const short = n.length < SHORT, head = n.slice(0, 80), tail = n.slice(-80);
     const ents = this.t?.entries ?? [];
     for (let i = ents.length - 1; i >= 0 && ents[i].kind !== "user"; i--) {
       if (ents[i].kind !== "assistant" && ents[i].kind !== "thinking") continue;
-      const e = norm(ents[i].text);
+      const e = flat(ents[i].text);
       // ushi-naruse: the matching entry (truthy), so it can take over the live copy's id.
-      if (e.includes(head) || e.includes(tail)) return ents[i];
+      if (short ? e === n : e.includes(head) || e.includes(tail)) {
+        this.matched.add(n);
+        if (this.matched.size > 50) this.matched.delete(this.matched.values().next().value);
+        return ents[i];
+      }
     }
     return null;
+  }
+
+  // Logged now, or logged before this turn's user entry hid it.
+  seen(text) {
+    return !!this.logged(text) || this.matched.has(flat(text));
   }
 
   // The streamed reply, unless the log already has it. Safe to call more than once a
@@ -657,6 +676,7 @@ export default class Chat extends View {
       this.liveShown = false;
       return null;
     }
+    if (this.matched.has(flat(this.stream))) { this.liveShown = false; return null; }
     this.liveShown = true;
     return this.stream;
   }
@@ -1455,6 +1475,13 @@ export default class Chat extends View {
     // but keeps the chat): start it again rather than freeze the chat.
     const quiet = (since, ms) => Date.now() - (since ?? 0) > ms;
     if (kind && term?.status === "working" && (!this.streamLoop || quiet(this.streamLoop.beat, 10000))) this.follow(kind, cx);
+    // A live reply whose loop is gone (a reload mid-turn ends the task, keeps the
+    // chat) would stay forever: drop it once the agent has stopped a while.
+    else if (this.stream && term?.status !== "working" && (!this.streamLoop || quiet(this.streamLoop.beat, 10000)) && quiet(this.streamAt, 6000)) {
+      this.streamShown();
+      this.stream = null; this.streamRaw = null; this.running = null;
+      cx.notify();
+    }
     if (this.file && kind && quiet(this.beat, 60000)) this.start(this.file, machineOf(this.term), kind, cx);
     if (this.locating && quiet(this.locating, 60000)) this.locating = null;
     const sig = term && kind ? `${kind}:${term.foreground?.pid}` : null;

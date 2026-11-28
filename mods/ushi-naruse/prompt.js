@@ -186,12 +186,30 @@ export function layout(lines) {
 
 const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
+// Text with all whitespace gone: a command or path the terminal wrapped mid-word
+// still matches.
+const dense = (s) => String(s ?? "").replace(/\s+/g, "");
+
 // A question read off the screen, filled in from the tool call it asks about (spec 025
-// R1-R3): the call as the agent wrote it, the screen for the choices. `call`: { name,
-// input } of the session log's pending tool call. The screen's question unchanged when
-// the call isn't the one on screen.
-export function withCall(q, call) {
-  if (!q || !call?.name || q.review) return q;
+// R1-R3): the call as the agent wrote it, the screen for the choices. `calls`: the
+// session log's pending tool calls ({ name, input }, or a list of them). The screen's
+// question unchanged unless exactly one call is clearly the one on screen: parallel
+// calls are asked about one at a time, and a call killed mid-way never gets a result.
+export function withCall(q, calls) {
+  if (!q || q.review) return q;
+  let best = null, score = 0, tie = false;
+  for (const call of [calls].flat().filter((c) => c?.name)) {
+    const got = fill(q, call);
+    if (!got || got.score < score) continue;
+    if (got.score > score) { best = got; score = got.score; tie = false; }
+    else if (JSON.stringify(got.call.input) !== JSON.stringify(best.call.input)) tie = true;
+  }
+  return best && !tie ? best.out : q;
+}
+
+// One call against the screen's question: { out, score, call }, or null when it isn't
+// the one asked about.
+function fill(q, call) {
   const shown = q.options.map((o) => o.replace(/ ✓$/, ""));
   if (call.name === "AskUserQuestion") {
     const qs = call.input?.questions ?? [];
@@ -199,28 +217,43 @@ export function withCall(q, call) {
     const one = qs[Math.min(at, qs.length - 1)];
     const opts = one?.options ?? [];
     const of = (o) => opts.find((x) => x.label && (o === x.label || o.startsWith(x.label + " ")));
-    if (!one || !shown.some(of)) return q;
+    const hits = shown.filter(of).length;
+    if (!one || !hits) return null;
     const details = shown.map((o, n) => of(o)?.description ?? q.details?.[n] ?? "");
     const previews = shown.map((o) => of(o)?.preview ?? "");
     const out = { ...q, question: layout(String(one.question ?? "").split("\n")) };
     if (details.some(Boolean)) out.details = details;
     if (previews.some(Boolean)) out.previews = previews;
-    return out;
+    return { out, score: hits, call };
   }
   // A permission prompt: the call's own input, and what else the screen says.
   const i = call.input ?? {};
   const said = (q.lines ?? []).map((l) => l.replace(/^\u0001/, ""));
-  const screen = squash(said.join(" "));
+  const screen = dense(said.join(""));
   const command = typeof i.command === "string" ? i.command : null;
   const file = i.file_path ?? i.notebook_path ?? i.path ?? null;
-  const mine = command ? screen.includes(squash(command).slice(0, 40)) : file ? screen.includes(String(file).split("/").pop()) : false;
-  if (!mine) return q;
+  let score = 0;
+  if (command) {
+    // The whole command: most of ours start with the same `cd <repo> &&`.
+    if (dense(command) && screen.includes(dense(command))) score = 100;
+  } else if (file) {
+    // The path as far back as the screen shows it (Claude Code prints it relative to
+    // its folder), and some of the change: a basename alone (main.js) is in every mod.
+    const parts = String(file).split(/[\\/]/).filter(Boolean);
+    let n = 0;
+    while (n < parts.length && screen.includes(dense(parts.slice(parts.length - n - 1).join("/")))) n++;
+    const text = [i.new_string, i.old_string, i.content].find((x) => typeof x === "string" && x.trim());
+    const line = text?.split("\n").map(dense).find((l) => l.length >= 8);
+    const content = !!line && screen.includes(line);
+    if (n >= 2 || (n >= 1 && content)) score = n + (content ? 10 : 0);
+  }
+  if (!score) return null;
   const cmd = squash(command), about = squash(i.description);
   // The screen's own lines less the call: its title, the command and the description.
   const first = said.findIndex((l) => l.trim());
   const rest = said.filter((l, n) => n !== first && l.trim() && !(command && cmd.includes(squash(l))) && squash(l) !== about);
   const out = { ...q, call: { name: call.name, title: first >= 0 ? said[first].trim() : call.name, command, description: i.description ?? null, file, input: i }, question: rest.map((l) => l.trim()).join("\n\n") };
-  return out;
+  return { out, score, call };
 }
 
 // Terminal-wrapped text as paragraphs.
