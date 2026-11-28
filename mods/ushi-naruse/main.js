@@ -485,6 +485,9 @@ export default class Chat extends View {
   // times a second, until the log has it.
   follow(kind, cx) {
     const loop = (this.streamLoop = { beat: Date.now() });
+    // Nothing live yet: a reply's lines seen in parts join only within this run, not
+    // onto the last turn's.
+    if (!this.stream) this.streamRaw = null;
     cx.spawn(async (cx) => {
       while (this.streamLoop === loop && this.terminal()?.status === "working") {
         loop.beat = Date.now();
@@ -521,6 +524,14 @@ export default class Chat extends View {
         await cx.sleep(350);
       }
       if (this.streamLoop === loop) this.streamLoop = null;
+      // A prompt is up (blocked): the reply that led to it stays, as the log often
+      // hasn't got it yet; the running card goes, the prompt box shows the call. Once
+      // the agent works again, a new loop (started from render) takes over.
+      if (!this.streamLoop && this.terminal()?.status === "blocked") {
+        if (this.running || this.verb) { this.running = null; this.verb = null; cx.notify(); }
+        while (!this.streamLoop && this.terminal()?.status === "blocked") await cx.sleep(350);
+        if (this.streamLoop) return;
+      }
       // ushi-naruse: the last reply stays until the log has it (a few seconds at most).
       for (let i = 0; i < 15 && !this.streamLoop && this.stream && !this.seen(this.stream); i++) await cx.sleep(350);
       if (this.streamLoop) return;
@@ -1511,7 +1522,7 @@ export default class Chat extends View {
     if (kind && term?.status === "working" && (!this.streamLoop || quiet(this.streamLoop.beat, 10000))) this.follow(kind, cx);
     // A live reply whose loop is gone (a reload mid-turn ends the task, keeps the
     // chat) would stay forever: drop it once the agent has stopped a while.
-    else if (this.stream && term?.status !== "working" && (!this.streamLoop || quiet(this.streamLoop.beat, 10000)) && quiet(this.streamAt, 6000)) {
+    else if (this.stream && !["working", "blocked"].includes(term?.status) && (!this.streamLoop || quiet(this.streamLoop.beat, 10000)) && quiet(this.streamAt, 6000)) {
       this.streamShown();
       this.stream = null; this.streamRaw = null; this.running = null;
       cx.notify();
@@ -3420,6 +3431,14 @@ export default class Chat extends View {
     }
     if (term) this.keepAway();
     if (cx && term?.status === "blocked" && (!this.askLoop || Date.now() - this.askLoop.beat > 5000)) cx.timer.after(1, (cx) => this.askWatch(cx));
+    // The live reply follows from the moment the agent works (check() alone would take
+    // up to 2 s: a turn's first lines went unstreamed). A placeholder loop keeps this
+    // from firing again before follow() starts.
+    const working = term?.status === "working" ? agentKind(term) : null;
+    if (cx && working && (!this.streamLoop || Date.now() - this.streamLoop.beat > 10000)) {
+      this.streamLoop = { beat: Date.now() };
+      cx.timer.after(1, (cx) => this.follow(working, cx));
+    }
     // The 2-second check stopped too (see check): start it again.
     if (this.term && cx && Date.now() - (this.checked ?? 0) > 10000) {
       this.checked = Date.now();
