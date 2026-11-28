@@ -1527,8 +1527,9 @@ export default class Chat extends View {
     if (term?.status === "blocked" || (term && !this.t && term.state === "live" && !started)) {
       this.idleAsk = null;
       cx.spawn(async (cx) => {
-        const r = await hc(["read", this.term]);
-        this.screen = r.stdout.replace(/\s+$/, "");
+        const now = await this.readAsk(this.term);
+        if (now === null || this.answering) return;
+        this.screen = now;
         this.trustFolder();
         this.cacheShown(cx);
         cx.notify();
@@ -1541,8 +1542,8 @@ export default class Chat extends View {
       // keys until it has scrolled back (stitch.rs). Claude Code's fullscreen
       // renderer is one: typing came through in ~1 s bursts (2026-11-28).
       cx.spawn(async (cx) => {
-        const r = await hc(["read", this.term]);
-        const screen = r.stdout.replace(/\s+$/, "");
+        const screen = await this.readAsk(this.term);
+        if (screen === null || this.answering) return;
         const ask = menuAtBottom(screen);
         if (!ask && !this.idleAsk) return;
         if (!ask && this.error === ASK_FIRST) this.error = null;
@@ -1568,6 +1569,37 @@ export default class Chat extends View {
     this.trusted = true;
     this.screen = null;
     hc(["keys", this.term, ...choose(q.selected, yes)]);
+  }
+
+  // The agent's screen, read for its question. Reads can finish out of order: only the
+  // last one asked for counts (null for the others, a failed read, or a chat that moved
+  // to another terminal meanwhile).
+  async readAsk(term) {
+    const seq = (this.screenSeq = (this.screenSeq ?? 0) + 1);
+    const r = await hc(["read", term]).catch(() => null);
+    if (!r || seq !== this.screenSeq || term !== this.term) return null;
+    return r.stdout.replace(/\s+$/, "");
+  }
+
+  // While the agent is blocked, its question is read every 350 ms (check() reads every
+  // 2 s): a new prompt, or one answered in the terminal itself, shows within a moment.
+  // Started from render on the change to "blocked"; a loop a reload stopped restarts.
+  askWatch(cx) {
+    if (this.terminal()?.status !== "blocked" || (this.askLoop && Date.now() - this.askLoop.beat < 5000)) return;
+    const loop = (this.askLoop = { beat: Date.now() });
+    cx.spawn(async (cx) => {
+      while (this.askLoop === loop && this.terminal()?.status === "blocked") {
+        loop.beat = Date.now();
+        const now = this.answering ? null : await this.readAsk(this.term);
+        if (now !== null && now !== this.screen && !this.answering && this.askLoop === loop) {
+          this.screen = now;
+          this.trustFolder();
+          cx.notify();
+        }
+        await cx.sleep(350);
+      }
+      if (this.askLoop === loop) this.askLoop = null;
+    });
   }
 
   start(file, on, kind, cx) {
@@ -3079,27 +3111,42 @@ export default class Chat extends View {
     const text = this.ownAnswer.value().trim(), at = this.typing;
     if (!text || !at) return;
     this.ownAnswer.set_value("");
-    this.answer(choose(at.from, at.n).slice(0, -1), cx, text);
+    this.answer(choose(at.from, at.n).slice(0, -1), cx, text, true);
   }
 
   // Keys for the agent's question, the question kept on screen (dimmed) until its
   // terminal shows the next screen: a form stays "blocked" from one question to the
   // next, so nothing else would read it soon.
-  answer(keys, cx, text = null) { // text: an answer typed for "Type something."
+  // pick: the keys pick a choice of the question as drawn (moves counted from its
+  // selection), so they go only if the terminal still asks that, selection and all;
+  // otherwise the chat shows what it asks now. Plain keys (↑ ↓ Enter Esc) always go.
+  answer(keys, cx, text = null, pick = false) { // text: an answer typed for "Type something."
     const before = this.screen, term = this.term;
     this.typing = null;
     this.answering = true;
     cx.notify();
     cx.spawn(async (cx) => {
+      if (pick) {
+        const sig = (screen) => { const q = parsePrompt(screen); return q ? JSON.stringify([q.question, q.options, q.selected]) : null; };
+        const fresh = await this.readAsk(term);
+        if (fresh !== null && sig(fresh) !== sig(before)) {
+          this.answering = false;
+          if (this.term === term) this.screen = fresh;
+          notify({ title: "The question changed", body: "Nothing was sent: pick again from what it asks now", level: "warning", timeout: 4000 });
+          return cx.notify();
+        }
+      }
       if (keys.length) await hc(["keys", term, ...keys]).catch(() => null);
       // Your own answer: typed into the choice's field and sent (hc send presses Enter;
       // --force, as the agent is blocked on this very question).
       if (text) await hc(["send", "--force", term, text]).catch(() => null);
+      // The next screen: a question again, or the agent moving on. A half-drawn one
+      // in between (no menu yet, still "blocked") would show as a raw terminal dump.
       let now = before;
-      for (let i = 0; i < 12 && now === before && this.term === term; i++) {
+      const drawing = (s) => s === before || (!parsePrompt(s) && !menuAtBottom(s) && this.terminal()?.status === "blocked");
+      for (let i = 0; i < 12 && drawing(now) && this.term === term; i++) {
         await cx.sleep(150);
-        const r = await hc(["read", term]).catch(() => null);
-        if (r) now = r.stdout.replace(/\s+$/, "");
+        now = (await this.readAsk(term)) ?? now;
       }
       this.answering = false;
       // The next screen; a menu the agent opened on its own is asked again whether it's
@@ -3131,13 +3178,14 @@ export default class Chat extends View {
       .child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).font_semibold().text_size(tsz(12.5)).text_color(t.blocked).child(title))
         .child(this.button("go-term2", "Show terminal", (_e, cx) => this.showTerminal(cx), t)))
-      .when(Boolean(q), (el) => el.child(this.questionView(q, "choice", (n, cx) => this.answer(choose(q.selected, n), cx), t)))
+      .when(Boolean(q), (el) => el.child(this.questionView(q, "choice", (n, cx) => this.answer(choose(q.selected, n), cx, null, true), t)))
       // The screen as it is: its lines are the terminal's width, so it scrolls sideways.
+      .when(!q && !lines.length, (el) => el.child(div().text_size(tsz(12)).text_color(t.dim).child("Reading the question off the terminal…")))
       .when(!q && lines.length > 0, (el) => el.child(div().id("screen-x").w_full().min_w(0).overflow_x_scrollbar().text_size(tsz(11.5)).text_color(t.muted)
         .when(Boolean(mono), (d) => d.font_family(mono))
         .child(this.markdown("screen", "~~~~text\n" + lines.slice(-24).join("\n") + "\n~~~~"))))
       .child(h_flex().gap(6).flex_wrap()
-        .when(!q, (el) => el.child(key("up", "↑")).child(key("down", "↓"))
+        .when(!q && lines.length > 0, (el) => el.child(key("up", "↑")).child(key("down", "↓"))
           .when(form, (el) => el.child(key("left", "←")).child(key("right", "→")))
           .child(key("enter", "Enter")))
         .child(key("esc", "Esc")));
@@ -3320,6 +3368,7 @@ export default class Chat extends View {
       cx.timer.after(1, (cx) => { const mine = this.myPane(); if (mine && !this.termHidden(mine)) this.hideTerminal(mine, cx); });
     }
     if (term) this.keepAway();
+    if (cx && term?.status === "blocked" && (!this.askLoop || Date.now() - this.askLoop.beat > 5000)) cx.timer.after(1, (cx) => this.askWatch(cx));
     // The 2-second check stopped too (see check): start it again.
     if (this.term && cx && Date.now() - (this.checked ?? 0) > 10000) {
       this.checked = Date.now();
