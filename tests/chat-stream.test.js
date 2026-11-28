@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { live, flat, spinnerVerb } from "../mods/ushi-naruse/stream.js";
+import { live, flat, spinnerVerb, runMatches } from "../mods/ushi-naruse/stream.js";
 
 const RULE = "─".repeat(60);
 const box = [RULE, "❯ ", RULE, "  ⏵⏵ bypass permissions on (shift+tab to cycle)"];
@@ -65,4 +65,17 @@ test("spinnerVerb: Claude Code's spinner word while it works, not a finished tur
   assert.equal(spinnerVerb(["✻ Worked for 2m 55s · done 12:29 PM", "", "· Herding cats… (3s)", ...box].join("\n")), "Herding cats", "a custom verb, spaces and all");
   assert.equal(spinnerVerb(["⏺ Galloping… (a reply, not the spinner)", "✻ Worked for 2m 55s · done 12:29 PM", ...box].join("\n")), null);
   assert.equal(spinnerVerb(""), null);
+});
+
+test("runMatches: the running card is the logged call it shows", () => {
+  const bash = { name: "Bash", summary: "Write \"one\" to a.txt", input: { command: "echo one > /tmp/naruse-probe/a.txt", description: "Write \"one\" to a.txt" } };
+  // Claude Code's full-screen view: the description as the title, "$ command" under it.
+  assert.ok(runMatches(live(turn("⏺ Write \"one\" to a.txt", "  ⎿  $ echo one > /tmp/naruse-probe/a.txt"), "claude"), bash));
+  // The classic view: Bash(command).
+  assert.ok(runMatches({ title: "Bash(echo one > /tmp/naruse-probe/a.txt)", out: [] }, { ...bash, summary: "", input: { command: bash.input.command } }));
+  // A read, its path shown relative.
+  assert.ok(runMatches({ title: "Read(mods/ushi-naruse/main.js)", out: [] }, { name: "Read", summary: "/Users/me/git/herdr-mods/mods/ushi-naruse/main.js", input: { file_path: "/Users/me/git/herdr-mods/mods/ushi-naruse/main.js" } }));
+  // Another call: no.
+  assert.ok(!runMatches({ title: "Write \"two\" to b.txt", out: ["$ echo two > /tmp/naruse-probe/b.txt"] }, bash));
+  assert.ok(!runMatches(null, bash));
 });

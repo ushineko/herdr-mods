@@ -27,7 +27,7 @@ import { parsePrompt, choose, menuAtBottom, withCall } from "./prompt.js";
 import { loadCommands, matchCommands } from "./commands.js";
 import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls } from "./sdk.js";
 import { copyText, pasteImage, openFile, pickFiles, imageSize } from "./platform.js";
-import { live, textFromRaw, flat, spinnerVerb } from "./stream.js";
+import { live, textFromRaw, flat, spinnerVerb, runMatches } from "./stream.js";
 import { herdr, chatTab, away, hide, show, adopt, waitWith } from "./backstage.js";
 
 const ASK_FIRST = "Answer the question above first.";
@@ -623,10 +623,27 @@ export default class Chat extends View {
     }));
   }
 
+  // The log's tool call the running card is the screen's copy of: the newest call of
+  // this turn the card shows (runMatches), or null (the log hasn't got it yet). That
+  // call is drawn once: as the card, under the log's title.
+  runCall() {
+    if (!this.running) return null;
+    const ents = this.t?.entries ?? [];
+    for (let i = ents.length - 1; i >= 0 && ents[i].kind !== "user"; i--) {
+      const e = ents[i];
+      if (e.kind !== "tools") continue;
+      for (let n = e.items.length - 1; n >= 0; n--) if (!e.items[n].bg && runMatches(this.running, e.items[n])) return { key: e.key, item: e.items[n] };
+    }
+    return null;
+  }
+
   // The command or tool running now, with its output so far, as the terminal
-  // shows it.
-  runningView(t) {
+  // shows it. item: its call in the log, if known: the card takes the log's title,
+  // and stops spinning once the log has the call's result.
+  runningView(t, item = null) {
     const r = this.running;
+    const title = item ? `${item.name}${item.summary ? " · " + item.summary : ""}` : r.title;
+    const done = Boolean(item) && item.result !== null;
     const mono = settings().font_family;
     // Always the same height, its lines never wrapping: the page doesn't move.
     // A line's height follows the text size: a fixed 17 px cut off the bottoms of the
@@ -635,8 +652,9 @@ export default class Chat extends View {
     const out = r.out.slice(-LINES);
     return v_flex().w_full().gap(6).px(12).py(9).rounded(10).border_1().border_color(t.border).bg(t.surface)
       .child(h_flex().h(Math.ceil(tsz(12.5) * 1.6)).gap(8).items_center()
-        .child(div().flex_none().text_color(t.working).frames(SPINNER, 90))
-        .child(div().flex_1().min_w(0).truncate().text_size(tsz(12.5)).font_medium().when(Boolean(mono), (d) => d.font_family(mono)).child(r.title))
+        .child(done ? div().flex_none().text_color(item.error ? t.blocked : t.dim).child(item.error ? "✕" : "✓")
+          : div().flex_none().text_color(t.working).frames(SPINNER, 90))
+        .child(div().flex_1().min_w(0).truncate().text_size(tsz(12.5)).font_medium().when(Boolean(mono) && !item, (d) => d.font_family(mono)).child(title))
         .when(Boolean(r.time), (el) => el.child(div().flex_none().text_size(tsz(11.5)).text_color(t.dim).child(r.time))))
       .child(v_flex().h(LINES * LH + 12).px(10).py(6).rounded(6).bg(t.background).overflow_hidden().justify_end()
         .text_size(tsz(11.5)).text_color(t.muted).when(Boolean(mono), (d) => d.font_family(mono))
@@ -2638,13 +2656,17 @@ export default class Chat extends View {
 
   tools(e, t, last) {
     const open = this.open.has(e.key);
+    // The call the running card shows: one call alone is the card; in a group, the
+    // card sits under the row (or in the call's place when the group is open).
+    const at = this.running && this.runAt?.key === e.key ? this.runAt.item : null;
+    if (at && e.items.length === 1) return this.runningView(t, at);
     const names = [...new Set(e.items.map((i) => i.name))];
     const one = e.items.length === 1 ? e.items[0] : null;
     const label = one ? `${one.name}${one.summary ? " · " + one.summary : ""}` : `${e.items.length} tool calls · ${names.join(", ")}`;
     // ushi-naruse (spec 009): background work runs until Claude Code reports it ended,
     // busy terminal or not.
     const background = e.items.some((i) => i.bg?.status === "running");
-    const running = background || (last && e.items.some((i) => i.result === null && !i.bg) && this.terminal()?.status === "working");
+    const running = background || (last && e.items.some((i) => i.result === null && !i.bg && i !== at) && this.terminal()?.status === "working");
     const failed = e.items.some((i) => i.error);
     const progress = this.progressOf(one ?? e.items.find((i) => i.bg?.status === "running") ?? {});
     const over = one?.bg && one.bg.status !== "running" ? one.bg : null;
@@ -2663,7 +2685,8 @@ export default class Chat extends View {
         .when(running, (el) => el.child(div().flex_none().text_color(t.working).frames(SPINNER, 90)))
         .when(failed, (el) => el.child(div().flex_none().text_color(t.blocked).child(one?.bg ? one.bg.status : "error"))))
       .when(!open && thumbs.length > 0, (el) => el.child(h_flex().pl(16).gap(6).children(thumbs.map((i) => this.img(i.ref, t, 160, 110)))))
-      .when(open, (el) => el.children(e.items.map((i, n) => this.tool(e.key, n, i, t))));
+      .when(!open && Boolean(at), (el) => el.child(this.runningView(t, at)))
+      .when(open, (el) => el.children(e.items.map((i, n) => (i === at ? this.runningView(t, at) : this.tool(e.key, n, i, t)))));
   }
 
   tool(key, n, i, t) {
@@ -2940,6 +2963,8 @@ export default class Chat extends View {
     // The live reply, decided before the rows are drawn: it settles which reply holds
     // which element id this frame.
     const live = this.streamShown();
+    // The running card's call in the log, drawn once, as the card (tools()).
+    this.runAt = this.runCall();
     if (this.tracing) this.trace(shown, live);
     if (this.seek) this.seekRow(shown);
     let lastUser = -1;
@@ -2975,7 +3000,7 @@ export default class Chat extends View {
       .child(v_flex().id("after-last-user").w_full().gap(16).on_size_change((size) => { this.afterH = size.height; })
         .children(tail.map((e, n) => this.measured(e, this.entry(this.drawnAs(e), t, head.length + n === shown.length - 1))))
         .when(Boolean(live), (el) => el.child(this.entry({ kind: "assistant", text: live, key: `streaming-${this.streamN}` }, t, true)))
-        .when(Boolean(this.running), (el) => el.child(this.runningView(t)))
+        .when(Boolean(this.running) && !this.runAt, (el) => el.child(this.runningView(t)))
         .children(this.pending.map((p, i) => this.queued(p, i, t))))
 ;
 

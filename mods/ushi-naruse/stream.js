@@ -191,3 +191,16 @@ export function spinnerVerb(screen) {
   }
   return null;
 }
+
+// Whether the running card read off the screen (live() "run": its title, its output)
+// shows this logged tool call: the call's description, command, path or the like is on
+// the card. Paths compare by their last two parts (the screen shows them relative).
+export function runMatches(run, item) {
+  if (!run || !item) return false;
+  const seen = flat([run.title, ...(run.out ?? []).slice(0, 2)].join(" "));
+  const i = item.input ?? {};
+  return [item.summary, i.description, i.command, i.file_path, i.path, i.pattern, i.url, i.query]
+    .filter((x) => typeof x === "string" && x.trim())
+    .map((x) => { const line = x.split("\n")[0]; return flat(/^[~/]|^[A-Za-z]:[\\/]/.test(line) ? line.split(/[\\/]/).slice(-2).join("/") : line).slice(0, 60); })
+    .some((c) => c.length >= 6 && seen.includes(c));
+}
