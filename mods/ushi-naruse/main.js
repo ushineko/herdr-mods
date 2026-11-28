@@ -298,6 +298,9 @@ export default class Chat extends View {
         { keystroke: "down", action: "chat_menu_down", context: "ChatPanel > Input" },
         { keystroke: "left", action: "chat_menu_left", context: "ChatPanel > Input" },
         { keystroke: "right", action: "chat_menu_right", context: "ChatPanel > Input" },
+        // The message box indents on Tab (an action, which runs before key listeners):
+        // Tab picks in a menu or takes Claude's suggestion first (tabTakes), else indents.
+        ...["ChatMenu", "ChatMenuNav", "ChatPanel", "ChatHistory"].map((c) => ({ keystroke: "tab", action: "chat_menu_tab", context: `${c} > Input` })),
       ]);
     } catch {}
 
@@ -875,6 +878,14 @@ export default class Chat extends View {
           .child(div().flex_1().min_w(0).truncate().text_size(tsz(13)).text_color(i === e.sel ? t.foreground : t.muted).child(`:${x.name}:`));
       }))
       .child(div().px(10).pt(4).pb(2).text_size(tsz(11)).text_color(t.dim).child("↑↓ choose · Tab or Enter pick · Esc close")));
+  }
+
+  // Whether Tab is the chat's (a menu's pick, the panel, Claude's suggestion) rather
+  // than the message box's indent.
+  tabTakes() {
+    if (this.mentionMenu() || this.emojiMenu() || this.slash()) return true;
+    if (this.panelLive()) return true;
+    return Boolean(this.suggestion) && !this.input.value().trim();
   }
 
   // The panel takes the keys while the message box is empty.
@@ -3176,6 +3187,7 @@ export default class Chat extends View {
         .on_action("chat_menu_down", (_e, cx) => this.menuKey({ keystroke: "down" }, cx))
         .on_action("chat_menu_left", (_e, cx) => this.menuKey({ keystroke: "left" }, cx))
         .on_action("chat_menu_escape", (_e, cx) => this.menuKey({ keystroke: "escape" }, cx))
+        .on_action("chat_menu_tab", (_e, cx) => { if (this.tabTakes()) this.menuKey({ keystroke: "tab" }, cx); else cx.propagate(); })
         .on_action("chat_menu_right", (_e, cx) => this.menuKey({ keystroke: "right" }, cx))
         .on_key_down((e, cx) => this.menuKey(e, cx))
         .child(Textarea.new(this.input).w_full().px(16).pt(14).pb(6).border_0().bg(t.background).text_size(tsz(13.5)).text_color(t.foreground)
