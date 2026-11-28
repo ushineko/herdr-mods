@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { live, flat } from "../mods/ushi-naruse/stream.js";
+import { live, flat, spinnerVerb } from "../mods/ushi-naruse/stream.js";
 
 const RULE = "─".repeat(60);
 const box = [RULE, "❯ ", RULE, "  ⏵⏵ bypass permissions on (shift+tab to cycle)"];
@@ -57,4 +57,12 @@ test("live: a tool's output runs on across blank lines; text after it is back at
   assert.ok(run.out.includes("after a blank"), JSON.stringify(run.out));
   const text = live(turn("⏺ Show the log", "  ⎿  first line", "", "     after a blank", "", "  Then I fixed it."), "claude");
   assert.deepEqual(text, { kind: "text", text: "Then I fixed it." });
+});
+
+test("spinnerVerb: Claude Code's spinner word while it works, not a finished turn's line", () => {
+  const box = ["", "─".repeat(20), "❯ ", "─".repeat(20)];
+  assert.equal(spinnerVerb(["⏺ A reply", "", "✳ Concocting… (1m 4s · ↓ 4.9k tokens · thought for 1s)", "  ⎿  Tip: x", ...box].join("\n")), "Concocting");
+  assert.equal(spinnerVerb(["✻ Worked for 2m 55s · done 12:29 PM", "", "· Herding cats… (3s)", ...box].join("\n")), "Herding cats", "a custom verb, spaces and all");
+  assert.equal(spinnerVerb(["⏺ Galloping… (a reply, not the spinner)", "✻ Worked for 2m 55s · done 12:29 PM", ...box].join("\n")), null);
+  assert.equal(spinnerVerb(""), null);
 });

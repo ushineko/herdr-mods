@@ -179,3 +179,15 @@ export const streaming = (screen, kind) => {
 // show either; tables, marks and wrapping gone).
 export const flat = (s) => String(s ?? "").replace(/\]\([^)\s]*\)/g, "]").replace(/https?:\/\/\S+/g, "")
   .replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+
+// Claude Code's spinner word while it works, off its status line above the message
+// box ("✢ Galloping… (49s · ↓ 3.3k tokens)"): "Galloping", or null. Its spinnerVerbs
+// setting picks the words.
+export function spinnerVerb(screen) {
+  const lines = String(screen ?? "").split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = /^[·✢✳✶✻✽*] (\p{L}[\p{L}\p{N}'’ -]{0,40}?)… \(/u.exec(lines[i]);
+    if (m) return m[1];
+  }
+  return null;
+}

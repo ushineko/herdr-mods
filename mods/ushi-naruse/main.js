@@ -27,7 +27,7 @@ import { parsePrompt, choose, menuAtBottom, withCall } from "./prompt.js";
 import { loadCommands, matchCommands } from "./commands.js";
 import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls } from "./sdk.js";
 import { copyText, pasteImage, openFile, pickFiles, imageSize } from "./platform.js";
-import { live, textFromRaw, flat } from "./stream.js";
+import { live, textFromRaw, flat, spinnerVerb } from "./stream.js";
 import { herdr, chatTab, away, hide, show, adopt, waitWith } from "./backstage.js";
 
 const ASK_FIRST = "Answer the question above first.";
@@ -489,6 +489,10 @@ export default class Chat extends View {
         // scrolls only an idle one, see check()).
         const r = await hc(["read", this.term, "--lines", "80"]).catch(() => null);
         let now = r ? live(r.stdout, kind) : null;
+        // Claude Code's spinner word ("Galloping"), yours if its spinnerVerbs setting
+        // says so: drawn on the working line.
+        const verb = r && kind === "claude" ? spinnerVerb(r.stdout) : null;
+        if (verb !== this.verb && (verb || !r)) { this.verb = verb; cx.notify(); }
         // ushi-naruse: a reply taller than the screen is seen in parts (no scrollback):
         // the part on screen joins what the chat had; without an overlap, it keeps that,
         // rather than show less (your message dropped back into view, R15).
@@ -521,6 +525,7 @@ export default class Chat extends View {
       this.stream = null;
       this.streamRaw = null;
       this.running = null;
+      this.verb = null;
       cx.notify();
     });
   }
@@ -1671,11 +1676,13 @@ export default class Chat extends View {
     return i.bg?.kind === "shell" && out?.length ? out[out.length - 1] : null;
   }
 
-  // The working line over the message box: what Claude Code reports it is doing. When
-  // that is background work ("1 shell still running") or the chat knows of some, a
-  // click opens the dialog of what runs in the background (shellsDialog).
+  // The working line over the message box: Claude Code's spinner word and what it
+  // reports it is doing. When that is background work ("1 shell still running") or the
+  // chat knows of some, a click opens the dialog of what runs in the background
+  // (shellsDialog).
   workingLine(term, t) {
-    const msg = term.report?.msg || "Working…";
+    const said = term.report?.msg, verb = this.verb ? `${this.verb}…` : null;
+    const msg = said && verb ? `${verb} · ${said}` : said || verb || "Working…";
     const known = this.t?.background().length ?? 0;
     const opens = known > 0 || /\b(still running|shells?|background)\b/i.test(msg);
     return h_flex().id("working-line").w_full().max_w(COLUMN).px(6).gap(8).items_center().text_size(tsz(12)).text_color(t.muted)
