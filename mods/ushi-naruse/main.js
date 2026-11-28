@@ -1626,7 +1626,7 @@ export default class Chat extends View {
     this.t = new Transcript(kind);
     this.liveIds = {};
     this.liveShown = false;
-    this.limit = PAGE;
+    this.limit = PAGE; this.grownBy = 0; this.seenCount = null;
     this.off = 0;
     this.error = null;
     const tail = new Tail(file, on);
@@ -1959,7 +1959,15 @@ export default class Chat extends View {
       this.matches = ents.length;
       return { start: Math.max(0, ents.length - 200), ents };
     }
-    return { start: Math.max(0, ents.length - this.limit), ents };
+    // Scrolled up, no row drops off the top as new ones arrive: the content's height
+    // then changes only by what was added below, which on_size_change makes up for,
+    // so what's being read stays put. Back at the bottom (where nothing above shows
+    // or moves), those extra rows go again.
+    const n = ents.length;
+    if (this.off > 0 && this.seenCount != null && n > this.seenCount) { this.limit += n - this.seenCount; this.grownBy = (this.grownBy ?? 0) + n - this.seenCount; }
+    else if (this.off <= 0 && this.grownBy) { this.limit = Math.max(PAGE, this.limit - this.grownBy); this.grownBy = 0; }
+    this.seenCount = n;
+    return { start: Math.max(0, n - this.limit), ents };
   }
 
   openSearch(cx) {
