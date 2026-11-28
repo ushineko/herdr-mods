@@ -1657,6 +1657,7 @@ export default class Chat extends View {
       swapped = true;
     };
     this.error = null;
+    this.followTasks(gen, on, cx);
     const tail = new Tail(file, on);
     const dir = file.slice(0, Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")));
     this.beat = Date.now();
@@ -1680,10 +1681,7 @@ export default class Chat extends View {
           this.error = String(e?.message ?? e);
           cx.notify();
         }
-        // ushi-naruse (spec 009): subagents' and scripts' progress, every 2 s while any runs.
-        const busy = await this.readTasks(on).catch(() => false);
-        if (gen !== this.gen) return;
-        if (busy) cx.notify();
+        const busy = this.tasksBusy;
         if (on) await sleep(cx, 1500);
         else {
           const w = (this.watches[dir] ??= watchFolder(dir).catch(() => sleep(cx, 3000)).finally(() => {
@@ -1695,33 +1693,50 @@ export default class Chat extends View {
     });
   }
 
+  // ushi-naruse (spec 009): subagents' and scripts' progress, every 2 s, in a loop of
+  // its own: reading several (on another machine, an ssh round trip each) used to hold
+  // up the conversation's own log, read in the same loop.
+  followTasks(gen, on, cx) {
+    cx.spawn(async (cx) => {
+      while (gen === this.gen) {
+        const busy = await this.readTasks(on).catch(() => false);
+        if (gen !== this.gen) return;
+        this.tasksBusy = busy;
+        if (busy) cx.notify();
+        await sleep(cx, 2000);
+      }
+    });
+  }
+
   // ushi-naruse (spec 009): reads what running subagents and background scripts have
   // done (their logs and output files, on the agent's machine), and a finished
-  // script's output once its row is opened. True while anything runs.
+  // script's output once its row is opened, all at once. True while anything runs.
   async readTasks(on) {
     const t = this.t;
     if (!t || t.kind !== "claude" || !this.file) return false;
     const dir = this.file.replace(/\.jsonl$/, "") + "/subagents";
     const working = this.terminal()?.status === "working";
     let busy = false;
+    const jobs = [];
     for (const e of t.entries) {
       if (e.kind !== "tools") continue;
       for (const i of e.items) {
         const agent = i.name === "Agent" || i.name === "Task";
         if (agent && (i.bg ? i.bg.status === "running" : i.result === null && working)) {
           busy = true;
-          await this.followSubagent(i, dir, on);
+          jobs.push(this.followSubagent(i, dir, on));
         }
         if (i.bg?.kind !== "shell" || !i.bg.output) continue;
         if (i.bg.status === "running") {
           busy = true;
-          await this.readOutput(i, on);
+          jobs.push(this.readOutput(i, on));
         } else if (this.open.has(e.key) && !this.outputs[i.id]?.final) {
-          await this.readOutput(i, on);
-          if (this.outputs[i.id]) this.outputs[i.id].final = true;
+          jobs.push(this.readOutput(i, on).then(() => { if (this.outputs[i.id]) this.outputs[i.id].final = true; }));
         }
       }
     }
+    // One read per task per round (a task's Tail is never read twice at once).
+    await Promise.all(jobs.map((j) => j.catch(() => {})));
     return busy;
   }
 
