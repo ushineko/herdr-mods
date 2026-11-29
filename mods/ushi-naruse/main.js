@@ -669,7 +669,7 @@ export default class Chat extends View {
     const out = r.out.slice(-LINES);
     return v_flex().w_full().gap(6).px(12).py(9).rounded(10).border_1().border_color(t.border).bg(t.surface)
       .child(h_flex().h(Math.ceil(tsz(12.5) * 1.6)).gap(8).items_center()
-        .child(done ? div().flex_none().text_color(item.error ? t.blocked : t.dim).child(item.error ? "✕" : "✓")
+        .child(done ? div().flex_none().text_color(item.error ? t.blocked : t.dim).child(item.error ? "✕" : item.stopped ? "■" : "✓")
           : div().flex_none().text_color(t.working).frames(SPINNER, 90))
         .child(div().flex_1().min_w(0).truncate().text_size(tsz(12.5)).font_medium().when(Boolean(mono) && !item, (d) => d.font_family(mono)).child(title))
         .when(Boolean(r.time), (el) => el.child(div().flex_none().text_size(tsz(11.5)).text_color(t.dim).child(r.time))))
@@ -2728,6 +2728,9 @@ export default class Chat extends View {
     const background = e.items.some((i) => i.bg?.status === "running");
     const running = background || (last && e.items.some((i) => i.result === null && !i.bg && i !== at) && this.terminal()?.status === "working");
     const failed = e.items.some((i) => i.error);
+    // Calls you stopped (declined at the prompt, interrupted while running): how many.
+    const stopped = e.items.filter((i) => i.stopped);
+    const stopWord = stopped.length ? `${one ? "" : stopped.length + " "}${[...new Set(stopped.map((i) => i.stopped))].join(", ")}` : null;
     const progress = this.progressOf(one ?? e.items.find((i) => i.bg?.status === "running") ?? {});
     const over = one?.bg && one.bg.status !== "running" ? one.bg : null;
     const thumbs = e.items.flatMap((i) => i.images);
@@ -2743,6 +2746,7 @@ export default class Chat extends View {
         .when(Boolean(over) && !failed, (el) => el.child(div().flex_none().text_color(over.status === "completed" ? t.dim : t.blocked)
           .child(`${over.status === "completed" ? "done" : over.status}${over.ended && over.started ? " · " + elapsed(over.ended - over.started) : ""}`)))
         .when(running, (el) => el.child(div().flex_none().text_color(t.working).frames(SPINNER, 90)))
+        .when(Boolean(stopWord), (el) => el.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.border).text_color(t.muted).child(stopWord)))
         .when(failed, (el) => el.child(div().flex_none().text_color(t.blocked).child(one?.bg ? one.bg.status : "error"))))
       .when(!open && thumbs.length > 0, (el) => el.child(h_flex().pl(16).gap(6).children(thumbs.map((i) => this.img(i.ref, t, 160, 110)))))
       .when(!open && Boolean(at), (el) => el.child(this.runningView(t, at)))
@@ -2759,7 +2763,10 @@ export default class Chat extends View {
       .on_mouse_down("right", (ev, cx) => this.openMenu(ev, { kind: "tool", item: i }, cx))
       .child(h_flex().gap(6).text_size(tsz(TOOL_TEXT))
         .child(div().flex_none().font_semibold().text_color(t.muted).child(i.name))
-        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(i.summary)))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(i.summary))
+        // Which call of the group it was: stopped by you, or failed.
+        .when(Boolean(i.stopped), (el) => el.child(div().flex_none().text_color(t.muted).child(i.stopped)))
+        .when(i.error && !i.bg, (el) => el.child(div().flex_none().text_color(t.blocked).child("error"))))
       .when(Boolean(i.bg?.summary || progress), (el) => el.child(div().text_size(tsz(TOOL_TEXT)).text_color(i.bg?.status && !["running", "completed"].includes(i.bg.status) ? t.blocked : t.dim)
         .child(progress ?? i.bg.summary)))
       .when(i.images.length > 0, (el) => el.child(h_flex().flex_wrap().gap(6).children(i.images.map((im) => this.img(im.ref, t, 280, 200)))))

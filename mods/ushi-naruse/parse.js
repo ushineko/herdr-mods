@@ -207,7 +207,19 @@ export class Transcript {
       if (p?.type === "image" && p.source?.data) item.images.push({ data: p.source.data, ext: extOf(p.source.media_type) });
       if (p?.type === "input_image") { const img = fromDataUrl(p.image_url); if (img) item.images.push(img); }
     }
-    const text = stripAnsi(toText(content));
+    let text = stripAnsi(toText(content));
+    // Stopped by you, not failed: declined at its permission prompt (its result is only
+    // Claude Code's instruction to Claude), or interrupted while it ran (Esc: its output
+    // so far, then an abort note).
+    if (extra === "User rejected tool use") {
+      Object.assign(item, { stopped: "declined", result: "", error: false });
+      return;
+    }
+    if (done?.interrupted === true) {
+      item.stopped = "interrupted";
+      text = text.replace(/\s*<error>Command was aborted before completion<\/error>\s*$/, "");
+      error = false;
+    }
     // ushi-naruse: a background launch's result is only Claude Code's own note
     // ("Async agent launched…"): the row runs until its task notification.
     const launch = launchOf(item.name, text);
