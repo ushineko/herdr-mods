@@ -42,7 +42,8 @@ headless browser and shows Markdown and PDF in a tab.
 - R2 **Temporary, then kept.** An export is built in the app home's cache
   (`data/ushi-naruse/exports/<time>/`); exports over a day old go when the next is
   made. After it opens, a bar under the conversation offers **Keep…** and
-  **Discard**. Keep opens a dialog in the chat: a folder (typed; `~` is the home;
+  **Discard**. Discard closes its viewer tab and deletes it; a new export does
+  the same to the last one if it wasn't kept. Keep opens a dialog in the chat: a folder (typed; `~` is the home;
   made if missing; the last one used is remembered, else `~/docs`) and a name
   (default `<chat>-<YYYY-MM-DD-HHMM>`; `.pdf` added; characters a file name can't
   hold become `-`). The export is copied there; a name already taken gets `-2`,

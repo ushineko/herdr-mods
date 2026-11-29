@@ -2352,6 +2352,8 @@ export default class Chat extends View {
   // machine's own screen: people may be using this window from elsewhere.
   exportChat(format, cx) {
     if (!this.t || this.exporting) return;
+    // The last export, not kept, goes with its tab: one temporary export at a time.
+    if (this.lastExport) this.discardExport(cx);
     this.exporting = format;
     notify({ title: `Exporting the chat as ${format === "pdf" ? "PDF" : "Markdown"}…`, timeout: 2500 });
     cx.notify();
