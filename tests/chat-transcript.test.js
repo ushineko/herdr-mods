@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // parse.js imports its shared helpers from ./lib/, as install.sh lays the mod out:
 // the same layout in a scratch folder.
 const dir = mkdtempSync(join(tmpdir(), "naruse-parse-"));
 cpSync(new URL("../mods/ushi-naruse/parse.js", import.meta.url), join(dir, "parse.js"));
 cpSync(new URL("../lib", import.meta.url), join(dir, "lib"), { recursive: true });
-const { Transcript } = await import(join(dir, "parse.js"));
+const { Transcript } = await import(pathToFileURL(join(dir, "parse.js")).href);
 
 const line = (uuid, type, content) => JSON.stringify({ uuid, type, timestamp: "2026-11-28T12:00:00.000Z", message: { role: type, content } });
 const LOG = [
