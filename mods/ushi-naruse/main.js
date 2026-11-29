@@ -18,7 +18,7 @@ import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-ta
 import { contextMeter } from "./lib/chat-context.js";
 import { MERMAID_SH, MERMAID_WINDOWS, mermaidTheme, mermaidFailure } from "./lib/mermaid.js";
 import { powershell, win } from "./lib/powershell.js";
-import { chatMarkdown, chatHtml, exportSlug, exportFolderName, mermaidSources, PLACE_SH, PLACE_WINDOWS } from "./lib/chat-export.js";
+import { markdownHead, markdownBody, htmlRows, htmlPage, exportSlug, exportFolderName, mermaidSources, expandHome, cleanName, PLACE_SH, PLACE_WINDOWS } from "./lib/chat-export.js";
 import { PRINT_SH, PRINT_WINDOWS } from "./lib/html-pdf.js";
 import { openInViewer } from "./lib/open.js";
 import { parseDiff } from "./lib/diff.js";
@@ -140,6 +140,12 @@ async function readBase64(path) {
   return r.stdout.trim();
 }
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp" };
+// Entries made into export text at once (spec 026), between pauses.
+const EXPORT_CHUNK = 20;
+// Exports not kept are temporary: those over a day old go when the next one is made.
+const pruneExports = (root) => (WINDOWS
+  ? ps("if (Test-Path -LiteralPath $args[0]) { Get-ChildItem -LiteralPath $args[0] -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }", win(root))
+  : exec("sh", ["-c", '[ -d "$1" ] && find "$1" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec rm -rf {} +; true', "prune", root])).catch(() => null);
 // A folder taken away, on this computer.
 const removeFolder = (path) => (WINDOWS ? ps("Remove-Item -LiteralPath $args[0] -Recurse -Force -ErrorAction SilentlyContinue", win(path)) : exec("rm", ["-rf", path])).catch(() => null);
 // The last part of a path, either separator.
@@ -2341,21 +2347,22 @@ export default class Chat extends View {
 
   // ushi-naruse (spec 026): the whole chat as Markdown (its pictures and diagrams in a
   // files/ folder beside it) or as one PDF (pictures inlined, printed by the headless
-  // browser), in a new folder inside the one people pick; then opened in a viewer tab.
-  // Built under the app home (where a mod may write) and moved there when done.
+  // browser), built in the cache and opened in a viewer tab at once; a bar in the chat
+  // then offers to keep it (keepDialog), copied where people say. Nothing asks the
+  // machine's own screen: people may be using this window from elsewhere.
   exportChat(format, cx) {
     if (!this.t || this.exporting) return;
+    this.exporting = format;
+    notify({ title: `Exporting the chat as ${format === "pdf" ? "PDF" : "Markdown"}…`, timeout: 2500 });
+    cx.notify();
     cx.spawn(async (cx) => {
-      const parent = await pickFolder({ prompt: `Export the chat as ${format === "pdf" ? "PDF" : "Markdown"} into…` }).catch(() => null);
-      if (!parent) return;
-      this.exporting = format;
-      notify({ title: `Exporting the chat as ${format === "pdf" ? "PDF" : "Markdown"}…`, timeout: 2500 });
-      cx.notify();
-      const stamp = Date.now(), staging = `${appHome()}/${CACHE}/export-${stamp}`, page = `${appHome()}/${CACHE}/export-${stamp}.html`;
+      const root = `${appHome()}/${CACHE}/exports`, stamp = Date.now(), dir = `${root}/${stamp}`, page = `${dir}/print.html`;
       try {
+        await pruneExports(root);
         const entries = [...this.t.entries], at = new Date(), title = this.t.title ?? "";
         const base = exportSlug(title), kind = this.current().kind;
-        await fs.mkdir(format === "md" ? `${staging}/files` : staging, { recursive: true });
+        const out = format === "md" ? `${dir}/${base}` : dir;
+        await fs.mkdir(format === "md" ? `${out}/files` : out, { recursive: true });
         // Every picture and diagram, cached or drawn now if the chat hasn't shown it yet.
         const pictures = new Map(), diagrams = new Map();
         for (const e of entries) for (const img of [...(e.images ?? []), ...(e.items ?? []).flatMap((i) => i.images ?? [])]) {
@@ -2369,12 +2376,20 @@ export default class Chat extends View {
           if (d?.abs) diagrams.set(source, { abs: d.abs, data: null });
         }
         const o = { title, kind, at, card: (e) => this.cardFigures(e) };
+        // The text is made EXPORT_CHUNK entries at a time, with a pause between: the app
+        // stops a script that runs too long at once (a long chat did, 2026-11-29).
+        const parts = async (make) => {
+          const all = [];
+          for (let i = 0; i < entries.length; i += EXPORT_CHUNK) { all.push(...make(entries.slice(i, i + EXPORT_CHUNK))); await cx.sleep(1); }
+          return all;
+        };
         let file;
         if (format === "md") {
-          for (const { abs } of [...pictures.values(), ...diagrams.values()]) await copyPath(abs, `${staging}/files/${baseName(abs)}`);
+          for (const { abs } of [...pictures.values(), ...diagrams.values()]) await copyPath(abs, `${out}/files/${baseName(abs)}`);
           const href = (p) => (p ? `files/${baseName(p.abs)}` : null);
-          file = `${base}.md`;
-          await fs.writeFile(`${staging}/${file}`, chatMarkdown(entries, { ...o, picture: (img) => href(pictures.get(img.ref)), diagram: (src) => href(diagrams.get(src)) }));
+          const mo = { ...o, picture: (img) => href(pictures.get(img.ref)), diagram: (src) => href(diagrams.get(src)) };
+          file = `${out}/${base}.md`;
+          await fs.writeFile(file, [markdownHead(mo), ...(await parts((es) => markdownBody(es, mo)))].join("\n\n") + "\n");
         } else {
           const inline = new Map();
           for (const p of [...pictures.values(), ...diagrams.values()]) {
@@ -2382,28 +2397,102 @@ export default class Chat extends View {
             if (data) inline.set(p, `data:${MIME[p.abs.split(".").pop().toLowerCase()] ?? "image/png"};base64,${data}`);
           }
           const src = (p) => (p ? inline.get(p) ?? null : null);
-          await fs.writeFile(page, chatHtml(entries, { ...o, picture: (img) => src(pictures.get(img.ref)), diagram: (s) => src(diagrams.get(s)) }));
-          file = `${base}.pdf`;
-          const [program, args] = WINDOWS ? powershell(PRINT_WINDOWS, win(page), win(`${staging}/${file}`)) : ["sh", ["-c", PRINT_SH, "print", page, `${staging}/${file}`]];
+          const ho = { ...o, picture: (img) => src(pictures.get(img.ref)), diagram: (s) => src(diagrams.get(s)) };
+          await fs.writeFile(page, htmlPage(ho, await parts((es) => htmlRows(es, ho))));
+          file = `${out}/${base}.pdf`;
+          const [program, args] = WINDOWS ? powershell(PRINT_WINDOWS, win(page), win(file)) : ["sh", ["-c", PRINT_SH, "print", page, file]];
           const r = await exec(program, args, { timeout: 180000 });
+          await fs.unlink(page).catch(() => {});
           if (r.code !== 0) throw new Error(/__no_browser__/.test(r.stderr) ? "No browser to print with: install Chrome or Chromium (Edge on Windows)" : r.stderr.trim().split("\n").pop() || "The PDF wasn't made");
         }
-        const [program, args] = WINDOWS ? powershell(PLACE_WINDOWS, win(staging), win(parent), exportFolderName(title, at))
-          : ["sh", ["-c", PLACE_SH, "place", staging, parent, exportFolderName(title, at)]];
-        const r = await exec(program, args, { timeout: 60000 });
-        if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "Couldn't move the export there");
-        const folder = r.stdout.trim().split("\n").pop();
-        openInViewer(cx, { path: `${folder}/${file}` });
-        notify({ title: "Chat exported", body: folder, timeout: 5000 });
+        openInViewer(cx, { path: file });
+        // What Keep copies: the Markdown's folder, or the PDF.
+        this.lastExport = { format, src: format === "md" ? out : file, file, name: exportFolderName(title, at) };
       } catch (err) {
         notify({ title: "Export failed", body: String(err?.message ?? err), level: "warning", timeout: 8000 });
+        await removeFolder(dir);
       } finally {
-        await removeFolder(staging);
-        await fs.unlink(page).catch(() => {});
         this.exporting = null;
         cx.notify();
       }
     });
+  }
+
+  // The bar under the conversation after an export: keep it, or let it go.
+  exportBar(t) {
+    const x = this.lastExport;
+    const button = (id, label, action, primary) => div().id(id).flex_none().px(10).py(3).rounded(6).cursor_pointer()
+      .border_1().border_color(primary ? t.accent : t.border).text_size(tsz(12)).text_color(primary ? t.accent : t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(action).child(label);
+    return h_flex().flex_none().mx(12).mb(6).px(12).py(6).gap(8).items_center().rounded(8).bg(t.surface).border_1().border_color(t.border)
+      .child(div().flex_1().min_w(0).truncate().text_size(tsz(12)).text_color(t.muted)
+        .child(`${x.format === "pdf" ? "PDF" : "Markdown"} export open in a viewer tab. It's temporary until you keep it.`))
+      .child(button("export-keep", "Keep…", (_e, cx) => this.openKeep(cx), true))
+      .child(button("export-discard", "Discard", (_e, cx) => { this.lastExport = null; cx.notify(); }));
+  }
+
+  openKeep(cx) {
+    let last = null;
+    try { last = localStorage.getItem("exportFolder"); } catch {}
+    this.keepFolder ??= InputState.new({ placeholder: "Folder, e.g. ~/docs" });
+    this.keepName ??= InputState.new({ placeholder: "Name" });
+    this.keepFolder.set_value(last || "~/docs");
+    this.keepName.set_value(this.lastExport.name);
+    this.keeping = true;
+    this.keepName.focus();
+    cx.notify();
+  }
+
+  // Copies the export where people said: <folder>/<name>.pdf, or the Markdown's folder
+  // as <folder>/<name>/. The folder is made if missing and remembered for next time.
+  keep(cx) {
+    const x = this.lastExport;
+    if (!x || this.keepBusy) return;
+    const typed = this.keepFolder.value().trim() || "~";
+    const folder = expandHome(typed, home());
+    const ext = x.format === "pdf" ? ".pdf" : "";
+    const name = cleanName(this.keepName.value(), x.name, ext);
+    this.keepBusy = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const [program, args] = WINDOWS ? powershell(PLACE_WINDOWS, win(x.src), win(folder), name, ext) : ["sh", ["-c", PLACE_SH, "place", x.src, folder, name, ext]];
+        const r = await exec(program, args, { timeout: 60000 });
+        if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "Couldn't copy it there");
+        try { localStorage.setItem("exportFolder", typed); } catch {}
+        notify({ title: "Export kept", body: r.stdout.trim().split("\n").pop(), timeout: 6000 });
+        this.keeping = false;
+        this.lastExport = null;
+      } catch (err) {
+        notify({ title: "Couldn't keep the export", body: String(err?.message ?? err), level: "warning", timeout: 8000 });
+      } finally {
+        this.keepBusy = false;
+        cx.notify();
+      }
+    });
+  }
+
+  keepDialog(t) {
+    const close = (cx) => { this.keeping = false; cx.notify(); };
+    const field = (label, state) => v_flex().gap(4)
+      .child(div().text_size(tsz(11.5)).text_color(t.dim).child(label))
+      .child(Input.new(state).w_full().h(30).px(10).rounded(8).border_1().border_color(t.input).bg(t.background).text_size(tsz(12.5)));
+    const button = (id, label, action, primary) => div().id(id).flex_none().px(12).py(5).rounded(6).cursor_pointer()
+      .border_1().border_color(primary ? t.accent : t.border).text_size(tsz(12.5)).text_color(primary ? t.accent : t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(action).child(label);
+    const pdf = this.lastExport?.format === "pdf";
+    return div().id("keep-backdrop").absolute().top(0).left(0).right(0).bottom(0).bg("#00000088")
+      .flex().flex_col().items_center().justify_center().p(32)
+      .on_mouse_down("left", (_e, cx) => close(cx))
+      .child(v_flex().id("keep-dialog").w_full().max_w(520).p(16).gap(12).rounded(12)
+        .border_1().border_color(t.border).bg(t.popover).text_color(t.foreground).text_size(tsz(13)).shadow_lg()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(div().font_semibold().child(pdf ? "Keep the PDF" : "Keep the Markdown export"))
+        .child(field("Folder on the computer running this window (made if missing)", this.keepFolder))
+        .child(field(pdf ? "Name (.pdf is added)" : "Name (a folder with the .md and its pictures)", this.keepName))
+        .child(h_flex().gap(8).justify_end()
+          .child(button("keep-cancel", "Cancel", (_e, cx) => close(cx)))
+          .child(button("keep-save", this.keepBusy ? "Saving…" : "Save", (_e, cx) => this.keep(cx), true))));
   }
 
   // A usage card's figures as the chat draws them, for an export (spec 026); the
@@ -3607,6 +3696,8 @@ export default class Chat extends View {
       .on_size_change((size) => { this.rootSize = size; })
       .on_key_down((e, cx) => {
         if (this.ctx && e.key === "escape") { this.ctx = null; cx.notify(); }
+        else if (this.keeping && e.key === "escape") { this.keeping = false; cx.notify(); cx.stop_propagation(); }
+        else if (this.keeping && e.key === "enter") { this.keep(cx); cx.stop_propagation(); }
         else if (this.shells && e.key === "escape") { this.shells = false; cx.notify(); cx.stop_propagation(); }
       })
       .key_context("ChatRoot")
@@ -3619,10 +3710,13 @@ export default class Chat extends View {
           .hover((s) => s.opacity(0.88)).on_click(() => this.closeChat()).child("Close chat"))))
       .when(!this.dialog, (el) => el.child(this.header(term, t))
         .child(h_flex().flex_1().min_h(0)
-          .child(v_flex().flex_1().min_w(0).h_full().child(this.body(t)).child(this.footer(term, t)))
+          .child(v_flex().flex_1().min_w(0).h_full().child(this.body(t))
+            .when(Boolean(this.lastExport), (el) => el.child(this.exportBar(t)))
+            .child(this.footer(term, t)))
           .when(this.side.open, (el) => el.child(this.sidePane(t)))))
       .when(this.dialog, (el) => el.child(this.newChat(t)).child(this.footer(term, t)))
       .when(Boolean(this.shells) && !this.dialog, (el) => el.child(this.shellsDialog(t)))
+      .when(Boolean(this.keeping) && !this.dialog, (el) => el.child(this.keepDialog(t)))
       // Last, so it draws over the conversation (R14).
       .when(Boolean(this.ctx), (el) => { const m = this.renderMenu(t); return m ? el.child(m) : el; });
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatMarkdown, chatHtml, exportSlug, exportFolderName, fenceFor, mermaidSources, toolInput } from "../lib/chat-export.js";
+import { chatMarkdown, chatHtml, expandHome, cleanName, PLACE_SH, exportSlug, exportFolderName, fenceFor, mermaidSources, toolInput } from "../lib/chat-export.js";
 
 const at = new Date(2026, 10, 28, 9, 5);
 const pic = { data: "AAAA", ext: "png", ref: "p1" };
@@ -92,4 +92,29 @@ test("chat-export: a usage card's figures come from the caller", () => {
   const md = chatMarkdown([e], { ...o(() => null, () => null), card: () => ({ title: "Usage", subtitle: "max plan", head: ["", ""], rows: [["This week", "40%"]] }) });
   assert.ok(md.includes("**Usage** · max plan") && md.includes("| This week | 40% |"));
   assert.ok(chatMarkdown([{ ...e, loading: true }], o(() => null, () => null)).trim().endsWith("Claude chat.*"), "a card still loading is left out");
+});
+
+test("chat-export: a folder and name as typed", () => {
+  assert.equal(expandHome("~/docs", "/home/u"), "/home/u/docs");
+  assert.equal(expandHome("~", "/home/u"), "/home/u");
+  assert.equal(expandHome(" /srv/x ", "/home/u"), "/srv/x");
+  assert.equal(expandHome("~\\docs", "C:\\Users\\u"), "C:\\Users\\u\\docs");
+  assert.equal(cleanName("lag fix.pdf", "x", ".pdf"), "lag fix");
+  assert.equal(cleanName("a/b:c*?", "x"), "a-b-c--");
+  assert.equal(cleanName(" . ", "fallback"), "fallback");
+});
+
+test("chat-export: keeping copies a PDF or a Markdown folder, made if missing, never over another", { skip: process.platform === "win32" }, async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readdirSync, existsSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const d = mkdtempSync(`${tmpdir()}/naruse-keep-`);
+  writeFileSync(`${d}/chat.pdf`, "%PDF");
+  mkdirSync(`${d}/md/files`, { recursive: true }); writeFileSync(`${d}/md/chat.md`, "# x"); writeFileSync(`${d}/md/files/p.png`, "png");
+  const place = (src, name, ext) => execFileSync("sh", ["-c", PLACE_SH, "place", src, `${d}/kept/sub`, name, ext]).toString().trim();
+  assert.equal(place(`${d}/chat.pdf`, "lag", ".pdf"), `${d}/kept/sub/lag.pdf`);
+  assert.equal(place(`${d}/chat.pdf`, "lag", ".pdf"), `${d}/kept/sub/lag-2.pdf`);
+  assert.equal(place(`${d}/md`, "lag", ""), `${d}/kept/sub/lag`);
+  assert.deepEqual(readdirSync(`${d}/kept/sub/lag`).sort(), ["chat.md", "files"]);
+  assert.ok(existsSync(`${d}/chat.pdf`), "the temporary export stays for the open tab");
 });

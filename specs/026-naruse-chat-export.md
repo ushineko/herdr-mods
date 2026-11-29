@@ -24,7 +24,11 @@ headless browser and shows Markdown and PDF in a tab.
 - **What goes in:** everything the chat shows, in its order. Tool calls go in
   **in full** (input, output, change, marks), whether or not they're expanded on
   screen. Thinking and notes go in as shown, set apart as on screen.
-- **Where:** a folder picker each time; the export goes into a new folder in it.
+- **Where:** ~~a folder picker each time~~ (2026-11-29: the system picker opens on
+  the machine running the window, and people may be using it from elsewhere). The
+  export is built in a temporary folder and opened in a viewer tab at once; a bar
+  in the chat offers **Keep**, which asks for a folder and a name in the chat and
+  copies it there.
 - **Markdown:** the `.md` and everything it shows (pictures, diagrams) in its own
   folder. **PDF:** one self-contained file.
 - The result opens in a viewer tab.
@@ -34,9 +38,14 @@ headless browser and shows Markdown and PDF in a tab.
 - R1 **Menu.** "Export as Markdown…" and "Export as PDF…" end every right-click
   menu in the chat (after a separator), and make up the menu on a right-click in
   the chat's empty space. Not in the side chat (its menu has no export).
-- R2 **Folder.** `pickFolder` asks where; cancelled, nothing happens. The export
-  goes into a new folder there, `<chat>-<YYYY-MM-DD-HHMM>` (the chat's title as
-  a file-name-safe slug, else `chat`); a name already taken gets `-2`, `-3`.
+- R2 **Temporary, then kept.** An export is built in the app home's cache
+  (`data/ushi-naruse/exports/<time>/`); exports over a day old go when the next is
+  made. After it opens, a bar under the conversation offers **Keep…** and
+  **Discard**. Keep opens a dialog in the chat: a folder (typed; `~` is the home;
+  made if missing; the last one used is remembered, else `~/docs`) and a name
+  (default `<chat>-<YYYY-MM-DD-HHMM>`; `.pdf` added; characters a file name can't
+  hold become `-`). The export is copied there; a name already taken gets `-2`,
+  `-3`. Enter saves, Esc cancels. Nothing opens on the machine's own screen.
 - R3 **Content.** The whole transcript (not only the rows loaded on screen; not
   the search's filter), in order, with the chat's title and the export time at
   the top:
@@ -51,16 +60,19 @@ headless browser and shows Markdown and PDF in a tab.
     as a text block; "error", "declined", "interrupted"; a background task's
     status and summary; its pictures;
   - cards: their title and figures as a table; command output as a text block.
-- R4 **Markdown.** `<folder>/<chat>.md`, pictures and diagrams in
-  `<folder>/files/`, linked relatively; no absolute or cache paths in the file.
-- R5 **PDF.** `<folder>/<chat>.pdf`, self-contained: HTML styled like the chat
+- R4 **Markdown.** A folder holding `<chat>.md`, its pictures and diagrams in
+  `files/`, linked relatively; no absolute or cache paths in the file. Kept as
+  `<folder>/<name>/`.
+- R5 **PDF.** One file, kept as `<folder>/<name>.pdf`, self-contained: HTML styled like the chat
   (your messages as bubbles, thinking dimmed, tool calls in monospace boxes,
   diffs coloured), pictures inlined as data, printed by the headless browser
   (`lib/html-pdf.js`: Chrome, Chromium or Puppeteer's chrome-headless-shell on
   macOS and Linux; Edge or Chrome on Windows). The HTML is printed from a
-  temporary folder and removed after. No browser: a notice says so, and no PDF.
-- R6 **Preview.** The result opens in a viewer tab (`openInViewer`); a notice
-  says where it was written.
+  temporary folder and removed after. The text is made 20 entries at a time with a
+  pause between (the app stops a script that runs too long at once), and Markdown's
+  emphasis looks at most 300 characters ahead (unbounded, it was quadratic). No browser: a notice says so, and no PDF.
+- R6 **Preview.** The result opens in a viewer tab (`openInViewer`) as soon as
+  it's made; keeping it says where it was copied.
 - R7 **Cross-platform.** macOS, Linux and Windows; pictures copied and written
   by each platform's program (`sh`/PowerShell), as `cache()` does.
 
@@ -72,8 +84,9 @@ keeps its copy of the browser lookup).
 
 - [ ] AC1 Both menu items end the entry menus and make up the empty-space menu
       (R1); the side chat's menu has neither.
-- [ ] AC2 Cancelling the folder picker writes nothing; two exports in a minute
-      get two folders (R2).
+- [ ] AC2 An export opens in a viewer tab with the Keep bar; Discard leaves
+      nothing outside the cache; Keep twice with one name gives `name` and
+      `name-2`; a missing folder is made (R2).
 - [x] AC3 Unit tests (`lib/chat-export.js`): every entry kind and tool shape of
       R3 comes out in Markdown and HTML; pictures and diagrams are linked to
       `files/` in Markdown and inlined in HTML; HTML is escaped (a reply with
@@ -99,6 +112,11 @@ keeps its copy of the browser lookup).
   picture inlined); the print and place scripts on Linux (Chromium) and Windows
   (Edge). Not yet checked in a window: the menu, the folder picker, the viewer
   tab (AC1, AC2, AC5, AC6).
+- 2026-11-29: the first real export (njv-cachyos, used from elsewhere) opened
+  the system's folder picker on that machine's screen, then was stopped by the
+  app's script time limit (`inlineHtml`'s bold pattern, quadratic on unmatched
+  `**`/`__`) without a notice. Now: no picker (R2, the Keep dialog), bounded
+  emphasis patterns, the text made in parts with pauses.
 
 ## E2E
 
