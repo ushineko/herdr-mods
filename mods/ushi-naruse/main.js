@@ -588,7 +588,10 @@ export default class Chat extends View {
     const parts = splitCode(e.text ?? "");
     if (parts.length === 1 && parts[0].md != null) return div().w_full().child(this.markdown(e.key, e.text));
     return v_flex().w_full().gap(8).children(parts.map((p, n) => {
-      if (p.md != null) return div().w_full().child(this.markdown(`${e.key}-${n}`, p.md));
+      // The first text keeps the reply's own id: a live reply is one text (the screen
+      // shows code without fences), and the logged one that replaces it keeps that
+      // element, its height and all, instead of a new one that jumps for a frame.
+      if (p.md != null) return div().w_full().child(this.markdown(n === 0 ? e.key : `${e.key}-${n}`, p.md));
       const id = `${e.key}-${n}`;
       const done = this.copied === id;
       // ushi-naruse: a Mermaid block drawn (click: open it to zoom), "drawing…", or its
