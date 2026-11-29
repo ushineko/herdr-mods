@@ -1,12 +1,15 @@
 // Chat sessions (spec 008): naruse's chat mod (vendored as mods/chat) in a tab of
-// its own, the chat its only pane, over an agent that runs in a shell with no
-// pane (operator, 2026-11-25: the pane + was clicked in stays out of it).
+// its own, over an agent that runs in a shell started with no pane (operator,
+// 2026-11-25: the pane + was clicked in stays out of it). The agent then becomes
+// the chat's partner (spec 027): a member of the chat's stack on a fork window,
+// else in a settled tab of its own, as the chat's Hide terminal leaves it.
 //
 // The agent's shell carries CHAT_LABEL=<chat pane> once the chat pane exists, so
 // it ends when the chat (or its tab) is closed (sweep).
 
 import { knownAgents, exec, hc, panes, spaces, terminals, run, window, notify, shared, setShared } from "herdr";
 import { chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, newChatId, ID_LABEL, returnTab, SHOWN_KEY, CHAT_LABEL, HIDDEN_LABEL, OWNER_LABEL, AGENT_LOOKUP, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
+import { nativeHere } from "./lib/native-stack.js";
 import * as S from "./stack.js";
 
 const where = (base) => {
@@ -69,7 +72,9 @@ export async function open(pane, base, command, name) {
 
 /**
  * The same from the tab bar's +: `command` in a pane-less shell on machine `on`, in
- * `cwd` (null: that machine's home), and a new tab in `space` holding only the chat.
+ * `cwd` (null: that machine's home), a new tab in `space` holding the chat, and the
+ * agent as its partner (spec 027). The chat names its tab after the conversation
+ * while the tab keeps `name` (props.tabName).
  */
 export async function openIn(space, on, cwd, command, name) {
   let r;
@@ -82,20 +87,53 @@ export async function openIn(space, on, cwd, command, name) {
   try { addr = JSON.parse(r.stdout).address; } catch { return fail(r); }
   await hc(["send", addr, command]);
   const id = await idFor(addr);
-  await openChat(addr, () => run("tab.new", { ...(space ? { space } : {}), name, mod: "ushi-naruse", props: { terminal: addr, id } }), [CHAT_LABEL]);
+  const chat = await openChat(addr, () => run("tab.new", { ...(space ? { space } : {}), name, mod: "ushi-naruse", props: { terminal: addr, id, tabName: name } }), [CHAT_LABEL]);
+  if (chat) await partner(addr, chat);
   return addr;
 }
 
+// A new tab id, as herdr makes them.
+const newTabId = () => "tb" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+
+/**
+ * Gives a new chat's pane-less agent `addr` a place beside chat pane `chat` (a panes()
+ * entry), so the strip shows them as one (spec 027). A fork window, the chat in this
+ * window's own space: the agent joins the chat's stack after it (spec 023 D3), the
+ * chat still shown. Elsewhere (the released app, another machine's space): the agent
+ * is labelled into a new settled tab of the chat's space with chat.tab naming the
+ * chat's, which is where the chat's Hide terminal leaves a terminal (spec 021).
+ */
+async function partner(addr, chat) {
+  if (nativeHere(chat)) {
+    run("terminal.keep", { terminal: addr, place: "stack", pane: chat.pane, focus: false });
+    let agent = null;
+    for (let i = 0; i < 30 && !agent; i++) { await pause(); agent = panes().find((p) => p.terminal === addr && p.stack); }
+    if (agent?.stack?.shown) run("pane.show", { pane: chat.pane });
+    return;
+  }
+  const space = spaces().find((s) => s.tabs?.some((t) => t.id === chat.tab))?.id;
+  if (!space) return;
+  const tab = newTabId(), m = machinePart(addr);
+  await hc(["label", addr, `${HIDDEN_LABEL}=${localId(chat.tab)}`, `herdr.space=${localId(space)}`, `herdr.tab=${tab}`]);
+  // Herdr adopts it on its next look: settle the tab once it exists.
+  for (let i = 0; i < 30; i++) {
+    await pause();
+    if (spaces().some((s) => s.tabs?.some((t) => t.id === m + tab))) { run("tab.settle", { id: m + tab }); break; }
+  }
+}
+
 // Runs `make` (which opens a chat pane on `addr`), waits for the new pane and labels
-// the agent with its id: OWNER_LABEL always, and each of `more`.
+// the agent with its id: OWNER_LABEL always, and each of `more`. The chat's panes()
+// entry, or null when it didn't come.
 async function openChat(addr, make, more = []) {
   const before = new Set(panes().map((p) => p.pane));
   make();
   for (let i = 0; i < 50; i++) {
     const chat = panes().find((p) => p.mod === "ushi-naruse" && !before.has(p.pane));
-    if (chat) return hc(["label", addr, ...[OWNER_LABEL, ...more].map((k) => `${k}=${localId(chat.pane)}`)]);
+    if (chat) { await hc(["label", addr, ...[OWNER_LABEL, ...more].map((k) => `${k}=${localId(chat.pane)}`)]); return chat; }
     await pause();
   }
+  return null;
 }
 
 /**

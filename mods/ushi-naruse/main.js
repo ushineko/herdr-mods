@@ -218,6 +218,10 @@ export default class Chat extends View {
     this.termId = this.dialog ? null : p.id ?? null;
     this.resolveTerm();
     this.started = Boolean(p.started);
+    // herdr-mods (spec 027): a chat opened in a new tab named `tabName` names the tab
+    // after the conversation, while it keeps that name (or the last one given here).
+    this.tabName = p.tabName ?? null;
+    this.tabTitled = null;
     // ushi-naruse: opened over a running agent with { hide: true } (herdr-mods' Open as
     // chat), it hides that agent's terminal once, as "Hide terminal" does.
     this.hideAtStart = Boolean(p.hide);
@@ -1702,6 +1706,7 @@ export default class Chat extends View {
             this.grew = true;
             this.cacheShown(cx);
             this.nameSpace();
+            this.nameTab();
             cx.notify();
           }
           if (this.error) { this.error = null; cx.notify(); }
@@ -1951,6 +1956,19 @@ export default class Chat extends View {
     if (!id) return;
     this.named = true;
     if (!spaces().find((s) => s.id === id)?.named) run("space.rename", { id, name: this.t.title.slice(0, 40) });
+  }
+
+  // herdr-mods (spec 027): the chat's tab is named after the conversation (Claude
+  // Code's ai-title), unless someone renamed it: only a tab still named as it was
+  // opened (tabName), or as this last named it, is renamed.
+  nameTab() {
+    const title = this.t?.title?.trim().slice(0, 40);
+    if (!this.tabName || !title || title === this.tabTitled) return;
+    const id = this.myPane()?.tab;
+    const tab = id && spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === id);
+    if (!tab || (tab.name !== this.tabName && tab.name !== this.tabTitled)) return;
+    this.tabTitled = title;
+    if (tab.name !== title) run("tab.rename", { id, name: title });
   }
 
   userCount() {
