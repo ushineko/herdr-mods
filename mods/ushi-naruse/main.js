@@ -2572,6 +2572,7 @@ export default class Chat extends View {
       return v_flex().id(`row-${e.key}`).w_full().items_start().pb(10)
         .on_mouse_down("right", (ev, cx) => this.openMenu(ev, { kind: "user", text: e.text }, cx))
         .child(v_flex().w(w).flex_none().gap(8).px(14).py(10).rounded(14).bg(t.raised)
+          .when(Boolean(e.from), (el) => el.child(div().text_size(tsz(11)).text_color(t.dim).child(`from ${e.from}`)))
           .when(e.images.length > 0, (el) => el.child(h_flex().flex_wrap().gap(6).children(e.images.map((i) => this.img(i.ref, t, 280, 200)))))
           .when(Boolean(e.text), (el) => el.child(this.markdown(e.key, emojify(e.text)))));
     }

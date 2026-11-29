@@ -52,3 +52,18 @@ test("Transcript: a failed call is still an error", () => {
   assert.equal(i.stopped, undefined);
   assert.equal(i.error, true);
 });
+
+test("Transcript: a message herdr-core tagged as from another agent is shown, with who sent it", () => {
+  const ents = read([line("u-9", "user", '<hc from="njv-mbp-m1/t5r">with a sed range? that seems unreliable.</hc>')]);
+  const u = ents.find((e) => e.kind === "user");
+  assert.equal(u?.text, "with a sed range? that seems unreliable.");
+  assert.equal(u.from, "njv-mbp-m1/t5r");
+  const r = read([line("u-8", "user", '<hc from="t3 lead" reach="hc send t3 when done or stuck">Review x.rs</hc>')]).find((e) => e.kind === "user");
+  assert.equal(r?.text, "Review x.rs");
+  assert.equal(r.from, "t3 lead");
+});
+
+test("Transcript: a plain message has no sender; other tag-wrapped injections stay hidden", () => {
+  assert.equal(read([line("u-7", "user", "hello")]).find((e) => e.kind === "user").from, undefined);
+  assert.equal(read([line("u-6", "user", "<task-notification>x</task-notification>")]).filter((e) => e.kind === "user").length, 0);
+});

@@ -116,7 +116,7 @@ export class Transcript {
 
   note(text) { if (text) this.push({ kind: "note", text }); }
 
-  user(text, images = []) {
+  user(text, images = [], from = null) {
     if (parseNotification(text)) return this.notify(text);
     // ushi-naruse: pasted text without the tags Claude Code wraps it in.
     text = unwrapPastes(text ?? "").replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
@@ -142,10 +142,16 @@ export class Transcript {
     const stdout = /<bash-stdout>([\s\S]*?)<\/bash-stdout>/.exec(text);
     if (stdout) return this.note(stripAnsi(stdout[1]).trim().split("\n").slice(-6).join("\n"));
     if (/^\[Request interrupted/.test(text)) return this.note("Interrupted");
+    // herdr-core's tags: a message from another agent (`hc send` from an hc terminal)
+    // is shown as what it says, with who sent it; a note about a child, as a note.
+    const hcMsg = /^<hc from="([^"]*)"(?:\s+reach="[^"]*")?>([\s\S]*)<\/hc>$/.exec(text);
+    if (hcMsg) return this.user(hcMsg[2], images, hcMsg[1]);
+    const hcNote = /^<hc>([\s\S]*)<\/hc>$/.exec(text);
+    if (hcNote) return this.note(hcNote[1].trim());
     // Other tag-wrapped injections (task notifications, environment context).
     if (/^<([a-z_-]+)[^>]*>[\s\S]*<\/\1>$/.test(text)) return;
     if (!text && !images.length) return;
-    this.push({ kind: "user", text, images });
+    this.push({ kind: "user", text, images, ...(from ? { from } : {}) });
   }
 
   // The context card, in place of the terminal's drawing of the same numbers.
