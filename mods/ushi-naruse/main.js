@@ -18,6 +18,9 @@ import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-ta
 import { contextMeter } from "./lib/chat-context.js";
 import { MERMAID_SH, MERMAID_WINDOWS, mermaidTheme, mermaidFailure } from "./lib/mermaid.js";
 import { powershell, win } from "./lib/powershell.js";
+import { chatMarkdown, chatHtml, exportSlug, exportFolderName, mermaidSources, PLACE_SH, PLACE_WINDOWS } from "./lib/chat-export.js";
+import { PRINT_SH, PRINT_WINDOWS } from "./lib/html-pdf.js";
+import { openInViewer } from "./lib/open.js";
 import { parseDiff } from "./lib/diff.js";
 import { plainText, quote, commandOf, menuFor, keepLineBreaks, joinLines, sentHistory, recallStep, panelLinks, linkBareUrls, literalMarkdown, plainSpaces } from "./lib/chat-text.js";
 import { Tail, locate, agentKind, machineOf, subagentLog, onAgent } from "./source.js";
@@ -128,6 +131,17 @@ async function writeBase64(path, data) {
   await fs.unlink(b64).catch(() => {});
   if (r?.code !== 0) throw new Error("couldn't write the image");
 }
+// A file's bytes as base64 (an export's pictures, spec 026); PowerShell on Windows, as
+// writeBase64 writes them.
+async function readBase64(path) {
+  if (!WINDOWS) return Buffer.from(await fs.readFile(path)).toString("base64");
+  const r = await ps("[Convert]::ToBase64String([IO.File]::ReadAllBytes($args[0]))", win(path));
+  if (r.code !== 0) throw new Error("couldn't read the image");
+  return r.stdout.trim();
+}
+const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp" };
+// A folder taken away, on this computer.
+const removeFolder = (path) => (WINDOWS ? ps("Remove-Item -LiteralPath $args[0] -Recurse -Force -ErrorAction SilentlyContinue", win(path)) : exec("rm", ["-rf", path])).catch(() => null);
 // The last part of a path, either separator.
 const baseName = (p) => String(p).split(/[\\/]/).pop();
 const shortcut = (key) => (MAC ? `⌘${key}` : `Ctrl+${key}`);
@@ -2059,41 +2073,53 @@ export default class Chat extends View {
   // Draws a Mermaid diagram with mmdc into the chat's data folder (cached by key), at
   // scale 2: shown at half its pixels.
   drawDiagram(source, cx) {
+    if ((this.diagrams ??= {})[this.diagramKey(source)]) return;
+    cx.spawn(async (cx) => { await this.diagramFile(source); cx.notify(); });
+  }
+
+  // A Mermaid diagram drawn into the cache, once: { rel, abs, w, h }, { failed }, or
+  // null while another call draws it. Awaited by an export (spec 026).
+  async diagramFile(source) {
     const key = this.diagramKey(source), look = mermaidTheme(theme().background);
-    if ((this.diagrams ??= {})[key]) return;
+    const had = (this.diagrams ??= {})[key];
+    if (had) return had.drawing ? null : had;
     this.diagrams[key] = { drawing: true };
-    cx.spawn(async (cx) => {
-      const [program, args] = WINDOWS ? powershell(MERMAID_WINDOWS, win(`${appHome()}/${CACHE}`), key, look, source)
-        : ["sh", ["-c", MERMAID_SH, "mermaid", `${appHome()}/${CACHE}`, key, look, source]];
-      const r = await exec(program, args, { timeout: 30000 })
-        .catch((e) => ({ code: 1, stdout: "", stderr: "", error: String(e?.message ?? e) }));
-      if (r.code !== 0) this.diagrams[key] = { failed: mermaidFailure(r) };
-      else {
-        const rel = `${CACHE}/${r.stdout.trim().split("\n").pop()}`, abs = `${appHome()}/${rel}`;
-        const size = (await imageSize(abs).catch(() => null)) ?? { w: 1280, h: 720 };
-        this.diagrams[key] = { rel, abs, w: size.w / 2, h: size.h / 2 };
-      }
-      cx.notify();
-    });
+    const [program, args] = WINDOWS ? powershell(MERMAID_WINDOWS, win(`${appHome()}/${CACHE}`), key, look, source)
+      : ["sh", ["-c", MERMAID_SH, "mermaid", `${appHome()}/${CACHE}`, key, look, source]];
+    const r = await exec(program, args, { timeout: 30000 })
+      .catch((e) => ({ code: 1, stdout: "", stderr: "", error: String(e?.message ?? e) }));
+    if (r.code !== 0) this.diagrams[key] = { failed: mermaidFailure(r) };
+    else {
+      const rel = `${CACHE}/${r.stdout.trim().split("\n").pop()}`, abs = `${appHome()}/${rel}`;
+      const size = (await imageSize(abs).catch(() => null)) ?? { w: 1280, h: 720 };
+      this.diagrams[key] = { rel, abs, w: size.w / 2, h: size.h / 2 };
+    }
+    return this.diagrams[key];
   }
 
   cache(img, cx) {
     img.ref ??= img.data ? hash(img.data.slice(0, 8192) + img.data.length) : hash(img.path);
     if (this.images[img.ref]) return;
+    cx.spawn(async (cx) => { await this.cachePicture(img); cx.notify(); });
+  }
+
+  // A picture copied into the cache, once: { rel, abs, w, h }, "failed", or "pending"
+  // while another call copies it. Awaited by an export (spec 026).
+  async cachePicture(img) {
+    img.ref ??= img.data ? hash(img.data.slice(0, 8192) + img.data.length) : hash(img.path);
+    if (this.images[img.ref]) return this.images[img.ref];
     this.images[img.ref] = "pending";
-    cx.spawn(async (cx) => {
-      try {
-        const ext = img.ext ?? (img.path.split(".").pop() || "png").toLowerCase();
-        const rel = `${CACHE}/${img.ref}.${ext}`, abs = `${appHome()}/${rel}`;
-        if (img.data) await writeBase64(abs, img.data);
-        else if (!(await copyPath(img.path, abs))) throw new Error("copy failed");
-        const { w, h } = (await imageSize(abs)) ?? { w: 320, h: 240 };
-        this.images[img.ref] = { rel, abs, w, h };
-      } catch {
-        this.images[img.ref] = "failed";
-      }
-      cx.notify();
-    });
+    try {
+      const ext = img.ext ?? (img.path.split(".").pop() || "png").toLowerCase();
+      const rel = `${CACHE}/${img.ref}.${ext}`, abs = `${appHome()}/${rel}`;
+      if (img.data) await writeBase64(abs, img.data);
+      else if (!(await copyPath(img.path, abs))) throw new Error("copy failed");
+      const { w, h } = (await imageSize(abs)) ?? { w: 320, h: 240 };
+      this.images[img.ref] = { rel, abs, w, h };
+    } catch {
+      this.images[img.ref] = "failed";
+    }
+    return this.images[img.ref];
   }
 
   send(cx) {
@@ -2283,7 +2309,9 @@ export default class Chat extends View {
   // ushi-naruse: the right-click menu (R14). The row says what was clicked; the root,
   // which hears the same press, says where (its own coordinates).
   openMenu(ev, target, cx) {
-    this.ctx = { target, at: this.ctxAt ?? ev.local_position ?? { x: 40, y: 40 } };
+    // fresh: opened by this click, so the chat's own menu (below) doesn't replace it;
+    // the root's handler, last, clears it.
+    this.ctx = { target, at: this.ctxAt ?? ev.local_position ?? { x: 40, y: 40 }, fresh: true };
     cx.notify();
   }
 
@@ -2306,12 +2334,102 @@ export default class Chat extends View {
     else if (id === "ask-side") { this.openSide(null, cx); this.sideInput.set_value(""); this.sideInput.replace(`About this part of the reply:\n${quote(target.text.slice(0, 600))}`); }
     else if (id === "show-terminal") this.showTerminal(cx);
     else if (id === "stop-task") for (const i of target.kind === "tool" ? [target.item] : target.items ?? []) this.stopTask(i, cx);
+    else if (id === "export-md") this.exportChat("md", cx);
+    else if (id === "export-pdf") this.exportChat("pdf", cx);
     cx.notify();
+  }
+
+  // ushi-naruse (spec 026): the whole chat as Markdown (its pictures and diagrams in a
+  // files/ folder beside it) or as one PDF (pictures inlined, printed by the headless
+  // browser), in a new folder inside the one people pick; then opened in a viewer tab.
+  // Built under the app home (where a mod may write) and moved there when done.
+  exportChat(format, cx) {
+    if (!this.t || this.exporting) return;
+    cx.spawn(async (cx) => {
+      const parent = await pickFolder({ prompt: `Export the chat as ${format === "pdf" ? "PDF" : "Markdown"} into…` }).catch(() => null);
+      if (!parent) return;
+      this.exporting = format;
+      notify({ title: `Exporting the chat as ${format === "pdf" ? "PDF" : "Markdown"}…`, timeout: 2500 });
+      cx.notify();
+      const stamp = Date.now(), staging = `${appHome()}/${CACHE}/export-${stamp}`, page = `${appHome()}/${CACHE}/export-${stamp}.html`;
+      try {
+        const entries = [...this.t.entries], at = new Date(), title = this.t.title ?? "";
+        const base = exportSlug(title), kind = this.current().kind;
+        await fs.mkdir(format === "md" ? `${staging}/files` : staging, { recursive: true });
+        // Every picture and diagram, cached or drawn now if the chat hasn't shown it yet.
+        const pictures = new Map(), diagrams = new Map();
+        for (const e of entries) for (const img of [...(e.images ?? []), ...(e.items ?? []).flatMap((i) => i.images ?? [])]) {
+          const c = await this.cachePicture(img);
+          if (c?.abs) pictures.set(img.ref, { abs: c.abs, data: img.data ?? null });
+        }
+        for (const e of entries) if (e.kind === "assistant" || e.kind === "thinking") for (const source of mermaidSources(e.text)) {
+          if (diagrams.has(source)) continue;
+          let d = await this.diagramFile(source);
+          for (let n = 0; !d && n < 100; n++) { await cx.sleep(300); d = await this.diagramFile(source); }
+          if (d?.abs) diagrams.set(source, { abs: d.abs, data: null });
+        }
+        const o = { title, kind, at, card: (e) => this.cardFigures(e) };
+        let file;
+        if (format === "md") {
+          for (const { abs } of [...pictures.values(), ...diagrams.values()]) await copyPath(abs, `${staging}/files/${baseName(abs)}`);
+          const href = (p) => (p ? `files/${baseName(p.abs)}` : null);
+          file = `${base}.md`;
+          await fs.writeFile(`${staging}/${file}`, chatMarkdown(entries, { ...o, picture: (img) => href(pictures.get(img.ref)), diagram: (src) => href(diagrams.get(src)) }));
+        } else {
+          const inline = new Map();
+          for (const p of [...pictures.values(), ...diagrams.values()]) {
+            const data = p.data ?? (await readBase64(p.abs).catch(() => null));
+            if (data) inline.set(p, `data:${MIME[p.abs.split(".").pop().toLowerCase()] ?? "image/png"};base64,${data}`);
+          }
+          const src = (p) => (p ? inline.get(p) ?? null : null);
+          await fs.writeFile(page, chatHtml(entries, { ...o, picture: (img) => src(pictures.get(img.ref)), diagram: (s) => src(diagrams.get(s)) }));
+          file = `${base}.pdf`;
+          const [program, args] = WINDOWS ? powershell(PRINT_WINDOWS, win(page), win(`${staging}/${file}`)) : ["sh", ["-c", PRINT_SH, "print", page, `${staging}/${file}`]];
+          const r = await exec(program, args, { timeout: 180000 });
+          if (r.code !== 0) throw new Error(/__no_browser__/.test(r.stderr) ? "No browser to print with: install Chrome or Chromium (Edge on Windows)" : r.stderr.trim().split("\n").pop() || "The PDF wasn't made");
+        }
+        const [program, args] = WINDOWS ? powershell(PLACE_WINDOWS, win(staging), win(parent), exportFolderName(title, at))
+          : ["sh", ["-c", PLACE_SH, "place", staging, parent, exportFolderName(title, at)]];
+        const r = await exec(program, args, { timeout: 60000 });
+        if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "Couldn't move the export there");
+        const folder = r.stdout.trim().split("\n").pop();
+        openInViewer(cx, { path: `${folder}/${file}` });
+        notify({ title: "Chat exported", body: folder, timeout: 5000 });
+      } catch (err) {
+        notify({ title: "Export failed", body: String(err?.message ?? err), level: "warning", timeout: 8000 });
+      } finally {
+        await removeFolder(staging);
+        await fs.unlink(page).catch(() => {});
+        this.exporting = null;
+        cx.notify();
+      }
+    });
+  }
+
+  // A usage card's figures as the chat draws them, for an export (spec 026); the
+  // context and status cards are read from the entry itself.
+  cardFigures(e) {
+    if (e.card !== "usage") return null;
+    const k = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n ?? 0);
+    const rows = Object.entries(this.t?.tokens ?? {}).map(([m, x]) => [modelName(this.current().cat?.models, m) || m, `${k(x.input)} tokens in · ${k(x.output)} out`]);
+    if (e.codex !== undefined) {
+      const l = e.codex, when = (t) => (t ? ` · resets ${new Date(t * 1000).toLocaleDateString()}` : "");
+      for (const [name, w] of [["Short window", l?.primary], ["Weekly", l?.secondary]]) {
+        const pct = w?.usedPercent ?? w?.used_percent;
+        if (typeof pct === "number") rows.push([name, `${Math.round(pct)}%${when(w.resetsAt ?? w.resets_at)}`]);
+      }
+      return { title: "Usage", subtitle: l?.planType ?? l?.plan_type ? `${l.planType ?? l.plan_type} plan` : null, head: ["", ""], rows };
+    }
+    const u = e.usage ?? {}, rl = u.rate_limits ?? {};
+    for (const [name, v] of [["Current session", rl.five_hour], ["This week", rl.seven_day], ["This week, Opus", rl.seven_day_opus], ["This week, Sonnet", rl.seven_day_sonnet]]) {
+      if (v && typeof v.utilization === "number") rows.push([name, `${Math.round(v.utilization)}%${v.resets_at ? ` · resets ${new Date(v.resets_at * (v.resets_at < 1e12 ? 1000 : 1)).toLocaleString()}` : ""}`]);
+    }
+    return { title: "Usage", subtitle: u.subscription_type ? `${u.subscription_type} plan` : null, head: ["", ""], rows };
   }
 
   renderMenu(t) {
     if (!this.ctx) return null;
-    const items = menuFor(this.ctx.target, { selection: this.selection, side: !this.dialog });
+    const items = menuFor(this.ctx.target, { selection: this.selection, side: !this.dialog, exports: !this.dialog && !this.exporting });
     if (!items.length) return null;
     const W = 230, rowH = tsz(28), h = items.reduce((n, it) => n + (it.sep ? 9 : rowH), 10);
     // Event positions and sizes come zoomed, while left/top/w are zoomed again when
@@ -3073,6 +3191,8 @@ export default class Chat extends View {
 ;
 
     const scroll = div().id("scroll").relative().flex_1().min_h(0).overflow_hidden()
+      // The chat's own menu (Export, spec 026) where no row opened one.
+      .on_mouse_down("right", (ev, cx) => { if (!this.ctx?.fresh) this.openMenu(ev, { kind: "chat" }, cx); })
       .on_size_change((size, cx) => { this.viewH = size.height; this.width = size.width; this.clamp(); cx.notify(); })
       .on_scroll_wheel((e, cx) => { this.off += e.delta.y; this.clamp(); cx.notify(); })
       .child(content)
@@ -3483,7 +3603,7 @@ export default class Chat extends View {
     }
     return v_flex().id("root").size_full().bg(t.background).text_color(t.foreground).text_size(tsz(13))
       // ushi-naruse: the right-click menu's place, the root's size, Esc closes it (R14).
-      .on_mouse_down("right", (ev) => { this.ctxAt = ev.local_position ?? null; if (this.ctx && ev.local_position) this.ctx.at = ev.local_position; })
+      .on_mouse_down("right", (ev) => { this.ctxAt = ev.local_position ?? null; if (this.ctx && ev.local_position) this.ctx.at = ev.local_position; if (this.ctx) this.ctx.fresh = false; })
       .on_size_change((size) => { this.rootSize = size; })
       .on_key_down((e, cx) => {
         if (this.ctx && e.key === "escape") { this.ctx = null; cx.notify(); }

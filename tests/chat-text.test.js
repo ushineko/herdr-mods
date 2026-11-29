@@ -48,6 +48,15 @@ test("menuFor: entries per target; a selection comes first; no side chat without
   assert.deepEqual(menuFor(null), []);
 });
 
+test("menuFor: Export ends every menu of the chat, and is the empty space's menu", () => {
+  const ids = (m) => m.map((x) => x.sep ? "|" : x.id);
+  assert.deepEqual(ids(menuFor({ kind: "user", text: "hi" }, { exports: true })), ["copy", "edit", "|", "export-md", "export-pdf"]);
+  assert.deepEqual(ids(menuFor({ kind: "chat" }, { exports: true })), ["export-md", "export-pdf"]);
+  assert.deepEqual(ids(menuFor({ kind: "chat" }, { selection: "s", exports: true })), ["copy-selection", "|", "export-md", "export-pdf"]);
+  assert.deepEqual(menuFor({ kind: "chat" }), [], "not without exports (the side chat)");
+  assert.deepEqual(ids(menuFor({ kind: "tool", item: { result: null } })), ["copy-command", "|", "show-terminal"]);
+});
+
 test("menuFor: Stop for background work still running, and only then", () => {
   const ids = (m) => m.map((x) => x.sep ? "|" : x.id);
   const running = { bg: { status: "running" } }, done = { bg: { status: "completed" }, result: "r" };

@@ -48,6 +48,11 @@
     "image-size.js",
     "chat-entries.js",
     "chat-sdk.js",
-    "diff.js"
+    "diff.js",
+    "chat-export.js",
+    "md-html.js",
+    "html-pdf.js",
+    "open.js",
+    "filetype.js"
   ]
 }
