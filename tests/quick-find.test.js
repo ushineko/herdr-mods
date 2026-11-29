@@ -64,3 +64,20 @@ test("findItems: a chat's partner tab is left out while shown (spec 021)", () =>
   const ts = [{ address: "t1", state: "live", labels: { "ushi.chat": "pc", "chat.tab": "tbC", "herdr.tab": "tbP" } }];
   assert.deepEqual(findItems({ spaces: sp, panes: [], terms: ts, order: [] }).filter((x) => x.kind === "tab").map((x) => x.key), ["tab:tbC"]);
 });
+
+test("quickFind: a tab is found by its own name too, below its title (spec 027)", () => {
+  const sp = [{ id: "sp9", name: "work", machine: null, tabs: [{ id: "tbR", name: "release notes" }, { id: "tbQ", name: "1" }] }];
+  const pn = [
+    { tab: "tbR", pane: "pR", terminal: "tR", title: "Draft the changelog", focused: true },
+    { tab: "tbQ", pane: "pQ", terminal: "tQ", title: "release checklist" },
+  ];
+  const tm = [
+    { address: "tR", title: "Draft the changelog", cwd: "/u/x", program: { name: "Claude Code" } },
+    { address: "tQ", title: "release checklist", cwd: "/u/y", program: { name: "Claude Code" } },
+  ];
+  const items = findItems({ spaces: sp, panes: pn, terms: tm, order: [] });
+  assert.equal(items.find((x) => x.key === "tab:tbR").name, "release notes");
+  assert.equal(items.find((x) => x.key === "tab:tbQ").name, null, "a numbered tab has no name to search");
+  const found = quickFind(items, "release").filter((x) => x.kind === "tab").map((x) => x.key);
+  assert.deepEqual(found, ["tab:tbQ", "tab:tbR"], "both match; the title match ranks first");
+});

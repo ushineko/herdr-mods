@@ -42,6 +42,14 @@ New chat form started after it (`nameSpace`).
   title the chat gave it last; a tab someone renamed keeps its name. The partner
   tab follows the chat's name (`toRename`, spec 021).
 
+- R3 **Switchers.** The Ctrl+Tab and quick switchers (`lib/tab-order.js`
+  `tabEntry`, `lib/quick-find.js`) title a chat's tab after its agent's
+  conversation when the agent shares the chat's tab or stack (found by
+  `ushi.chat` naming a chat pane in the tab), as they already did for a partner
+  tab (`chat.tab`); a chat whose agent isn't found goes by the tab's name, else
+  "Chat" (it showed the mod's folder name, "ushi-naruse"). The quick switcher
+  also matches a tab's own name (not a bare number), below its title.
+
 Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
 (Cmd+N), which have their own layouts.
 
@@ -63,6 +71,11 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
       (Both sandboxes: the agent gone from `hc ls`; the partner tab "no such tab".)
 - [x] AC5 `npm test`, `./run-tests.sh`, `tools/test-windows.sh`; `herdr-app check`
       for nested-tabs and ushi-naruse on every machine.
+- [x] AC6 Unit tests (`tabEntry`, `findItems`/`quickFind`): a chat whose agent is
+      in its stack is titled after the agent; a chat with no agent found goes by
+      its tab's name, else "Chat"; a tab is found by its own name. On the Mac the
+      window's published items showed a paired chat as "2026 review infographic
+      PDF" (it was "ushi-naruse").
 
 ## Progress
 
@@ -73,6 +86,10 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
   machine's space (it takes the partner-tab path, as the released app does);
   the real windows (installed on the Mac, njv-cachyos and win11-kvm, not
   clicked); gamerson-w11 (its checkout installs from origin).
+- 2026-11-29: R3 (the operator asked whether the switchers follow). Tests: macOS
+  401, Linux 402, Windows 395 pass; spaces-bar installed and `herdr-app check`
+  passes on the Mac, njv-cachyos, win11-kvm and gamerson-w11. A chat opened
+  before this spec's naruse change has no `tabName` and keeps its tab's name.
 
 ## E2E
 

@@ -50,3 +50,22 @@ test("tabEntry: a title that's only the terminal's address falls back to the pro
   assert.equal(e.title, "zsh");
   assert.equal(e.project, "ag-scripts");
 });
+
+test("tabEntry: a chat whose agent shares its stack is titled after the agent's conversation (spec 027)", () => {
+  const tab = { id: "tbN", name: "Sky color question" };
+  const panes = [
+    { tab: "tbN", pane: "pC", mod: "ushi-naruse", title: "ushi-naruse", focused: true, stack: { id: "s1", index: 1, shown: true } },
+    { tab: "tbN", pane: "pA", terminal: "t2", title: "Sky color question", stack: { id: "s1", index: 2, shown: false } },
+  ];
+  const terms = [{ address: "t2", title: "Sky color question", cwd: "/tmp", labels: { "ushi.chat": "pC" }, program: { name: "Claude Code", icon: null } }];
+  const e = tabEntry(tab, space, panes, terms);
+  assert.equal(e.title, "Sky color question");
+  assert.equal(e.program.name, "Claude Code");
+  assert.equal(e.chat, true);
+});
+
+test("tabEntry: a chat with no agent found goes by its tab's name, else \"Chat\", never the mod's folder name", () => {
+  const panes = [{ tab: "tbM", pane: "pC", mod: "ushi-naruse", title: "ushi-naruse", focused: true }];
+  assert.equal(tabEntry({ id: "tbM", name: "Fruit naming request" }, space, panes, []).title, "Fruit naming request");
+  assert.equal(tabEntry({ id: "tbM", name: "4" }, space, panes, []).title, "Chat");
+});

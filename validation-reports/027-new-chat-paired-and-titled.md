@@ -71,3 +71,19 @@ Not tried:
 To roll back, revert the commit and run `./install.sh nested-tabs ushi-naruse`
 on each machine. Chats already open keep their agent where it is; closing them
 ends the agent as before.
+
+## Addendum: R3, the switchers (2026-11-29)
+
+- **Tests:**
+  - macOS `npm test`: 401 pass.
+  - Linux `./run-tests.sh` (on a copy): 402 pass.
+  - Windows (the installed copy, `test-windows.sh`'s file list): 395 pass.
+  - New unit tests cover `tabEntry` (a stack-paired chat, the name fallback) and
+    `quickFind` (a tab's own name).
+- **Checks:** spaces-bar is installed, and `herdr-app check` passes, on the Mac,
+  njv-cachyos, win11-kvm and gamerson-w11.
+- **Real window (Mac):** `spaces-bar.find-items` now titles a paired chat in the
+  work core "2026 review infographic PDF", where it said "ushi-naruse" before.
+- **Security:** no new inputs. Tab names come from the app's own `spaces()` and
+  are only compared and listed.
+- **Rollback:** revert the commit and run `./install.sh spaces-bar`.
