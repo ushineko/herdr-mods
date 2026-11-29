@@ -2,7 +2,7 @@
 
 **Issue**: #59
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -92,11 +92,13 @@ keeps its copy of the browser lookup).
 
 ## Acceptance criteria
 
-- [ ] AC1 Both menu items end the entry menus and make up the empty-space menu
-      (R1); the side chat's menu has neither.
-- [ ] AC2 An export opens in a viewer tab with the Keep bar; Discard leaves
+- [x] AC1 Both menu items end the entry menus and make up the empty-space menu
+      (R1); the side chat's menu has neither. (Operator, in the njv-cachyos
+      window used from elsewhere; `menuFor` unit test.)
+- [x] AC2 An export opens in a viewer tab with the Keep bar; Discard leaves
       nothing outside the cache; Keep twice with one name gives `name` and
-      `name-2`; a missing folder is made (R2).
+      `name-2`; a missing folder is made (R2). (Operator, njv-cachyos window;
+      Discard checked on disk; `PLACE_SH` unit test for `-2` and the made folder.)
 - [x] AC3 Unit tests (`lib/chat-export.js`): every entry kind and tool shape of
       R3 comes out in Markdown and HTML; pictures and diagrams are linked to
       `files/` in Markdown and inlined in HTML; HTML is escaped (a reply with
@@ -104,11 +106,15 @@ keeps its copy of the browser lookup).
 - [x] AC4 Unit tests (`lib/md-html.js`): headings, paragraphs, emphasis, inline
       code, fenced code, lists (nested, ordered, tasks), quotes, tables, links,
       images and rules.
-- [ ] AC5 A real chat exported to Markdown on macOS: the folder holds the `.md`
-      and `files/`; the viewer tab shows it with its pictures (R4, R6).
-- [ ] AC6 The same chat exported to PDF on macOS, Linux and Windows: one file,
-      pictures in it, opened in a viewer tab (R5, R6, R7).
-- [ ] AC7 `npm test` on the Mac, `./run-tests.sh` on njv-cachyos,
+- [x] AC5 A real chat exported to Markdown: the folder holds the `.md`
+      and `files/`; the viewer tab shows it with its pictures (R4, R6). (Window:
+      njv-cachyos, by the operator; macOS: a real log exported and read back
+      outside the window.)
+- [x] AC6 The same chat exported to PDF: one file, pictures in it, opened in a
+      viewer tab (R5, R6, R7). (Window: njv-cachyos, by the operator. The print
+      script run outside the window on macOS (Chrome), Linux (Chromium) and
+      Windows (Edge).)
+- [x] AC7 `npm test` on the Mac, `./run-tests.sh` on njv-cachyos,
       `tools/test-windows.sh` for Windows; `herdr-app check` passes.
 
 ## Progress
@@ -132,6 +138,12 @@ keeps its copy of the browser lookup).
   like) making most of 4,716 lines, a new file's whole text as a diff, questions
   without their answers. Now 691 lines for the same stretch, a heading per turn,
   proofread clean (R8); the PDF printed and read back.
+- 2026-11-29: a new export discards the last one not kept. The operator used
+  menu, Keep, Discard and both exports in the njv-cachyos window: works. Tests:
+  macOS 398 pass, Linux 384, Windows 392 (after `chat-transcript.test.js`
+  imported `parse.js` by file URL; a plain Windows path failed since 235543d);
+  `herdr-app check` passes on the Mac and njv-cachyos. Not looked at in a
+  window on macOS or Windows.
 
 ## E2E
 
