@@ -125,6 +125,18 @@ export async function locate(term, kind) {
 // are (not re-encoded), so the offset counts the same bytes as on POSIX. The log is
 // opened shared: Claude Code is writing it.
 const SIZE_WINDOWS = String.raw`[IO.FileInfo]::new($args[0]).Length`;
+// Where a read of the log's last $2 bytes starts: the log's size, and the byte just
+// after the first newline at or past size - $2 (0 for a smaller log). Counted in bytes
+// on the agent's machine: started mid-line, the first read could start mid-character,
+// which decodes to more bytes than it was and put every later read past a line start.
+const START_SH = 's=$(wc -c < "$1") || exit 1; o=$(( s > $2 ? s - $2 : 0 )); if [ "$o" -gt 0 ]; then o=$(( o + $(tail -c +$(( o + 1 )) "$1" | head -n 1 | wc -c) )); fi; echo "$s $o"';
+const START_WINDOWS = String.raw`
+$f = [IO.File]::Open($args[0], 'Open', 'Read', 'ReadWrite')
+try {
+  $s = $f.Length; $o = [Math]::Max([long]0, $s - [long]$args[1])
+  if ($o -gt 0) { [void]$f.Seek($o, 'Begin'); while (($b = $f.ReadByte()) -ge 0) { $o++; if ($b -eq 10) { break } } }
+  [string]$s + ' ' + [string]$o
+} finally { $f.Close() }`;
 const FROM_WINDOWS = String.raw`
 $s = [IO.File]::Open($args[0], 'Open', 'Read', 'ReadWrite')
 try {
@@ -143,25 +155,33 @@ export class Tail {
   }
 
   async read() {
-    let skipFirst = false;
     if (this.offset === null) {
-      const r = await onAgent(this.on, 'wc -c < "$1"', SIZE_WINDOWS, [this.file]);
-      const size = parseInt(r.stdout.trim(), 10) || 0;
-      this.offset = Math.max(0, size - TAIL_BYTES);
-      skipFirst = this.offset > 0;
-      this.truncated = skipFirst;
+      const r = await onAgent(this.on, START_SH, START_WINDOWS, [this.file, String(TAIL_BYTES)]);
+      const [size, start] = r.stdout.trim().split(/\s+/).map((x) => parseInt(x, 10));
+      if (r.code !== 0 || !Number.isFinite(size) || !Number.isFinite(start)) throw new Error(r.stderr.trim() || "can't read the session log");
+      this.offset = start;
+      this.truncated = start > 0;
     }
     const r = (await systemOf(this.on)) === "windows"
       ? await ps(FROM_WINDOWS, [this.file, String(this.offset)], this.on)
       : await exec("tail", ["-c", `+${this.offset + 1}`, this.file], { on: this.on });
     if (r.code !== 0) throw new Error(r.stderr.trim() || "can't read the session log");
     const s = r.stdout;
+    // Nothing new: now and then (at most every 30 s), whether the log shrank or was
+    // replaced, which reads past its end would never notice. `replaced` tells the
+    // reader to start over.
+    if (!s.length && Date.now() - (this.sized ?? 0) > 30000) {
+      this.sized = Date.now();
+      const z = await onAgent(this.on, 'wc -c < "$1"', SIZE_WINDOWS, [this.file]);
+      const size = parseInt(z.stdout.trim(), 10);
+      if (z.code === 0 && Number.isFinite(size) && size < this.offset) { this.offset = null; this.replaced = true; }
+    }
     const cut = s.lastIndexOf("\n");
     if (cut < 0) return [];
+    // Whole lines only (from a line start, up to the last newline): valid UTF-8, so
+    // their bytes count exactly.
     const chunk = s.slice(0, cut + 1);
     this.offset += Buffer.from(chunk, "utf8").length;
-    const lines = chunk.split("\n").filter(Boolean);
-    if (skipFirst) lines.shift();
-    return lines;
+    return chunk.split("\n").filter(Boolean);
   }
 }

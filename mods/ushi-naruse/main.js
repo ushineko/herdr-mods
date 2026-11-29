@@ -1667,6 +1667,8 @@ export default class Chat extends View {
         try {
           const lines = await tail.read();
           if (gen !== this.gen) return;
+          // The log shrank or was replaced: read it again from the start.
+          if (tail.replaced) return this.start(file, on, kind, cx);
           this.truncated = tail.truncated;
           for (const l of lines) t.feed(l);
           if (!swapped) { swap(); this.grew = true; this.cacheShown(cx); cx.notify(); }
