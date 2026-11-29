@@ -2,12 +2,16 @@
 # Run the unit tests on win11-kvm (Windows 11, node, git, PowerShell 5.1).
 # Run it on njv-cachyos (win11-kvm is a VM there; ssh host "win11-kvm"); from the Mac:
 #   hc exec --on njv-cachyos-default -- bash -c "$(cat tools/test-windows.sh)"
-# It sends HEAD (committed and pushed work only), runs the tests in a temp folder with a
-# private TEMP, and removes the folder and the archive afterwards.
+# It sends origin/main (pushed work only), runs the tests in a temp folder with a
+# private TEMP, and removes the folder and the archive afterwards. REF=<ref> sends
+# another ref (a branch, a tag).
+# njv-cachyos's checkout is shared (other sessions commit there): it is only fetched,
+# never pulled, checked out or otherwise changed.
 set -euo pipefail
-cd ~/git/herdr-mods && git pull -q --ff-only
+ref=${REF:-origin/main}
+cd ~/git/herdr-mods && git fetch -q origin
 t=$(mktemp -d); trap 'rm -rf -- "${t:?}"' EXIT
-git archive -o "$t/hm.tar" HEAD
+git archive -o "$t/hm.tar" "$ref"
 name="herdr-mods-test-$$"
 scp -q -o BatchMode=yes "$t/hm.tar" "win11-kvm:AppData/Local/Temp/$name.tar"
 ps=$(cat <<PS
