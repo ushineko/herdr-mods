@@ -20,7 +20,7 @@ import { MERMAID_SH, MERMAID_WINDOWS, mermaidTheme, mermaidFailure } from "./lib
 import { powershell, win } from "./lib/powershell.js";
 import { markdownHead, markdownBody, htmlRows, htmlPage, proofread, exportSlug, exportFolderName, mermaidSources, expandHome, cleanName, PLACE_SH, PLACE_WINDOWS } from "./lib/chat-export.js";
 import { PRINT_SH, PRINT_WINDOWS } from "./lib/html-pdf.js";
-import { openInViewer } from "./lib/open.js";
+import { openInViewer, viewerKey } from "./lib/open.js";
 import { parseDiff } from "./lib/diff.js";
 import { plainText, quote, commandOf, menuFor, keepLineBreaks, joinLines, sentHistory, recallStep, panelLinks, linkBareUrls, literalMarkdown, plainSpaces } from "./lib/chat-text.js";
 import { Tail, locate, agentKind, machineOf, subagentLog, onAgent } from "./source.js";
@@ -2416,7 +2416,7 @@ export default class Chat extends View {
         }
         openInViewer(cx, { path: file });
         // What Keep copies: the Markdown's folder, or the PDF.
-        this.lastExport = { format, src: format === "md" ? out : file, file, name: exportFolderName(title, at), problems };
+        this.lastExport = { format, src: format === "md" ? out : file, file, dir, name: exportFolderName(title, at), problems };
         if (problems.length) console.log(`ushi-naruse: export proofread: ${problems.map((p) => `line ${p.line}: ${p.problem}`).join("; ")}`);
       } catch (err) {
         notify({ title: "Export failed", body: String(err?.message ?? err), level: "warning", timeout: 8000 });
@@ -2444,7 +2444,25 @@ export default class Chat extends View {
           body: x.problems.slice(0, 6).map((p) => `line ${p.line}: ${p.problem}`).join("\n") + (x.problems.length > 6 ? `\n… ${x.problems.length - 6} more` : "") }))
         .child(`${x.problems.length} problem${x.problems.length > 1 ? "s" : ""}`)))
       .child(button("export-keep", "Keep…", (_e, cx) => this.openKeep(cx), true))
-      .child(button("export-discard", "Discard", (_e, cx) => { this.lastExport = null; cx.notify(); }));
+      .child(button("export-discard", "Discard", (_e, cx) => this.discardExport(cx)));
+  }
+
+  // Discard: the export's viewer tabs close and its temporary folder goes.
+  discardExport(cx) {
+    const x = this.lastExport;
+    if (!x) return;
+    this.lastExport = null;
+    this.keeping = false;
+    const key = viewerKey({ path: x.file });
+    const open = shared("viewer.open") ?? {};
+    for (const [slot, id] of Object.entries(open)) {
+      if (!slot.endsWith(`::${key}`)) continue;
+      if (spaces().some((sp) => sp.tabs.some((t) => t.id === id))) run("tab.close", { id, confirmed: true });
+      delete open[slot];
+    }
+    setShared("viewer.open", open);
+    cx.spawn(async (cx) => { await removeFolder(x.dir); cx.notify(); });
+    cx.notify();
   }
 
   openKeep(cx) {
