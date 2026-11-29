@@ -22,8 +22,9 @@ headless browser and shows Markdown and PDF in a tab.
 
 - Two exports, **Markdown** and **PDF**, from the chat's right-click menu.
 - **What goes in:** everything the chat shows, in its order. Tool calls go in
-  **in full** (input, output, change, marks), whether or not they're expanded on
-  screen. Thinking and notes go in as shown, set apart as on screen.
+  ~~in full~~ **as one line each** (2026-11-29: full output read as debug noise):
+  name, summary, marks; an edit keeps its diff; a question keeps what was asked
+  and the answer. Same in both exports. Thinking and notes go in as shown, set apart as on screen.
 - **Where:** ~~a folder picker each time~~ (2026-11-29: the system picker opens on
   the machine running the window, and people may be using it from elsewhere). The
   export is built in a temporary folder and opened in a viewer tab at once; a bar
@@ -46,19 +47,23 @@ headless browser and shows Markdown and PDF in a tab.
   (default `<chat>-<YYYY-MM-DD-HHMM>`; `.pdf` added; characters a file name can't
   hold become `-`). The export is copied there; a name already taken gets `-2`,
   `-3`. Enter saves, Esc cancels. Nothing opens on the machine's own screen.
-- R3 **Content.** The whole transcript (not only the rows loaded on screen; not
-  the search's filter), in order, with the chat's title and the export time at
+- R3 **Content.** The whole transcript the chat holds (not only the rows loaded
+  on screen; not the search's filter; a long log is read from its last 4 MB, and
+  the export then says it starts partway), in order, with the chat's title and the export time at
   the top:
   - your messages (a slash command as its command; "from <sender>" when tagged),
     with their pictures;
-  - replies, as Markdown; a Mermaid block that's been drawn goes in as its
-    picture (the Markdown keeps the source beneath it, folded);
+  - replies, as Markdown; Mermaid stays code in the Markdown (its viewers
+    draw it) and is drawn as a picture in the PDF; text that looks like a tag
+    outside code (`<pid>`) is escaped in the Markdown so it isn't dropped;
   - thinking, marked "Thinking" and set apart; notes, as a line (a compaction's
     summary with it);
-  - every tool call: name and summary; its input (a command as a shell block, a
-    file's path, else the input as JSON); an edit's change as a diff; its output
-    as a text block; "error", "declined", "interrupted"; a background task's
-    status and summary; its pictures;
+  - every tool call as one line: name, summary, "error", "declined",
+    "interrupted", a background task's state; under it an edit's diff (at most
+    40 lines), a new file's size (not its text), a background task's result, a
+    question's questions with their answers, and any pictures it returned. Not
+    its command or output. One-line calls in a row make one list;
+  - one heading (Markdown) or label (PDF) per turn, not per piece of a reply;
   - cards: their title and figures as a table; command output as a text block.
 - R4 **Markdown.** A folder holding `<chat>.md`, its pictures and diagrams in
   `files/`, linked relatively; no absolute or cache paths in the file. Kept as
@@ -73,6 +78,10 @@ headless browser and shows Markdown and PDF in a tab.
   emphasis looks at most 300 characters ahead (unbounded, it was quadratic). No browser: a notice says so, and no PDF.
 - R6 **Preview.** The result opens in a viewer tab (`openInViewer`) as soon as
   it's made; keeping it says where it was copied.
+- R8 **Proofread.** Before an export opens it's checked (`proofread`): code
+  blocks that never close, pictures linked but missing, tags outside code
+  (Markdown); scripts or pictures not inlined (PDF's page). Problems show in the
+  Keep bar ("N problems", a click lists them) and in the log.
 - R7 **Cross-platform.** macOS, Linux and Windows; pictures copied and written
   by each platform's program (`sh`/PowerShell), as `cache()` does.
 
@@ -117,6 +126,11 @@ keeps its copy of the browser lookup).
   app's script time limit (`inlineHtml`'s bold pattern, quadratic on unmatched
   `**`/`__`) without a notice. Now: no picker (R2, the Keep dialog), bounded
   emphasis patterns, the text made in parts with pauses.
+- 2026-11-29: Markdown reviewed by generating from a real log and proofreading:
+  51 `## Claude` headings for 5 messages, tool output (PowerShell sources and the
+  like) making most of 4,716 lines, a new file's whole text as a diff, questions
+  without their answers. Now 691 lines for the same stretch, a heading per turn,
+  proofread clean (R8); the PDF printed and read back.
 
 ## E2E
 

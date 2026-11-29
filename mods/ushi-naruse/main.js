@@ -18,7 +18,7 @@ import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-ta
 import { contextMeter } from "./lib/chat-context.js";
 import { MERMAID_SH, MERMAID_WINDOWS, mermaidTheme, mermaidFailure } from "./lib/mermaid.js";
 import { powershell, win } from "./lib/powershell.js";
-import { markdownHead, markdownBody, htmlRows, htmlPage, exportSlug, exportFolderName, mermaidSources, expandHome, cleanName, PLACE_SH, PLACE_WINDOWS } from "./lib/chat-export.js";
+import { markdownHead, markdownBody, htmlRows, htmlPage, proofread, exportSlug, exportFolderName, mermaidSources, expandHome, cleanName, PLACE_SH, PLACE_WINDOWS } from "./lib/chat-export.js";
 import { PRINT_SH, PRINT_WINDOWS } from "./lib/html-pdf.js";
 import { openInViewer } from "./lib/open.js";
 import { parseDiff } from "./lib/diff.js";
@@ -2369,27 +2369,33 @@ export default class Chat extends View {
           const c = await this.cachePicture(img);
           if (c?.abs) pictures.set(img.ref, { abs: c.abs, data: img.data ?? null });
         }
-        for (const e of entries) if (e.kind === "assistant" || e.kind === "thinking") for (const source of mermaidSources(e.text)) {
+        // Diagrams as pictures for the PDF; Markdown keeps them as code (its viewers draw it).
+        if (format === "pdf") for (const e of entries) if (e.kind === "assistant" || e.kind === "thinking") for (const source of mermaidSources(e.text)) {
           if (diagrams.has(source)) continue;
           let d = await this.diagramFile(source);
           for (let n = 0; !d && n < 100; n++) { await cx.sleep(300); d = await this.diagramFile(source); }
           if (d?.abs) diagrams.set(source, { abs: d.abs, data: null });
         }
-        const o = { title, kind, at, card: (e) => this.cardFigures(e) };
+        const o = { title, kind, at, partial: Boolean(this.truncated), card: (e) => this.cardFigures(e) };
         // The text is made EXPORT_CHUNK entries at a time, with a pause between: the app
         // stops a script that runs too long at once (a long chat did, 2026-11-29).
+        // `state`: a turn's heading carried from one part to the next.
         const parts = async (make) => {
-          const all = [];
-          for (let i = 0; i < entries.length; i += EXPORT_CHUNK) { all.push(...make(entries.slice(i, i + EXPORT_CHUNK))); await cx.sleep(1); }
+          const all = [], state = {};
+          for (let i = 0; i < entries.length; i += EXPORT_CHUNK) { all.push(...make(entries.slice(i, i + EXPORT_CHUNK), state)); await cx.sleep(1); }
           return all;
         };
-        let file;
+        let file, problems;
         if (format === "md") {
-          for (const { abs } of [...pictures.values(), ...diagrams.values()]) await copyPath(abs, `${out}/files/${baseName(abs)}`);
+          const copied = new Set();
+          for (const { abs } of pictures.values()) if (await copyPath(abs, `${out}/files/${baseName(abs)}`)) copied.add(baseName(abs));
           const href = (p) => (p ? `files/${baseName(p.abs)}` : null);
-          const mo = { ...o, picture: (img) => href(pictures.get(img.ref)), diagram: (src) => href(diagrams.get(src)) };
+          const mo = { ...o, picture: (img) => href(pictures.get(img.ref)), diagram: () => null };
           file = `${out}/${base}.md`;
-          await fs.writeFile(file, [markdownHead(mo), ...(await parts((es) => markdownBody(es, mo)))].join("\n\n") + "\n");
+          const md = [markdownHead(mo), ...(await parts((es, state) => markdownBody(es, mo, state)))].join("\n\n") + "\n";
+          await fs.writeFile(file, md);
+          await cx.sleep(1);
+          problems = proofread(md, { files: copied });
         } else {
           const inline = new Map();
           for (const p of [...pictures.values(), ...diagrams.values()]) {
@@ -2398,7 +2404,10 @@ export default class Chat extends View {
           }
           const src = (p) => (p ? inline.get(p) ?? null : null);
           const ho = { ...o, picture: (img) => src(pictures.get(img.ref)), diagram: (s) => src(diagrams.get(s)) };
-          await fs.writeFile(page, htmlPage(ho, await parts((es) => htmlRows(es, ho))));
+          const html = htmlPage(ho, await parts((es, state) => htmlRows(es, ho, state)));
+          await fs.writeFile(page, html);
+          await cx.sleep(1);
+          problems = proofread(html, { html: true });
           file = `${out}/${base}.pdf`;
           const [program, args] = WINDOWS ? powershell(PRINT_WINDOWS, win(page), win(file)) : ["sh", ["-c", PRINT_SH, "print", page, file]];
           const r = await exec(program, args, { timeout: 180000 });
@@ -2407,7 +2416,8 @@ export default class Chat extends View {
         }
         openInViewer(cx, { path: file });
         // What Keep copies: the Markdown's folder, or the PDF.
-        this.lastExport = { format, src: format === "md" ? out : file, file, name: exportFolderName(title, at) };
+        this.lastExport = { format, src: format === "md" ? out : file, file, name: exportFolderName(title, at), problems };
+        if (problems.length) console.log(`ushi-naruse: export proofread: ${problems.map((p) => `line ${p.line}: ${p.problem}`).join("; ")}`);
       } catch (err) {
         notify({ title: "Export failed", body: String(err?.message ?? err), level: "warning", timeout: 8000 });
         await removeFolder(dir);
@@ -2427,6 +2437,12 @@ export default class Chat extends View {
     return h_flex().flex_none().mx(12).mb(6).px(12).py(6).gap(8).items_center().rounded(8).bg(t.surface).border_1().border_color(t.border)
       .child(div().flex_1().min_w(0).truncate().text_size(tsz(12)).text_color(t.muted)
         .child(`${x.format === "pdf" ? "PDF" : "Markdown"} export open in a viewer tab. It's temporary until you keep it.`))
+      // What the proofread found (spec 026): a click lists them.
+      .when(x.problems?.length > 0, (el) => el.child(div().id("export-problems").flex_none().cursor_pointer().text_size(tsz(12)).text_color(t.blocked)
+        .hover((s) => s.underline())
+        .on_click(() => notify({ title: `Proofread: ${x.problems.length} problem${x.problems.length > 1 ? "s" : ""}`, level: "warning", timeout: 10000,
+          body: x.problems.slice(0, 6).map((p) => `line ${p.line}: ${p.problem}`).join("\n") + (x.problems.length > 6 ? `\n… ${x.problems.length - 6} more` : "") }))
+        .child(`${x.problems.length} problem${x.problems.length > 1 ? "s" : ""}`)))
       .child(button("export-keep", "Keep…", (_e, cx) => this.openKeep(cx), true))
       .child(button("export-discard", "Discard", (_e, cx) => { this.lastExport = null; cx.notify(); }));
   }
