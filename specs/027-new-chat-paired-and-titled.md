@@ -40,7 +40,9 @@ New chat form started after it (`nameSpace`).
   its props. When the log gives a title (`ai-title`), the chat renames its tab
   to it (at most 40 characters), only while the tab is named `tabName` or the
   title the chat gave it last; a tab someone renamed keeps its name. The partner
-  tab follows the chat's name (`toRename`, spec 021).
+  tab follows the chat's name (`toRename`, spec 021). The title given last is kept
+  on the agent (`ushi.tab-title`), so it holds across a restart and in every
+  window; `tabName` comes back with the chat's props.
 
 - R3 **Switchers.** The Ctrl+Tab and quick switchers (`lib/tab-order.js`
   `tabEntry`, `lib/quick-find.js`) title a chat's tab after its agent's
@@ -71,6 +73,9 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
       (Both sandboxes: the agent gone from `hc ls`; the partner tab "no such tab".)
 - [x] AC5 `npm test`, `./run-tests.sh`, `tools/test-windows.sh`; `herdr-app check`
       for nested-tabs and ushi-naruse on every machine.
+- [x] AC7 After a restart the chat still renames a tab bearing the title it gave
+      last. (Fork sandbox: tab and `ushi.tab-title` set to "Old title", window
+      restarted, the tab became "Planet naming request" again.)
 - [x] AC6 Unit tests (`tabEntry`, `findItems`/`quickFind`): a chat whose agent is
       in its stack is titled after the agent; a chat with no agent found goes by
       its tab's name, else "Chat"; a tab is found by its own name. On the Mac the
@@ -90,6 +95,9 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
   401, Linux 402, Windows 395 pass; spaces-bar installed and `herdr-app check`
   passes on the Mac, njv-cachyos, win11-kvm and gamerson-w11. A chat opened
   before this spec's naruse change has no `tabName` and keeps its tab's name.
+- 2026-11-29: the last title is kept as the agent's `ushi.tab-title` label (the
+  operator: "store the chat's title so it survives restarts"). Tests: macOS 401,
+  Linux 402, Windows 395; ushi-naruse installed and checked on all four machines.
 
 ## E2E
 

@@ -87,3 +87,22 @@ ends the agent as before.
 - **Security:** no new inputs. Tab names come from the app's own `spaces()` and
   are only compared and listed.
 - **Rollback:** revert the commit and run `./install.sh spaces-bar`.
+
+## Addendum: the title kept across restarts (2026-11-29)
+
+- **Change:** the chat records the title it last gave its tab as the agent's
+  `ushi.tab-title` label (in herdr-core, so it holds across a restart and is the
+  same in every window). `nameTab` takes it as the chat's own.
+- **Fork sandbox:**
+  - A new chat's tab became "Planet naming request", and the label was set.
+  - I then set the tab name and the label to "Old title" and restarted the
+    window.
+  - The fresh chat renamed the tab back to "Planet naming request", where before
+    this change it would have left "Old title".
+- **Tests:** macOS 401, Linux 402 (on a copy) and Windows 395 (the installed
+  copy) pass. ushi-naruse is installed, and `herdr-app check` passes, on the
+  Mac, njv-cachyos, win11-kvm and gamerson-w11.
+- **Security:** the label value is the log's title, capped at 40 characters and
+  passed to `hc` as one argument. Nothing goes through a shell.
+- **Rollback:** revert the commit and run `./install.sh ushi-naruse`. A leftover
+  `ushi.tab-title` label isn't read by anything else.

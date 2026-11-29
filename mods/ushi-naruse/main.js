@@ -38,6 +38,9 @@ const ASK_FIRST = "Answer the question above first.";
 const OWN_ANSWER = /^type something\.?$/i;
 
 const CACHE = "data/ushi-naruse";
+// herdr-mods (spec 027): on the agent, the title the chat last named its tab (that tab
+// is still the chat's to rename while it bears it).
+const TAB_TITLE = "ushi.tab-title";
 // Tool calls: the folded line and each call's name (upstream 12), and their output (upstream 11.5).
 const TOOL_TEXT = 11;
 const TOOL_OUTPUT = 10;
@@ -219,7 +222,8 @@ export default class Chat extends View {
     this.resolveTerm();
     this.started = Boolean(p.started);
     // herdr-mods (spec 027): a chat opened in a new tab named `tabName` names the tab
-    // after the conversation, while it keeps that name (or the last one given here).
+    // after the conversation, while it keeps that name (or the last one given here,
+    // kept on the agent as TAB_TITLE so it survives a restart and other windows see it).
     this.tabName = p.tabName ?? null;
     this.tabTitled = null;
     // ushi-naruse: opened over a running agent with { hide: true } (herdr-mods' Open as
@@ -1963,11 +1967,13 @@ export default class Chat extends View {
   // opened (tabName), or as this last named it, is renamed.
   nameTab() {
     const title = this.t?.title?.trim().slice(0, 40);
-    if (!this.tabName || !title || title === this.tabTitled) return;
+    const last = this.tabTitled ?? this.terminal()?.labels?.[TAB_TITLE] ?? null;
+    if (!this.tabName || !title || title === last) return;
     const id = this.myPane()?.tab;
     const tab = id && spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === id);
-    if (!tab || (tab.name !== this.tabName && tab.name !== this.tabTitled)) return;
+    if (!tab || (tab.name !== this.tabName && tab.name !== last)) return;
     this.tabTitled = title;
+    hc(["label", this.term, `${TAB_TITLE}=${title}`]).catch(() => {});
     if (tab.name !== title) run("tab.rename", { id, name: title });
   }
 
