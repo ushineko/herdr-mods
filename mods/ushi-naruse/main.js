@@ -494,6 +494,9 @@ export default class Chat extends View {
         // --lines only here: herdr-core reads a working agent's screen as is (it
         // scrolls only an idle one, see check()).
         const r = await hc(["read", this.term, "--lines", "80"]).catch(() => null);
+        // A read slower than 10 s gets a new loop started (check(), render): this one's
+        // screen is then stale, and the new loop owns the live reply.
+        if (this.streamLoop !== loop) break;
         let now = r ? live(r.stdout, kind) : null;
         // Claude Code's spinner word ("Galloping"), yours if its spinnerVerbs setting
         // says so: drawn on the working line.
