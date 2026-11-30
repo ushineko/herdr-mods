@@ -34,7 +34,7 @@ import {
   layout, terminals, focused, run, hc, exec, home, theme, shared, setShared, notify, window,
   openOverlay, closeOverlay, knownAgents, checking, props, nextCommand, spaces, machines, appHome, readTextFile,
 } from "herdr";
-import { chatEntries, newChatId, ID_LABEL, AGENT_LOOKUP, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
+import { chatEntries, newChatId, ID_LABEL, agentLookup, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
 import { machineColor } from "./lib/machine-color.js";
 import { modTabName, isModTab, modOfTab, dockMods, dockModIcon, LIST_MODS, modNamesFrom } from "./lib/dock-mods.js";
 import { FIXED as FIXED_NAME, hiddenIn, isHidden, hide, show as showIn, moveTo, forget, visibleNames, otherDock } from "./lib/dock-tabs-hidden.js";
@@ -234,10 +234,12 @@ async function chatOptions(on) {
   let agents = [], python = false;
   try { agents = await knownAgents({ on }); } catch {}
   // Another machine's answer can miss agents outside its core's PATH (Homebrew on
-  // macOS): its login shell is asked too, as nested-tabs' agentsOn does.
-  if (on && !hasChatAgent(agents) && platform !== "windows") {
-    const r = await exec("sh", ["-c", AGENT_LOOKUP], { on, timeout: 8000 }).catch(() => null);
-    agents = withLoginAgents(agents, parseAgentLookup(r?.stdout));
+  // macOS) or run by a name only this machine has (programs.json): its own shell is
+  // asked too (sh, or PowerShell on Windows), as nested-tabs' agentsOn does.
+  if (on && !hasChatAgent(agents)) {
+    const q = agentLookup(platform);
+    const r = await exec(q.command, q.args, { on, timeout: 8000 }).catch(() => null);
+    agents = withLoginAgents(agents, parseAgentLookup(r?.stdout, platform));
   }
   if (platform !== "windows") try { python = (await exec("sh", ["-c", "command -v python3"], { on, timeout: 5000 })).code === 0; } catch {}
   return chatEntries({ platform, python, agents });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, agentsToKeep, visibleNeighbour, noteShown, returnTab, parseAgentLookup, withLoginAgents, platformFrom, platformOf } from "../lib/chat-entries.js";
+import { chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, agentsToKeep, visibleNeighbour, noteShown, returnTab, parseAgentLookup, withLoginAgents, agentLookup, AGENT_LOOKUP_PS, platformFrom, platformOf } from "../lib/chat-entries.js";
 
 const claude = { key: "claude", name: "Claude Code", installed: true, run: ["claude"] };
 const codex = { key: "codex", name: "Codex", installed: true, run: ["codex", "--no-daemon"] };
@@ -150,6 +150,28 @@ test("parseAgentLookup: absolute paths of the chat agents only", () => {
   assert.deepEqual(parseAgentLookup("claude\t/opt/homebrew/bin/claude\ncodex\t\nnvim\t/usr/bin/nvim\nclaude2\tx\n"), { claude: "/opt/homebrew/bin/claude" });
   assert.deepEqual(parseAgentLookup("claude\tclaude: aliased to foo\n"), {}, "not a path");
   assert.deepEqual(parseAgentLookup(null), {});
+});
+
+test("parseAgentLookup on Windows: a found agent is run by its name", () => {
+  const out = "claude\tC:\\Users\\me\\AppData\\Roaming\\npm\\claude.cmd\r\ncodex\t\r\n";
+  assert.deepEqual(parseAgentLookup(out, "windows"), { claude: "claude" });
+  assert.deepEqual(parseAgentLookup("claude\t\\\\server\\share\\claude.exe\n", "windows"), { claude: "claude" }, "a UNC path");
+  assert.deepEqual(parseAgentLookup(out), {}, "not a path elsewhere");
+  assert.deepEqual(parseAgentLookup("claude\t/usr/bin/claude\n", "windows"), {}, "not a Windows path");
+});
+
+test("agentLookup: sh, or PowerShell (without double quotes) on Windows", () => {
+  assert.equal(agentLookup("linux").command, "sh");
+  assert.equal(agentLookup(null).command, "sh");
+  const w = agentLookup("windows");
+  assert.equal(w.command, "powershell.exe");
+  assert.equal(w.args.at(-1), AGENT_LOOKUP_PS);
+  assert.ok(!AGENT_LOOKUP_PS.includes('"'));
+});
+
+test("withLoginAgents: an agent this window runs by a name the machine lacks (programs.json) is run as found", () => {
+  const list = [{ key: "claude", name: "Claude Code", installed: false, run: ["claude-max"] }];
+  assert.deepEqual(withLoginAgents(list, { claude: "claude" }), [{ key: "claude", name: "Claude Code", installed: true, run: ["claude"] }]);
 });
 
 test("withLoginAgents: a missing or uninstalled agent the login shell found becomes runnable by its path", () => {

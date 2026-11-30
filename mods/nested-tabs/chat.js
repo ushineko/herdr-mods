@@ -8,7 +8,7 @@
 // it ends when the chat (or its tab) is closed (sweep).
 
 import { knownAgents, exec, hc, panes, spaces, terminals, run, window, notify, shared, setShared } from "herdr";
-import { chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, newChatId, ID_LABEL, returnTab, SHOWN_KEY, CHAT_LABEL, HIDDEN_LABEL, OWNER_LABEL, AGENT_LOOKUP, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
+import { chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, newChatId, ID_LABEL, returnTab, SHOWN_KEY, CHAT_LABEL, HIDDEN_LABEL, OWNER_LABEL, agentLookup, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
 import { nativeHere } from "./lib/native-stack.js";
 import * as S from "./stack.js";
 
@@ -29,15 +29,18 @@ export const options = (base) => optionsOn(where(base).on);
 
 /**
  * knownAgents() for machine `on`; for another machine whose answer has no chat agent,
- * also its login shell's: the app asks it with the environment its core started with,
- * which on macOS lacks Homebrew's folder (claude there was missing from the menus).
+ * also its own shell's (agentLookup: sh, or PowerShell on Windows): the app asks it with
+ * the environment its core started with, which on macOS lacks Homebrew's folder, and
+ * with this window's programs.json (njv-cachyos's claude is "claude-max", which Windows
+ * machines don't have); either way claude was missing from the menus.
  */
 export async function agentsOn(on) {
   let list = [], error = null;
   try { list = await knownAgents({ on }); } catch (e) { error = e; }
-  if (on && !hasChatAgent(list) && (await platformOn(on)) !== "windows") {
-    const r = await exec("sh", ["-c", AGENT_LOOKUP], { on, timeout: 8000 }).catch(() => null);
-    const found = parseAgentLookup(r?.stdout);
+  if (on && !hasChatAgent(list)) {
+    const platform = await platformOn(on), q = agentLookup(platform);
+    const r = await exec(q.command, q.args, { on, timeout: 8000 }).catch(() => null);
+    const found = parseAgentLookup(r?.stdout, platform);
     if (Object.keys(found).length) return withLoginAgents(list, found);
   }
   if (error) throw error;
