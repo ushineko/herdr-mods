@@ -6,7 +6,7 @@ description: >-
   working in a git worktree — say so with --worktree, so their git panel shows that
   worktree and locks it while you work. Use after locating something under
   discussion, and every time you move into or out of a worktree. ONLY works in a
-  Herdr terminal ($HC_TERMINAL_ID set). Replaces the old yazi-here skill.
+  Herdr terminal; otherwise it says so (exit 2). Replaces the old yazi-here skill.
 ---
 
 # herdr-nav
@@ -38,6 +38,14 @@ files in one by path — run `herdr-nav --worktree <that worktree>` first. It:
 When you are done there (or switch back to the main checkout), run
 `herdr-nav --worktree -` so the lock and light follow you again. Without the label,
 the panel can only place you by the folder your session started in.
+
+## If it exits 2
+
+Exit 2 means no Herdr terminal was found for this session, and nothing was sent.
+The message says why. Tell the person and go on without it. **Never retry with
+`HC_TERMINAL_ID`, `HC_SESSION` or other `HC_*` variables set by hand**: a made-up
+terminal sends the request to the wrong window. (A session Claude Code's daemon
+hosts has the daemon's environment; the command looks its terminal up itself.)
 
 ## When else
 

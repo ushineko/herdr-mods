@@ -48,7 +48,7 @@ test("sessionFromSocket, terminalAddress, splitClaimed", () => {
 // The bash commands, end to end, through the same validator the reader uses.
 const bash = spawnSync("bash", ["--version"]).status === 0 && process.platform !== "win32";
 const run = (cmd, args, env = {}) => spawnSync(join(BIN, cmd), args, {
-  encoding: "utf8", env: { ...process.env, HC_TERMINAL_ID: "t42", HC_TERMINAL_SOCKET: "/s/herdr-core/work/x.sock", HERDR_REQUEST_DRY_RUN: "1", ...env },
+  encoding: "utf8", env: { ...process.env, CLAUDECODE: "", CLAUDE_CODE_SESSION_KIND: "", HC_SESSION: "", HC_TERMINAL_ID: "t42", HC_TERMINAL_SOCKET: "/s/herdr-core/work/x.sock", HERDR_REQUEST_DRY_RUN: "1", ...env },
 });
 
 test("herdr-request: awkward paths survive as valid JSON", { skip: !bash }, () => {

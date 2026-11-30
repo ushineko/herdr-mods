@@ -6,8 +6,8 @@ description: >-
   their editor (nvim or $EDITOR) at a line, or in its external app (Zettlr for
   Markdown). Use after writing or finding a file they should read, when they ask to
   "open", "show me", "let me see", "open it in nvim/the editor", "open in Zettlr",
-  or to show a diff. ONLY works in a Herdr terminal ($HC_TERMINAL_ID set); otherwise
-  it says so and does nothing.
+  or to show a diff. ONLY works in a Herdr terminal; otherwise it says so (exit 2)
+  and does nothing.
 ---
 
 # herdr-open
@@ -38,6 +38,14 @@ herdr-open some/folder                # a folder goes to the nav panel instead
 
 Relative paths are resolved against your current directory. A missing path exits 1
 with a message; outside Herdr it exits 2 and sends nothing.
+
+## If it exits 2
+
+Exit 2 means no Herdr terminal was found for this session, and nothing was sent.
+The message says why. Tell the person and go on without it. **Never retry with
+`HC_TERMINAL_ID`, `HC_SESSION` or other `HC_*` variables set by hand**: a made-up
+terminal sends the request to the wrong window. (A session Claude Code's daemon
+hosts has the daemon's environment; the command looks its terminal up itself.)
 
 ## Notes
 
