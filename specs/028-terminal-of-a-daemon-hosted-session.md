@@ -2,7 +2,7 @@
 
 **Issue**: #61
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -59,19 +59,19 @@ trusted.
 
 ## Acceptance criteria
 
-- [ ] AC1 `herdr-terminal` follows R1's order: env; label; deepest folder;
+- [x] AC1 `herdr-terminal` follows R1's order: env; label; deepest folder;
   ambiguous and missing cases fail (unit tests with a stand-in `hc`).
-- [ ] AC2 In a daemon-hosted session, `HC_TERMINAL_ID`/`HC_SESSION` from the
+- [x] AC2 In a daemon-hosted session, `HC_TERMINAL_ID`/`HC_SESSION` from the
   environment are ignored (unit test).
-- [ ] AC3 `herdr-request` writes to the found session's inbox with the found
+- [x] AC3 `herdr-request` writes to the found session's inbox with the found
   terminal, and exits 2 with the reason when none is found (unit tests).
-- [ ] AC4 The skills carry R3's instruction.
-- [ ] AC5 The hook follows R4 (run by hand on njv-cachyos with a daemon-like
+- [x] AC4 The skills carry R3's instruction.
+- [x] AC5 The hook follows R4 (run by hand on njv-cachyos with a daemon-like
   environment against the live work core: labels t7, then clears it on end).
-- [ ] AC6 E2E on njv-cachyos: `herdr-open` run with t7's daemon-hosted
+- [x] AC6 E2E on njv-cachyos: `herdr-open` run with t7's daemon-hosted
   environment (no `HC_*`, `CLAUDE_CODE_SESSION_KIND=bg`, cwd platform-backend)
   opens the file in the **work** window's platform-backend space.
-- [ ] AC7 Normal path unchanged: `herdr-open` from this Mac terminal still opens
+- [x] AC7 Normal path unchanged: `herdr-open` from this Mac terminal still opens
   a viewer tab in its space; `npm test` on the Mac and `./run-tests.sh` on
   njv-cachyos pass; `tools/test-windows.sh` passes.
 
