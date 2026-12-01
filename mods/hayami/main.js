@@ -382,8 +382,8 @@ export default class Hayami extends View {
   // a changing figure never moves the row (glance rule).
   //
   // In the right dock (this.compact) the line keeps the name, the lead window and
-  // its meter, and gives the rest to a tooltip: the name flexes and is cut short,
-  // so nothing runs past the block's edge.
+  // its meter, and gives the rest to a tooltip. The meter takes the width left; the
+  // name has up to 110 px and is cut short, so nothing runs past the block's edge.
   usageRow(t, mono, a, width, key) {
     if (this.compact) return this.compactUsageRow(t, mono, a, key);
     const figures = width >= 620, tail = width === 0 || width >= 400;
@@ -406,7 +406,7 @@ export default class Hayami extends View {
 
   compactUsageRow(t, mono, a, key) {
     const w = leadWindow(a.windows);
-    const head = h_flex().flex_1().min_w(0).gap(4).items_center()
+    const head = h_flex().flex_basis(110).flex_grow(0).flex_shrink(1).min_w(0).gap(4).items_center()
       .child(div().min_w(0).truncate().font_semibold().child(a.name))
       .children(a.badge ? [div().flex_none().px(3).rounded(3).bg(t.raised).text_size(9.5).text_color(t.muted).child(a.badge)] : []);
     const line = h_flex().id(`u-${key}`).h(ROW).w_full().flex_none().gap(6).items_center().child(head);
@@ -417,7 +417,7 @@ export default class Hayami extends View {
       .filter(Boolean).join("\n");
     return line.tooltip(details)
       .child(div().w(36).flex_none().truncate().text_color(t.muted).child(w.name))
-      .child(div().w(56).flex_none().h(5).rounded(3).bg(t.raised)
+      .child(div().flex_1().min_w(24).h(5).rounded(3).bg(t.raised)
         .child(div().h_full().rounded(3).bg(color).w(`${w.pct}%`)))
       .child(div().w(30).flex_none().font_family(mono).text_size(this.mono).text_color(color)
         .child(`${String(Math.round(w.pct)).padStart(3, " ")}%`));
