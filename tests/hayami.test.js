@@ -217,6 +217,8 @@ test("arrange and blockHeight: columns when each gets 250 px; heights capped, st
   assert.equal(blockHeight([30, 1], "stack"), MAX_HEIGHT.stack);
   assert.equal(blockHeight([30, 1], "columns"), MAX_HEIGHT.columns);
   assert.equal(blockHeight([0], "stack"), 12 + 20 + 22, "an empty section keeps a line for what it says");
+  assert.equal(blockHeight([3], "stack", 16), 12 + 16 + 3 * 18, "lower rows: a lower title and lines");
+  assert.equal(blockHeight([3, 1], "stack", 16), 12 + (16 + 54) + (16 + 18) + 8);
 });
 
 test("size and rate: hayami's binary units, five characters a number", () => {

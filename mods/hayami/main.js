@@ -20,6 +20,7 @@ import {
 import { shownSpace } from "./lib/location.js";
 
 const ROW = 20;
+const COMPACT_ROW = 16; // the right dock's rows
 const ICON = (n) => `mods/hayami/${n}.svg`;
 const SECTIONS = "hayami.sections"; // shared: the shown section keys, per app home
 const HEIGHTS = "hayami.px"; // shared: { "dock-bottom": px, "dock-right": px }, for dock-tabs
@@ -282,14 +283,15 @@ export default class Hayami extends View {
     const keys = shown();
     const how = arrange(width, keys.length);
     const colWidth = how === "columns" ? width / keys.length : width;
-    // The right dock is a column: a smaller type, and a usage row's details in its
-    // tooltip rather than on the line.
+    // The right dock is a column: a smaller type, lower rows, and a usage row's
+    // details in its tooltip rather than on the line.
     this.compact = props()?.dock === "dock-right";
     const size = this.compact ? 11 : 12;
     this.mono = this.compact ? 10.5 : 11.5;
+    this.row = this.compact ? COMPACT_ROW : ROW;
 
     const bodies = keys.map((k) => this.section(t, mono, k, colWidth));
-    this.fit(cx, blockHeight(bodies.map((b) => b.lines), how));
+    this.fit(cx, blockHeight(bodies.map((b) => b.lines), how, this.row));
 
     const button = div().id("hayami-sections").flex_none().px(6).rounded(4).text_color(t.muted).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -333,7 +335,7 @@ export default class Hayami extends View {
   // it has for the block's height.
   section(t, mono, key, colWidth) {
     const s = this.sections[key];
-    const note = (text, color = t.dim) => div().h(ROW).flex_none().truncate().text_color(color).child(text);
+    const note = (text, color = t.dim) => div().h(this.row).flex_none().truncate().text_color(color).child(text);
     // Its absences: what a person can act on in one line that gives way to the title
     // (a long one is cut short); the rest behind a small icon, said in its tooltip.
     const fetchedAt = key === "usage" ? s?.reading?.usage?.fetched_at : null;
@@ -357,7 +359,7 @@ export default class Hayami extends View {
         : [note(s.error ?? "Nothing to show", s.error ? t.blocked : t.dim)];
     }
     // `after`: what follows the title (the machine); `end`: what ends the row.
-    const title = (after, end) => h_flex().h(ROW).flex_none().gap(8).items_center().text_size(this.mono)
+    const title = (after, end) => h_flex().h(this.row).flex_none().gap(8).items_center().text_size(this.mono)
       .child(div().flex_none().font_semibold().text_color(t.muted).child(TITLES[key]))
       .children(after)
       .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(absences))
@@ -370,7 +372,7 @@ export default class Hayami extends View {
   // A line of a section: its label, then its parts, each coloured by its status.
   line(t, mono, r, key) {
     const color = { good: t.ansi2, warn: t.working, bad: t.blocked, accent: t.accent, strong: t.foreground, info: t.muted };
-    return h_flex().id(`l-${key}`).h(ROW).flex_none().gap(10).items_center().when(r.dim, (el) => el.opacity(0.5))
+    return h_flex().id(`l-${key}`).h(this.row).flex_none().gap(10).items_center().when(r.dim, (el) => el.opacity(0.5))
       .child(div().flex_1().min_w(40).max_w(160).truncate().child(r.label))
       .children(r.parts.map((p, i) => div().id(`p-${key}-${i}`).flex_none().font_family(mono).text_size(this.mono)
         .text_color(color[p.status] ?? t.muted).when(p.status === "strong", (el) => el.font_semibold()).child(p.text)));
@@ -391,7 +393,7 @@ export default class Hayami extends View {
     const head = h_flex().w(110).flex_none().gap(4).items_center()
       .child(div().min_w(0).truncate().font_semibold().child(a.name))
       .children(a.badge ? [div().flex_none().px(4).rounded(3).bg(t.raised).text_size(10).text_color(t.muted).child(a.badge)] : []);
-    const line = h_flex().id(`u-${key}`).h(ROW).flex_none().gap(8).items_center().child(head);
+    const line = h_flex().id(`u-${key}`).h(this.row).flex_none().gap(8).items_center().child(head);
     if (!w) return line.child(div().text_color(t.dim).child("no windows"));
     const status = quotaStatus(w.pct);
     const color = status === "bad" ? t.blocked : status === "warn" ? t.working : t.accent;
@@ -409,7 +411,7 @@ export default class Hayami extends View {
     const head = h_flex().flex_basis(110).flex_grow(0).flex_shrink(1).min_w(0).gap(4).items_center()
       .child(div().min_w(0).truncate().font_semibold().child(a.name))
       .children(a.badge ? [div().flex_none().px(3).rounded(3).bg(t.raised).text_size(9.5).text_color(t.muted).child(a.badge)] : []);
-    const line = h_flex().id(`u-${key}`).h(ROW).w_full().flex_none().gap(6).items_center().child(head);
+    const line = h_flex().id(`u-${key}`).h(this.row).w_full().flex_none().gap(6).items_center().child(head);
     if (!w) return line.child(div().flex_none().text_color(t.dim).child("no windows"));
     const status = quotaStatus(w.pct);
     const color = status === "bad" ? t.blocked : status === "warn" ? t.working : t.accent;
