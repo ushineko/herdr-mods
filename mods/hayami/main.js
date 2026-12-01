@@ -282,6 +282,11 @@ export default class Hayami extends View {
     const keys = shown();
     const how = arrange(width, keys.length);
     const colWidth = how === "columns" ? width / keys.length : width;
+    // The right dock is a column: a smaller type, and a usage row's details in its
+    // tooltip rather than on the line.
+    this.compact = props()?.dock === "dock-right";
+    const size = this.compact ? 11 : 12;
+    this.mono = this.compact ? 10.5 : 11.5;
 
     const bodies = keys.map((k) => this.section(t, mono, k, colWidth));
     this.fit(cx, blockHeight(bodies.map((b) => b.lines), how));
@@ -307,7 +312,7 @@ export default class Hayami extends View {
     return v_flex().id("hayami").size_full().px(10).py(6).overflow_hidden()
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openChecklist(); })
-      .text_size(12).text_color(t.foreground)
+      .text_size(size).text_color(t.foreground)
       .child(body);
   }
 
@@ -352,7 +357,7 @@ export default class Hayami extends View {
         : [note(s.error ?? "Nothing to show", s.error ? t.blocked : t.dim)];
     }
     // `after`: what follows the title (the machine); `end`: what ends the row.
-    const title = (after, end) => h_flex().h(ROW).flex_none().gap(8).items_center().text_size(11.5)
+    const title = (after, end) => h_flex().h(ROW).flex_none().gap(8).items_center().text_size(this.mono)
       .child(div().flex_none().font_semibold().text_color(t.muted).child(TITLES[key]))
       .children(after)
       .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(absences))
@@ -367,7 +372,7 @@ export default class Hayami extends View {
     const color = { good: t.ansi2, warn: t.working, bad: t.blocked, accent: t.accent, strong: t.foreground, info: t.muted };
     return h_flex().id(`l-${key}`).h(ROW).flex_none().gap(10).items_center().when(r.dim, (el) => el.opacity(0.5))
       .child(div().flex_1().min_w(40).max_w(160).truncate().child(r.label))
-      .children(r.parts.map((p, i) => div().id(`p-${key}-${i}`).flex_none().font_family(mono).text_size(11.5)
+      .children(r.parts.map((p, i) => div().id(`p-${key}-${i}`).flex_none().font_family(mono).text_size(this.mono)
         .text_color(color[p.status] ?? t.muted).when(p.status === "strong", (el) => el.font_semibold()).child(p.text)));
   }
 
@@ -375,7 +380,12 @@ export default class Hayami extends View {
   // the lead window (leadWindow) as name, meter and share, the other windows'
   // figures when there is room, then the lead's reset or amounts. Fixed widths, so
   // a changing figure never moves the row (glance rule).
+  //
+  // In the right dock (this.compact) the line keeps the name, the lead window and
+  // its meter, and gives the rest to a tooltip: the name flexes and is cut short,
+  // so nothing runs past the block's edge.
   usageRow(t, mono, a, width, key) {
+    if (this.compact) return this.compactUsageRow(t, mono, a, key);
     const figures = width >= 620, tail = width === 0 || width >= 400;
     const w = leadWindow(a.windows);
     const head = h_flex().w(110).flex_none().gap(4).items_center()
@@ -392,5 +402,24 @@ export default class Hayami extends View {
       .child(div().w(36).flex_none().font_family(mono).text_color(color).child(`${String(Math.round(w.pct)).padStart(3, " ")}%`))
       .children(figures ? [div().w(250).flex_none().truncate().font_family(mono).text_size(11).text_color(t.dim).child(otherFigures(a.windows, w))] : [])
       .children(tail ? [div().w(140).flex_none().truncate().font_family(mono).text_color(t.dim).child(windowTail(w))] : []);
+  }
+
+  compactUsageRow(t, mono, a, key) {
+    const w = leadWindow(a.windows);
+    const head = h_flex().flex_1().min_w(0).gap(4).items_center()
+      .child(div().min_w(0).truncate().font_semibold().child(a.name))
+      .children(a.badge ? [div().flex_none().px(3).rounded(3).bg(t.raised).text_size(9.5).text_color(t.muted).child(a.badge)] : []);
+    const line = h_flex().id(`u-${key}`).h(ROW).w_full().flex_none().gap(6).items_center().child(head);
+    if (!w) return line.child(div().flex_none().text_color(t.dim).child("no windows"));
+    const status = quotaStatus(w.pct);
+    const color = status === "bad" ? t.blocked : status === "warn" ? t.working : t.accent;
+    const details = [`${a.name}: ${w.name} ${Math.round(w.pct)}%`, windowTail(w), otherFigures(a.windows, w)]
+      .filter(Boolean).join("\n");
+    return line.tooltip(details)
+      .child(div().w(36).flex_none().truncate().text_color(t.muted).child(w.name))
+      .child(div().w(56).flex_none().h(5).rounded(3).bg(t.raised)
+        .child(div().h_full().rounded(3).bg(color).w(`${w.pct}%`)))
+      .child(div().w(30).flex_none().font_family(mono).text_size(this.mono).text_color(color)
+        .child(`${String(Math.round(w.pct)).padStart(3, " ")}%`));
   }
 }
