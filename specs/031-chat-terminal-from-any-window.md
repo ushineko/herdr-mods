@@ -2,7 +2,7 @@
 
 **Issue**: #64
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -35,21 +35,23 @@ machine list.
   label the agent with `ushi.id` (keeping a label it already has) and pass it
   as `id`, as nested tabs do.
 - **R2 — A chat without an id finds its terminal from any window.** When the
-  address is not one of this window's terminals, it is read as the address of
-  the window of the machine the chat's space is on (the one that most likely
-  wrote it), and turned into this window's address by core ids:
-  - a bare id there (`t48`) is that machine's terminal: `t48` when the space is
-    on this computer, else `<space machine>/t48`;
-  - `X/t48` is the terminal on the machine that machine calls `X`: found by
-    its core id among this window's machines, bare when it is this computer.
-  The address as written wins when it is one of this window's terminals.
-- **R3 — The mapping is a pure helper.** `lib/` takes the address, the space's
-  machine, that machine's machine list, this window's machine list and this
-  core's id, and returns this window's address or null; unit tested.
-- **R4 — Lookups are cheap.** The machine lists and the core id are asked once
-  per machine and kept for the chat's life (asked again when a lookup fails
-  and a minute has passed); no lookup when the address is found or the chat
-  has an id.
+  address is not one of this window's terminals, each machine this window knows
+  is tried as the window that wrote it (a chat can't tell its own pane, so not
+  its space, while its terminal is unknown), and its address mapped to this
+  window's by core ids:
+  - a bare id there (`t48`) is that machine's terminal: `<machine>/t48` here, or
+    `t48` when that machine is this computer;
+  - `X/t48` is the terminal on the machine that machine calls `X`: found by its
+    core id among this window's machines, bare when it is this computer.
+  The chat moves to the one result that is a live agent here; none or several:
+  it stays. The address as written wins when it is one of this window's
+  terminals.
+- **R3 — The mapping is pure.** `lib/chat-entries.js` `addressHere` (one
+  writer) and `findAddress` (each writer, the one live agent) take the machine
+  lists and core id as data; unit tested.
+- **R4 — Lookups are cheap.** Only while the address is unknown here and the
+  chat has no id found by its label: `hc machine ls` here and on each known
+  machine and `hc server status` here, at most once a minute.
 - **R5 — Unresolved is said as such.** A chat whose terminal can't be found
   from this window, while that machine's layout is ready, says it can't find
   the agent from this window, not that it ended, when the address names a
@@ -57,20 +59,44 @@ machine list.
 
 ## Acceptance criteria
 
-- [ ] AC1 — New chat and Open beside chats carry `id`, and their agent has the
+- [x] AC1 — New chat and Open beside chats carry `id`, and their agent has the
   `ushi.id` label (R1).
-- [ ] AC2 — Unit tests: `njv-cachyos-default/t48` written in the Mac's terms
+- [x] AC2 — Unit tests: `njv-cachyos-default/t48` written in the Mac's terms
   and read in njv-cachyos's window gives `t48`; `t5r` (a Mac terminal) in a Mac
   space read there gives `njv-mbp-m1/t5r`; an address already valid here is kept;
   an unknown machine gives null (R2, R3).
-- [ ] AC3 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
+- [x] AC3 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
   (njv-cachyos), `tools/test-windows.sh` (win11-kvm).
-- [ ] AC4 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows
+- [x] AC4 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows
   no errors on both machines.
-- [ ] AC5 — Real window: a chat opened in the Mac window with only `terminal`
+- [x] AC5 — Real window: a chat opened in the Mac window with only `terminal`
   on a njv-cachyos terminal shows that agent in njv-cachyos's window too (no
   "ended"); a chat opened with New chat or Open beside shows its agent in both
   windows (R1, R2).
+
+## Progress
+
+- 2026-12-02: R1–R5 in 8c2271c (`lib/chat-entries.js` `addressHere`,
+  `findAddress`; `main.js` `mapTerm`, `unknownMachine`, `chatIdFor`).
+- AC2: `tests/chat-address.test.js` (11), with the real machine lists and core
+  ids of njv-mbp-m1 and njv-cachyos.
+- AC3 at 8c2271c: `npm test` 459 pass; `./run-tests.sh` 459 pass; win11-kvm 459
+  run, 432 pass, 27 skipped, 0 fail. AC4: `herdr-app check` passed and
+  `errors: []` on both machines.
+- AC5, R2: a chat opened in the Mac window with only
+  `terminal: "njv-cachyos-default/t49"` (an idle Claude Code on njv-cachyos),
+  shown in njv-cachyos's window (the Mac's herdr-mods space): "Claude Code t49
+  · Claude Code is ready", the bare local address. Before the change: "This
+  chat's agent has ended."
+- AC1, AC5, R1: in the fork's sandbox on njv-cachyos (simulated clicks), Open
+  beside labelled the agent `ushi.id=mx6p6js8z09p9w` and the chat's stored props
+  were `{"id":"mx6p6js8z09p9w","terminal":"t1"}`; New chat (no message) gave
+  the new agent its own `ushi.id`, its chat the same `id` with model and effort.
+  A chat with an id is found by its label in every window (`resolveTerm`, as
+  before): the Mac window showed njv-cachyos's sysadmin chat (`t42`, id
+  labelled) with its conversation.
+- Not tried: a Windows window; the released app (the change uses `hc` and
+  `exec`, which it has).
 
 ## E2E
 
