@@ -226,3 +226,50 @@ test("R5: a waiting cell is named for what it does: an edit by its files, comman
   ]);
   assert.deepEqual(rows(t).map((i) => [i.name, i.summary]), [["Edit", "/tmp/p/hello.txt"], ["Run", "seq 1 80"]]);
 });
+
+// ---- Spec 032: async questions, old shapes, odd content ----------------------------
+
+const rItem = (payload) => JSON.stringify({ timestamp: "2026-12-02T21:00:00.000Z", type: "response_item", payload });
+
+test("032 AC5 R4: an async question is the agent asking, and its call is no row", () => {
+  const t = parse([
+    rItem({ type: "function_call", name: "request_user_input_async", call_id: "q1", arguments: JSON.stringify({ questions: [{ title: "Which?" }] }) }),
+    item(1, { type: "AgentMessage", id: "m1", phase: "commentary", delivery: "async", content: [{ type: "text", text: "Two choices to make." }],
+      questions: [{ title: "Which database?", options: ["Postgres", "SQLite"] }, { title: "Keep the cache?", options: ["Yes", "No"] }] }),
+    rItem({ type: "function_call_output", call_id: "q1", output: '{"accepted":true}' }),
+  ]);
+  assert.deepEqual(rows(t), []);
+  const said = t.entries.filter((e) => e.kind === "assistant");
+  assert.equal(said.length, 1);
+  assert.equal(said[0].text, "Two choices to make.\n\n**Which database?**\n\n- Postgres\n- SQLite\n\n**Keep the cache?**\n\n- Yes\n- No");
+  assert.equal(t.pending().length, 0);
+});
+
+test("032 AC5 R5: a web search without a call id is a finished row named by its query", () => {
+  const t = parse([rItem({ type: "web_search_call", status: "completed", action: { type: "search", query: "codex rollout format" } })]);
+  assert.deepEqual(rows(t).map((i) => [i.name, i.summary, i.result]), [["web_search", "codex rollout format", ""]]);
+  assert.equal(t.pending().length, 0);
+});
+
+test("032 AC5 R5: tool_search_output ends its call", () => {
+  const t = parse([
+    rItem({ type: "tool_search_call", call_id: "s1", arguments: JSON.stringify({ query: "github" }) }),
+    rItem({ type: "tool_search_output", call_id: "s1", output: "3 tools" }),
+  ]);
+  assert.deepEqual(rows(t).map((i) => [i.summary, i.result]), [["github", "3 tools"]]);
+  assert.equal(t.pending().length, 0);
+});
+
+test("032 AC5 R5: an apply_patch call is Edit and its files", () => {
+  const t = parse([rItem({ type: "custom_tool_call", name: "apply_patch", call_id: "p1", input: "*** Begin Patch\n*** Update File: src/a.js\n@@\n-x\n+y\n*** Add File: src/b.js\n+z\n*** End Patch" })]);
+  assert.deepEqual(rows(t).map((i) => [i.name, i.summary]), [["Edit", "src/a.js, src/b.js"]]);
+});
+
+test("032 AC5 R6: a message whose content is a string neither throws nor drops what follows", () => {
+  const t = parse([
+    rItem({ type: "message", role: "assistant", content: "plain text reply" }),
+    rItem({ type: "message", role: "user", content: "plain text ask" }),
+    rItem({ type: "message", role: "assistant", content: [{ type: "output_text", text: "after" }] }),
+  ]);
+  assert.deepEqual(t.entries.map((e) => [e.kind, e.text]), [["assistant", "plain text reply"], ["user", "plain text ask"], ["assistant", "after"]]);
+});

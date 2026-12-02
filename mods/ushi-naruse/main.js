@@ -23,7 +23,7 @@ import { PRINT_SH, PRINT_WINDOWS } from "./lib/html-pdf.js";
 import { openInViewer, viewerKey } from "./lib/open.js";
 import { parseDiff } from "./lib/diff.js";
 import { plainText, quote, commandOf, menuFor, keepLineBreaks, joinLines, sentHistory, recallStep, panelLinks, linkBareUrls, literalMarkdown, plainSpaces } from "./lib/chat-text.js";
-import { Tail, locate, agentKind, machineOf, subagentLog, onAgent } from "./source.js";
+import { Tail, TAIL_BYTES, locate, agentKind, machineOf, subagentLog, onAgent } from "./source.js";
 import { catalog, launchArgv, modelName, switchModel } from "./models.js";
 import { emojify, PICKER, emojiMatches } from "./emoji.js";
 import { parsePrompt, choose, menuAtBottom, withCall } from "./prompt.js";
@@ -68,6 +68,8 @@ const chatFont = () => Number(shared(FONT_KEY)) || termFont();
 const PAGE = 60;
 // A live reply shorter than this (flat) matches a logged one only whole.
 const SHORT = 24;
+// The most of a log Load earlier reads (spec 032).
+const MAX_WINDOW = 64 * 1024 * 1024;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
 const AGENTS = { claude: "Claude Code", codex: "Codex" };
@@ -1509,6 +1511,15 @@ export default class Chat extends View {
         .child(div().text_size(tsz(11)).text_color(t.dim).child("With the message box empty, arrows, Tab, Enter and Esc go to it"))));
   }
 
+  // Reads the log again from further back (spec 032 R2); the view keeps its place.
+  loadEarlier(cx) {
+    if (!this.file || !this.t) return;
+    this.window = Math.min((this.window ?? TAIL_BYTES) * 4, MAX_WINDOW);
+    this.earlier = true;
+    this.start(this.file, machineOf(this.term), this.t.kind, cx);
+    cx.notify();
+  }
+
   setTerm(address, cx) {
     this.term = address;
     this.sig = null;
@@ -1630,7 +1641,7 @@ export default class Chat extends View {
       this.locating = Date.now();
       cx.spawn(async (cx) => {
         try {
-          const file = await locate(term, kind);
+          const file = await locate(term, kind, this.file);
           this.sig = sig;
           if (file && file !== this.file) this.start(file, machineOf(this.term), kind, cx);
           this.missing = !file && !this.file;
@@ -1733,6 +1744,8 @@ export default class Chat extends View {
   start(file, on, kind, cx) {
     const gen = ++this.gen;
     const same = file === this.file && this.t?.kind === kind;
+    // Another log starts at the usual window again (spec 032 R2).
+    if (file !== this.file) this.window = null;
     this.file = file;
     const t = new Transcript(kind);
     if (!this.t) this.t = t;
@@ -1749,7 +1762,7 @@ export default class Chat extends View {
     };
     this.error = null;
     this.followTasks(gen, on, cx);
-    const tail = new Tail(file, on);
+    const tail = new Tail(file, on, this.window ?? TAIL_BYTES);
     const dir = file.slice(0, Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")));
     this.beat = Date.now();
     cx.spawn(async (cx) => {
@@ -3387,8 +3400,14 @@ export default class Chat extends View {
         div().id("earlier").px(10).py(4).rounded(8).cursor_pointer().bg(t.surface).text_size(tsz(12)).text_color(t.muted)
           .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.earlier = true; this.limit += PAGE; this.cacheShown(cx); cx.notify(); })
           .child(`Show earlier (${start})`))))
+      // herdr-mods (spec 032): the log is longer than was read: read it again with four
+      // times the window (16 MB, then 64 MB); past that, only said.
       .when(start === 0 && Boolean(this.truncated), (el) => el.child(h_flex().w_full().justify_center()
-        .child(div().text_size(tsz(11.5)).text_color(t.dim).child("Older history is in the log but not loaded"))))
+        .child((this.window ?? TAIL_BYTES) < MAX_WINDOW
+          ? div().id("load-earlier").px(10).py(4).rounded(8).cursor_pointer().bg(t.surface).text_size(tsz(12)).text_color(t.muted)
+            .hover((s) => s.bg(t.hover)).tooltip("The log is longer than what was read: read more of it")
+            .on_click((_e, cx) => this.loadEarlier(cx)).child("Load earlier history")
+          : div().text_size(tsz(11.5)).text_color(t.dim).child("Older history is in the log but not loaded"))))
       // ushi-naruse (R15): your last message, and everything after it, are measured so
       // the message can be pinned at the top once it scrolls past it.
       .children(head.map((e, n) => (n === lastUser

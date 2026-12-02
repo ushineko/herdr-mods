@@ -60,6 +60,14 @@ export function execCommands(js) {
   return out;
 }
 
+// An async question as the agent says it: its text, then each question's title and
+// its options (spec 032 R4).
+export function asyncQuestion(it) {
+  const text = toText((it.content ?? []).filter((c) => typeof c?.text === "string")).trim();
+  const qs = (it.questions ?? []).map((q) => [`**${String(q?.title ?? "").trim()}**`, (q?.options ?? []).map((o) => `- ${o}`).join("\n")].filter((s) => s && s !== "****").join("\n\n"));
+  return [text, ...qs].filter(Boolean).join("\n\n");
+}
+
 // The files an exec cell's apply_patch changes ("*** Add File: /tmp/p/x.txt").
 export function execPatchFiles(js) {
   return [...String(js ?? "").matchAll(/\*\*\* (?:Add|Update|Delete) File: ([^\\"\n]+)/g)].map((m) => m[1].trim());
@@ -447,13 +455,20 @@ export class Transcript {
     }
     // What an exec cell ran, as rows (spec 030 R5); not in the sessions that log
     // exec_command calls of their own, where the items would double the rows.
-    if (d.type === "event_msg" && p.type === "item_completed") return this.execCells && !this.execCalls ? this.codexItem(p.item) : undefined;
+    if (d.type === "event_msg" && p.type === "item_completed") {
+      // An async question (request_user_input_async, spec 032 R4): only here.
+      const it = p.item;
+      if (it?.type === "AgentMessage" && it.delivery === "async" && Array.isArray(it.questions)) return this.assistant(asyncQuestion(it));
+      return this.execCells && !this.execCalls ? this.codexItem(it) : undefined;
+    }
     if (d.type !== "response_item") return;
     if (p.type === "message") {
-      if (p.role === "assistant") return this.assistant(toText(p.content.filter((c) => c.type === "output_text")));
+      // Content as a list of parts, or (spec 032 R6) as plain text.
+      const parts = Array.isArray(p.content) ? p.content : typeof p.content === "string" ? [{ type: p.role === "user" ? "input_text" : "output_text", text: p.content }] : [];
+      if (p.role === "assistant") return this.assistant(toText(parts.filter((c) => c?.type === "output_text")));
       if (p.role !== "user") return;
       const texts = [], images = [];
-      for (const c of p.content ?? []) {
+      for (const c of parts) {
         if (c.type === "input_image") { const img = fromDataUrl(c.image_url); if (img) images.push(img); continue; }
         let t = (c.text ?? "").trim();
         // A message from another agent (`<hc from=…>`) goes on to user(), as Claude's does (spec 030 R6).
@@ -469,6 +484,8 @@ export class Transcript {
       // Codex waiting on a cell still running (an approval took long): the cell's own
       // business, not a row; its output is the cell's.
       if (this.execCells && name === "wait" && /"cell_id"/.test(String(p.arguments ?? ""))) { this.waits.add(p.call_id); return; }
+      // An async question's call: the question itself comes as an AgentMessage (R4).
+      if (name === "request_user_input_async") { this.waits.add(p.call_id); return; }
       if (p.type === "function_call" && name === "exec_command") this.execCalls = true;
       this.toolUse(p.call_id ?? p.id, name, p.arguments ?? p.input ?? p.action);
       if (p.type === "custom_tool_call" && name === "exec") {
@@ -480,7 +497,14 @@ export class Transcript {
           : files.length ? { name: "Edit", summary: files.join(", ") } : {});
         this.cell = item;
       }
-    } else if (/_call_output$/.test(p.type)) {
+      // Older shapes (spec 032 R5): a patch call by its files; a web search, which
+      // has no call id to be answered by, is done when logged.
+      if (p.type === "custom_tool_call" && name === "apply_patch") {
+        const files = execPatchFiles(p.input);
+        if (files.length) Object.assign(this.last().items.at(-1), { name: "Edit", summary: files.join(", ") });
+      }
+      if (p.type === "web_search_call") this.last().items.at(-1).result = "";
+    } else if (/_output$/.test(p.type) && p.call_id) {
       if (this.waits.delete(p.call_id)) return;
       const out = codexOutput(toText(p.output));
       this.toolResult(p.call_id, out.text, p.status === "failed" || out.failed);

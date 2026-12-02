@@ -5,9 +5,10 @@ import { exec, window } from "herdr";
 import { Buffer } from "buffer";
 import { platformOf } from "./lib/chat-entries.js";
 import { powershell } from "./lib/powershell.js";
+import { CODEX_LOCATE_SH, CODEX_LOCATE_PS } from "./lib/codex-locate.js";
 
 // Start this far from the end of a long log; earlier history is skipped.
-const TAIL_BYTES = 4 * 1024 * 1024;
+export const TAIL_BYTES = 4 * 1024 * 1024;
 
 const sh = (script, args, on) => exec("sh", ["-c", script, "sh", ...args], { on });
 const ps = (script, args, on) => { const [p, a] = powershell(script, ...args); return exec(p, a, { on, timeout: 30000 }); };
@@ -75,30 +76,7 @@ foreach ($p in $pids) {
   }
 }`;
 
-// Codex keeps its rollout file open; fall back to the newest one for this folder.
-const CODEX = `
-kids=$(pgrep -P "$1" | tr '\\n' ' ')
-grand=$(for k in $kids; do pgrep -P "$k"; done | tr '\\n' ' ')
-for p in "$1" $kids $grand; do
-  { lsof -p "$p" -Fn 2>/dev/null | sed -n 's/^n//p'; ls -l "/proc/$p/fd" 2>/dev/null | sed 's/.* -> //'; } | grep '/sessions/.*rollout-.*\\.jsonl$'
-done | head -1 | grep . && exit 0
-find "$HOME/.codex/sessions" -name 'rollout-*.jsonl' -mtime -2 2>/dev/null | xargs ls -t 2>/dev/null | while read -r f; do
-  head -c 20000 "$f" | grep -q "\\"cwd\\":\\"$2\\"" && { echo "$f"; break; }
-done`;
-
-// Codex on Windows: the newest rollout for this folder (no lsof or /proc to see the
-// open one).
-const CODEX_WINDOWS = String.raw`
-$cwd = $args[1]
-$q = [string][char]34
-$want = $q + 'cwd' + $q + ':' + $q + $cwd.Replace('\', '\\') + $q
-$since = (Get-Date).AddDays(-2)
-$files = Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.codex\sessions') -Recurse -Filter 'rollout-*.jsonl' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $since } | Sort-Object LastWriteTime -Descending
-foreach ($f in $files) {
-  $s = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
-  try { $b = New-Object byte[] 20000; $n = $s.Read($b, 0, $b.Length) } finally { $s.Close() }
-  if ([Text.Encoding]::UTF8.GetString($b, 0, $n).Contains($want)) { $f.FullName; return }
-}`;
+// Codex: the scripts that find its rollout are in lib/codex-locate.js (spec 032).
 
 const SUBAGENT_WINDOWS = String.raw`
 $q = [string][char]34
@@ -113,11 +91,12 @@ export async function subagentLog(dir, toolUseId, on) {
   return meta ? meta.replace(/\.meta\.json$/, ".jsonl") : null;
 }
 
-export async function locate(term, kind) {
+// `current`: the log the chat follows now; Codex's is kept while it is still open.
+export async function locate(term, kind, current = null) {
   const pid = term?.foreground?.pid;
   if (!pid) return null;
   const on = machineOf(term.address);
-  const r = await onAgent(on, kind === "codex" ? CODEX : CLAUDE, kind === "codex" ? CODEX_WINDOWS : CLAUDE_WINDOWS, [String(pid), term.foreground.cwd ?? ""]);
+  const r = await onAgent(on, kind === "codex" ? CODEX_LOCATE_SH : CLAUDE, kind === "codex" ? CODEX_LOCATE_PS : CLAUDE_WINDOWS, [String(pid), term.foreground.cwd ?? "", current ?? ""]);
   return r.stdout.trim().split("\n")[0] || null;
 }
 
@@ -148,15 +127,17 @@ try {
 
 // Reads complete new lines from `file` since the last call.
 export class Tail {
-  constructor(file, on) {
+  // `bytes`: how far back from the end to start (spec 032: the chat's Load earlier).
+  constructor(file, on, bytes = TAIL_BYTES) {
     this.file = file;
     this.on = on;
+    this.bytes = bytes;
     this.offset = null;
   }
 
   async read() {
     if (this.offset === null) {
-      const r = await onAgent(this.on, START_SH, START_WINDOWS, [this.file, String(TAIL_BYTES)]);
+      const r = await onAgent(this.on, START_SH, START_WINDOWS, [this.file, String(this.bytes)]);
       const [size, start] = r.stdout.trim().split(/\s+/).map((x) => parseInt(x, 10));
       if (r.code !== 0 || !Number.isFinite(size) || !Number.isFinite(start)) throw new Error(r.stderr.trim() || "can't read the session log");
       this.offset = start;
