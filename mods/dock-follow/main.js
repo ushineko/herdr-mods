@@ -83,10 +83,9 @@ export default class DockFollow extends View {
       if (runsClaude(t)) continue;
       const at = Number(t.labels?.["claude.at"] ?? 0);
       if (!force && at >= started) continue;
-      const cmd = resumeCommand(sid, { profile: t.labels?.["claude.profile"], workHome: work, platform });
-      if (!cmd) continue;
+      if (!resumeCommand(sid, { platform })) continue;
       const name = t.where || t.address;
-      jobs.push(this.resumeOne(cx, t.address, sid, cmd).then((ok) => ({ ok, name })));
+      jobs.push(this.resumeOne(cx, t.address, { workHome: work, platform }).then((ok) => ({ ok, name })));
     }
     const done = await Promise.all(jobs);
     const resumed = done.filter((d) => d.ok).map((d) => d.name);
@@ -96,16 +95,26 @@ export default class DockFollow extends View {
   }
 
   // Types the resume into one restored shell once it has drawn its prompt (text
-  // sent earlier is lost), and confirms Claude Code runs. It is typed again only
-  // when it never reached the screen. claude.at is stamped on success only, so a
-  // failure stays eligible (spec 029).
-  async resumeOne(cx, address, sid, cmd) {
+  // sent earlier is lost), and confirms Claude Code runs and stays running (a
+  // conversation that is gone exits at once). It is typed again only when it
+  // never reached the screen. claude.at is stamped on success only, so a
+  // failure stays eligible (spec 029). The labels are read again first:
+  // terminals() can lag a change just made.
+  async resumeOne(cx, address, opts) {
+    const g = await hc(["get", address, "--json"]);
+    const labels = g.code === 0 ? JSON.parse(g.stdout).labels ?? {} : {};
+    const sid = labels["claude.session"];
+    const cmd = resumeCommand(sid, { ...opts, profile: labels["claude.profile"] });
+    if (!cmd) return false;
     const screen = async () => { const r = await hc(["read", address]); return r.code === 0 ? r.stdout : ""; };
+    const running = () => runsClaude(terminals().find((x) => x.address === address));
     await until(cx, 30000, async () => shellReady(await screen()));
     await cx.sleep(1000);
     for (let i = 0; i < 3; i++) {
       await hc(["send", address, cmd]);
-      if (await until(cx, 20000, () => runsClaude(terminals().find((x) => x.address === address)))) {
+      if (await until(cx, 20000, running)) {
+        await cx.sleep(5000);
+        if (!running()) return false;
         await hc(["label", address, `claude.at=${Date.now()}`]);
         return true;
       }
