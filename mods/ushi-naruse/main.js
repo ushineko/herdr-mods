@@ -1395,7 +1395,7 @@ export default class Chat extends View {
         // Closed once its hints go away, or never opened (the command just ran).
         if ((panel.seen && panel.gone >= (panel.closing ? 1 : 2)) || (!panel.seen && Date.now() - panel.at > (maybe ? 2500 : 6000))) { this.panel = null; cx.notify(); break; }
         panel.screen = screen;
-        panel.q = open ? this.asked(parsePrompt(tail)) : null;
+        panel.q = open ? this.asked(parsePrompt(tail, this.agentKind())) : null;
         cx.notify();
       }
     });
@@ -1630,7 +1630,7 @@ export default class Chat extends View {
   // Only a "Yes ... trust" choice; permission prompts are left to the person.
   trustFolder() {
     if (!this.started || this.trusted || this.t) return;
-    const q = parsePrompt(this.screen);
+    const q = parsePrompt(this.screen, this.agentKind());
     const yes = q ? q.options.findIndex((o) => /^(yes\b.*\btrust|trust and continue)/i.test(o)) : -1;
     if (yes < 0) return;
     this.trusted = true;
@@ -2091,7 +2091,7 @@ export default class Chat extends View {
       }
     }
     // And in a question the agent asks (spec 025).
-    const asking = this.screen ? this.asked(parsePrompt(this.screen))?.question : null;
+    const asking = this.screen ? this.asked(parsePrompt(this.screen, this.agentKind()))?.question : null;
     if (asking && /mermaid/i.test(asking)) for (const part of splitCode(asking)) if (part.lang?.toLowerCase() === "mermaid") this.drawDiagram(part.code, cx);
   }
 
@@ -2297,6 +2297,11 @@ export default class Chat extends View {
   }
 
   // The running session's model and effort: what was picked here, else what the log says.
+  // The agent in the terminal: "claude", "codex" or null (questions are read by it, spec 030).
+  agentKind() {
+    return this.t?.kind ?? agentKind(this.terminal());
+  }
+
   current() {
     const kind = this.t?.kind ?? agentKind(this.terminal());
     const cat = kind ? this.loadCatalogCached(kind, machineOf(this.term)) : null;
@@ -3367,7 +3372,7 @@ export default class Chat extends View {
     }
     if (!this.t) {
       const term = this.terminal(), name = AGENTS[agentKind(term)] ?? "The agent";
-      const asking = Boolean(this.screen) && (term?.status === "blocked" || Boolean(parsePrompt(this.screen)));
+      const asking = Boolean(this.screen) && (term?.status === "blocked" || Boolean(parsePrompt(this.screen, this.agentKind())));
       const msg = this.error
         ?? (!term ? "This chat's agent has ended." : asking ? `${name} needs an answer before it starts:`
           : term.status === "working" ? `${name} is working…`
@@ -3489,7 +3494,7 @@ export default class Chat extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       if (pick) {
-        const sig = (screen) => { const q = parsePrompt(screen); return q ? JSON.stringify([q.question, q.options, q.selected]) : null; };
+        const sig = (screen) => { const q = parsePrompt(screen, this.agentKind()); return q ? JSON.stringify([q.question, q.options, q.selected]) : null; };
         const fresh = await this.readAsk(term);
         if (fresh !== null && sig(fresh) !== sig(before)) {
           this.answering = false;
@@ -3505,7 +3510,7 @@ export default class Chat extends View {
       // The next screen: a question again, or the agent moving on. A half-drawn one
       // in between (no menu yet, still "blocked") would show as a raw terminal dump.
       let now = before;
-      const drawing = (s) => s === before || (!parsePrompt(s) && !menuAtBottom(s) && this.terminal()?.status === "blocked");
+      const drawing = (s) => s === before || (!parsePrompt(s, this.agentKind()) && !menuAtBottom(s) && this.terminal()?.status === "blocked");
       for (let i = 0; i < 12 && drawing(now) && this.term === term; i++) {
         await cx.sleep(150);
         now = (await this.readAsk(term)) ?? now;
@@ -3532,7 +3537,7 @@ export default class Chat extends View {
   // that move the selection there and confirm. Without a menu, the screen itself.
   promptBox(title, t) {
     const form = this.idleAsk === "form";
-    const q = form ? null : this.asked(parsePrompt(this.screen));
+    const q = form ? null : this.asked(parsePrompt(this.screen, this.agentKind()));
     const key = (k, label) => this.button(`key-${k}`, label, (_e, cx) => this.answer([k], cx), t);
     const mono = settings().font_family;
     const lines = (this.screen ?? "").split("\n").filter((l, i, a) => l.trim() || (i > 0 && a[i - 1].trim()));

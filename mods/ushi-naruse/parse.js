@@ -46,6 +46,70 @@ export function summarize(input) {
   return "";
 }
 
+// ---- Codex's tool cells (herdr-mods spec 030) -------------------------------------
+// Since Codex 0.154 a tool use is one `exec` cell of JavaScript; what it ran is logged
+// apart, as `item_completed` items. A cell is summarised by the commands in it.
+const jsString = (s) => { try { return JSON.parse(`"${s}"`); } catch { return s; } };
+export function execCommands(js) {
+  const src = String(js ?? ""), out = [];
+  for (const m of src.matchAll(/\bcmd\s*:\s*"((?:[^"\\]|\\.)*)"/g)) out.push(jsString(m[1]));
+  for (const m of src.matchAll(/\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?)+)\]\s*\.map\(\s*\(?\s*cmd\b/g))
+    for (const s of m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)) out.push(jsString(s[1]));
+  return out;
+}
+
+// A result less what Codex puts before the output: the cell's "Script completed / Wall
+// time / Output:", a command's "Chunk ID / Wall time / Process exited with code N /
+// Output:". { text, failed }.
+export function codexOutput(text) {
+  let s = String(text ?? ""), failed = false;
+  const script = /^Script (completed|failed)[^\n]*\n(?:Wall time[^\n]*\n)?Output:\n*/.exec(s);
+  if (script) { failed = script[1] === "failed"; s = s.slice(script[0].length); }
+  const exec = /^(?:Chunk ID:[^\n]*\n)?Wall time:[^\n]*\n(?:Process exited with code (-?\d+)\n)?(?:Original token count:[^\n]*\n)?Output:\n?/.exec(s);
+  if (exec) { if (exec[1] && Number(exec[1]) !== 0) failed = true; s = s.slice(exec[0].length); }
+  return { text: s, failed };
+}
+
+const pairs = (o) => (o && typeof o === "object" && !Array.isArray(o)
+  ? Object.entries(o).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ")
+  : summarize(o));
+
+// An item as a row: { name, summary, input, result, error, patch } or null (not a row).
+export function codexRow(it) {
+  const failed = it?.status === "failed" || (typeof it?.exit_code === "number" && it.exit_code !== 0);
+  switch (it?.type) {
+    case "CommandExecution": {
+      const parsed = Array.isArray(it.parsed_cmd) ? it.parsed_cmd : [];
+      const shell = Array.isArray(it.command) ? it.command.at(-1) : typeof it.command === "string" ? it.command : "";
+      let name = "Ran", summary = parsed.length === 1 ? parsed[0].cmd ?? shell : shell;
+      if (parsed.length && parsed.every((x) => x.type === "read")) { name = "Read"; summary = parsed.map((x) => x.name ?? x.path ?? x.cmd).join(", "); }
+      else if (parsed.length === 1 && parsed[0].type === "list_files") { name = "List"; summary = parsed[0].cmd ?? parsed[0].path ?? shell; }
+      else if (parsed.length === 1 && parsed[0].type === "search") { name = "Search"; summary = parsed[0].query ?? parsed[0].cmd ?? shell; }
+      return { name, summary: String(summary ?? ""), input: { command: shell }, result: String(it.aggregated_output ?? ""), error: failed };
+    }
+    case "FileChange": {
+      const files = Object.entries(it.changes ?? {});
+      if (!files.length) return null;
+      const [file, ch] = files[0];
+      let patch = null;
+      if (ch?.type === "add" && typeof ch.content === "string") patch = { file, text: createdText(ch.content), created: true };
+      else if (typeof ch?.unified_diff === "string") patch = { file, text: ch.unified_diff };
+      return { name: "Edited", summary: files.map(([f]) => f).join(", "), input: { file_path: file }, result: [it.stdout, it.stderr].filter(Boolean).join("\n"), error: failed, patch };
+    }
+    case "McpToolCall": {
+      const result = it.error ? toText(it.error.message ?? it.error) : toText(it.result?.content ?? it.result);
+      return { name: `${it.server}.${it.tool}`, summary: pairs(it.arguments), input: it.arguments ?? {}, result, error: failed || Boolean(it.error) || it.result?.isError === true };
+    }
+    case "Extension":
+      if (it.kind !== "web.search" && typeof it.query !== "string") return null;
+      return { name: "Searched the web", summary: String(it.query ?? ""), input: { query: it.query }, result: "", error: failed };
+    case "ImageView":
+      return { name: "Viewed", summary: String(it.path ?? ""), input: { path: it.path }, result: "", error: false };
+    default:
+      return null;
+  }
+}
+
 export class Transcript {
   constructor(kind) {
     this.kind = kind;
@@ -339,6 +403,19 @@ export class Transcript {
     }
   }
 
+  // One item of an exec cell, as its own row in the turn's tools; the cell itself is
+  // no longer drawn once it has rows (it stays in this.tools for its result).
+  codexItem(it) {
+    const row = codexRow(it);
+    if (!row) return;
+    this.toolUse(it.id ?? null, row.name, row.input);
+    const group = this.last(), item = group.items.at(-1);
+    Object.assign(item, { summary: row.summary, result: row.result.length > MAX_RESULT ? row.result.slice(0, MAX_RESULT) + "\n…" : row.result, error: row.error });
+    if (row.patch) item.patch = row.patch;
+    const cell = this.cell, at = cell ? group.items.indexOf(cell) : -1;
+    if (at >= 0) group.items.splice(at, 1);
+  }
+
   codex(d) {
     const p = d.payload ?? {};
     if (d.type === "compacted") return this.note("Conversation compacted");
@@ -359,6 +436,9 @@ export class Transcript {
       if (p.rate_limits) this.limits = p.rate_limits;
       return;
     }
+    // What an exec cell ran, as rows (spec 030 R5); not in the sessions that log
+    // exec_command calls of their own, where the items would double the rows.
+    if (d.type === "event_msg" && p.type === "item_completed") return this.execCells && !this.execCalls ? this.codexItem(p.item) : undefined;
     if (d.type !== "response_item") return;
     if (p.type === "message") {
       if (p.role === "assistant") return this.assistant(toText(p.content.filter((c) => c.type === "output_text")));
@@ -367,7 +447,8 @@ export class Transcript {
       for (const c of p.content ?? []) {
         if (c.type === "input_image") { const img = fromDataUrl(c.image_url); if (img) images.push(img); continue; }
         let t = (c.text ?? "").trim();
-        if (!t || /^<\/?image\b/.test(t) || /^<([a-z_-]+)[^>]*>[\s\S]*<\/\1>$/.test(t) || /^# AGENTS\.md/.test(t)) continue;
+        // A message from another agent (`<hc from=…>`) goes on to user(), as Claude's does (spec 030 R6).
+        if (!t || /^<\/?image\b/.test(t) || (/^<([a-z_-]+)[^>]*>[\s\S]*<\/\1>$/.test(t) && !/^<hc[\s>]/.test(t)) || /^# AGENTS\.md/.test(t)) continue;
         // The desktop app lists attachments, then "## My request:".
         const req = t.indexOf("## My request:");
         if (t.startsWith("# Files mentioned by the user:")) t = req >= 0 ? t.slice(req + 14).trim() : "";
@@ -375,9 +456,19 @@ export class Transcript {
       }
       if (texts.length || images.length) this.user(texts.join("\n"), images);
     } else if (/_call$/.test(p.type)) {
-      this.toolUse(p.call_id ?? p.id, p.name ?? p.type.replace(/_call$/, ""), p.arguments ?? p.input ?? p.action);
+      const name = p.name ?? p.type.replace(/_call$/, "");
+      if (p.type === "function_call" && name === "exec_command") this.execCalls = true;
+      this.toolUse(p.call_id ?? p.id, name, p.arguments ?? p.input ?? p.action);
+      if (p.type === "custom_tool_call" && name === "exec") {
+        this.execCells = true;
+        const item = this.last().items.at(-1);
+        const cmds = execCommands(p.input);
+        Object.assign(item, { exec: true }, cmds.length ? { summary: cmds.join("; ").split("\n")[0] } : {});
+        this.cell = item;
+      }
     } else if (/_call_output$/.test(p.type)) {
-      this.toolResult(p.call_id, p.output, p.status === "failed");
+      const out = codexOutput(toText(p.output));
+      this.toolResult(p.call_id, out.text, p.status === "failed" || out.failed);
     }
   }
 }

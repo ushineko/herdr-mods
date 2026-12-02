@@ -3,7 +3,8 @@
 
 const MARKER = /^(\s*)([❯›>])\s+/;
 const NUMBER = /^\s*\d+[.)]\s+/;
-const HINT = /(Enter to (confirm|select)|Esc to (cancel|exit)|↑\/↓|to navigate)/i;
+// Codex's update and trust menus: "enter continue · esc skip" (spec 030 R3).
+const HINT = /(Enter to (confirm|select)|Esc to (cancel|exit)|↑\/↓|to navigate|enter continue|esc (skip|back))/i;
 const RULE = /^\s*[─━—\-▔▁═]{8,}\s*$/;
 // A dashed rule: Claude Code draws a command between two of them (herdr-mods spec 025).
 const DASHED = /^\s*[╌┄┈╍]{8,}\s*$/;
@@ -80,7 +81,14 @@ function aboveMenu(lines) {
 // ([{ question, answer }]); a pick-any question `checks` (each choice ticked or not)
 // and `next` (an item under the choices that goes on; `selected` is options.length
 // while it is the one selected).
-export function parsePrompt(screen) {
+//
+// `kind` "codex" (spec 030): Codex draws no rule above its question. Its transcript
+// cells start in column 0 ("• ", "› "); the question is the indented block under the
+// last one, from its title when it has a known one. Without `kind`, as Claude Code.
+const CELL = /^\S/;
+const CODEX_TITLE = /^\s{2}(Would you like to |Do you want to approve |Approve app tool call\?|\S.* needs your approval\.)/;
+export function parsePrompt(screen, kind = null) {
+  const codex = kind === "codex";
   // A ✔ marks the current choice; read it as an indent, so its line lines up.
   const current = new Set();
   const lines = (screen ?? "").split("\n").map((l, i) => {
@@ -128,7 +136,8 @@ export function parsePrompt(screen) {
     // an unnumbered one's are its label wrapped.
     if (!isOption(l)) {
       const n = options.length - 1;
-      if (numbered[n]) details[n] = (details[n] ? details[n] + " " : "") + text;
+      // Codex's options have no descriptions: a deeper line is the label wrapped (R2).
+      if (numbered[n] && !codex) details[n] = (details[n] ? details[n] + " " : "") + text;
       else options[n] += " " + text;
       continue;
     }
@@ -140,9 +149,14 @@ export function parsePrompt(screen) {
   }
   if (options.length < 2) return null;
 
-  // The question: what's above the options, back to the last rule line.
+  // The question: what's above the options, back to the last rule line; for Codex,
+  // back to its last transcript cell, less the rest of that cell, from a known title.
   let top = first;
-  while (top > 0 && !RULE.test(lines[top - 1])) top--;
+  while (top > 0 && !RULE.test(lines[top - 1]) && !(codex && CELL.test(lines[top - 1]))) top--;
+  if (codex && top > 0 && CELL.test(lines[top - 1])) {
+    while (top < first && lines[top].trim()) top++;
+    for (let i = first - 1; i >= top; i--) if (CODEX_TITLE.test(lines[i]) && !lines[i - 1]?.trim()) { top = i; break; }
+  }
   const above = aboveMenu(lines.slice(top, first));
   const out = { question: above.question, options, selected };
   if (details.some(Boolean)) out.details = details;

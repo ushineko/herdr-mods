@@ -12,6 +12,33 @@ const CLAUDE = { mark: "⏺ ", prompt: /^❯ \S/, run: /^! \S/, tool: /^⏺ [\w.
 const TOOLS = /^⏺ (Bash|Read|Write|Edit|Update|MultiEdit|Glob|Grep|Search|List|LS|WebFetch|Fetch|WebSearch|Web Search|Task|Agent|Explore|Plan|TodoWrite|NotebookEdit|Skill|ToolSearch|Monitor|BashOutput|KillShell)\(|^⏺ [\w .:-]+ \(MCP\)\(/;
 const CODEX = { mark: "• ", prompt: /^› \S/, run: /^\$ \S/, tool: /^• (Running|Ran|Explored|Exploring|Edited|Editing|Read|Reading|Searched|Searching|Called|Calling|Updated Plan|Added|Deleted|Listed|Viewed|Applied|Proposed)\b/ };
 const STATUS = /^• (Working|Waiting|Interrupted)\b/;
+// Codex (spec 030 R7): a verb in the present tense is a tool at work; in the past
+// tense ("• Added gamma to notes.txt…" can be a reply) only with its output under it
+// ("└", "│") or a change count ("(+1 -0)").
+const CODEX_NOW = /^• (Running|Exploring|Editing|Reading|Searching|Calling)\b/;
+const OUT_LINE = /^\s*[└│]/;
+function codexTool(head, body) {
+  if (CODEX_NOW.test(head)) return true;
+  if (!CODEX.tool.test(head)) return false;
+  if (/\(\+\d+ -\d+\)\s*$/.test(head)) return true;
+  const stop = body.findIndex((l) => !l.trim());
+  return body.slice(0, stop < 0 ? body.length : stop).some((l) => OUT_LINE.test(l));
+}
+
+// A Codex tool cell's own lines (spec 030 R4): its head wrapped, then its output
+// ("└", "│" and the deeper lines under them). A blank line, or a line back at two
+// columns (a question Codex draws under it), ends it.
+function codexBody(body) {
+  let out = false, n = 0;
+  for (; n < body.length; n++) {
+    const l = body[n];
+    if (!l.trim()) break;
+    if (OUT_LINE.test(l)) { out = true; continue; }
+    const depth = l.length - l.trimStart().length;
+    if (out ? depth <= 2 : depth < 2) break;
+  }
+  return body.slice(0, n);
+}
 // The full-screen view's one-line summaries of tool calls ("Running 1 shell
 // command…", "Ran 2 shell commands", "Searched for 1 pattern, read 3 files"): a
 // command running, not text. Only that exact form: a verb, a count, a noun, more of
@@ -24,6 +51,7 @@ const SUMMARY = new RegExp(`^${ITEM}(?:, ${ITEM})*(?:…|\\.\\.\\.)?(?: \\((?:ct
 
 // A call's first line, with the lines it wraps onto (up to its output or a blank).
 function isTool(k, head, body) {
+  if (k === CODEX) return codexTool(head, body);
   if (k !== CLAUDE) return k.tool.test(head);
   if (TOOLS.test(head)) return true;
   if (!k.tool.test(head)) return false;
@@ -69,12 +97,13 @@ export function live(screen, kind) {
   // a reply, returned as a continuation for the chat to join to what it had.
   if (at < 0) return from === 0 ? continuation(lines.slice(0, end)) : null;
   const head = lines[at];
-  const body = [];
+  let body = [];
   for (let i = at + 1; i < end; i++) {
     const l = lines[i];
     if ((l && !l.startsWith(" ")) || /^\s*Worked for \d/.test(l)) break;
     body.push(l);
   }
+  if (k === CODEX && codexTool(head, body)) body = codexBody(body);
   const depth = (l) => l.length - l.trimStart().length;
   const isOut = (l) => /^\s*[⎿└]/.test(l);
   // A tool shown inside the block, as the full-screen view draws them: a line
