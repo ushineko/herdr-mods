@@ -107,8 +107,8 @@ Windows: R1–R5 are platform-neutral (`hc` only); the Windows hook is unchanged
 
 - 2026-12-01: dock-follow (R1–R5), hooks and environment.d (dotfiles 270a9a2,
   5aab49b). Installed on the Mac and njv-cachyos; the hook linked and registered
-  on the Mac. The copies of the `.ps1` installed on win11-kvm and gamerson-w11
-  are not updated. Left: AC4's mod path and AC6, at the next reboot; AC2's
+  on the Mac. The `.ps1` copied to `~/.claude/hooks/` on win11-kvm and
+  gamerson-w11 (SHA-256 matches dotfiles 5aab49b). Left: AC4's mod path and AC6, at the next reboot; AC2's
   `check` on win11-kvm.
 
 ## E2E
