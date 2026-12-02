@@ -5,7 +5,8 @@
 // follow the focused terminal themselves; this mod no longer drives yazi or lazygit.
 // What it does:
 //   - sets the window title, so the two njv-cachyos windows (default, work) differ;
-//   - resumes Claude conversations a herdr-core restart ended (see resumeAgents);
+//   - resumes Claude conversations a herdr-core restart ended (see resumeAgents),
+//     and logs in again the machines it left waiting for a login (spec 029);
 //   - reads the agent request inbox (inbox.js, spec 005).
 //
 // Only this machine's terminals count as Claude terminals: terminals() also lists
@@ -15,8 +16,8 @@
 // went in spec 010: mods/hayami-usage draws usage under the dock's nav and git.
 
 import { View, div } from "gpui-kit";
-import { terminals, hc, appHome, checking, nextCommand, notify, setWindowTitle, window } from "herdr";
-import { resumeCommand } from "./lib/resume.js";
+import { terminals, hc, home, appHome, checking, nextCommand, notify, setWindowTitle, window } from "herdr";
+import { resumeCommand, shellReady, commandShown, runsClaude, needsLogin } from "./lib/resume.js";
 import { Inbox } from "./inbox.js"; // herdr-mods spec 005: agent requests
 
 export default class DockFollow extends View {
@@ -56,32 +57,100 @@ export default class DockFollow extends View {
   // before the core (re)started, and which no longer runs Claude, lost that
   // Claude to the restart: type the resume into its restored shell. `force`
   // (palette "Resume Claude conversations") skips the core-restart check.
+  // The machines the restart left waiting for a login are logged in again too.
+  // One run at a time: the palette during an automatic run would type twice.
   async resumeAgents(cx, force) {
+    if (this.resuming) return;
+    this.resuming = true;
+    try { await this.resumeAgentsOnce(cx, force); } finally { this.resuming = false; }
+  }
+
+  async resumeAgentsOnce(cx, force) {
     const started = await this.coreStarted();
     if (!force && (!started || Math.abs(started - this.coreStart) < 5000)) return;
     this.coreStart = started;
+    cx.spawn(async (cx) => {
+      try { await this.reloginMachines(cx); } catch (e) { console.log("reloginMachines", String(e)); }
+    });
     const work = /-work$/.test(appHome());
     const platform = window()?.platform;
-    const resumed = [];
+    const jobs = [];
     for (const t of terminals()) {
       const sid = t.labels?.["claude.session"];
       // This machine's terminals only: another machine's labels belong to
       // the app (and core restarts) over there.
       if (!sid || t.state !== "live" || t.address.includes("/")) continue;
-      if (t.agent === "claude-code" || t.program?.key === "claude") continue;
+      if (runsClaude(t)) continue;
       const at = Number(t.labels?.["claude.at"] ?? 0);
       if (!force && at >= started) continue;
       const cmd = resumeCommand(sid, { profile: t.labels?.["claude.profile"], workHome: work, platform });
       if (!cmd) continue;
-      await hc(["label", t.address, `claude.at=${Date.now()}`]);
-      await hc(["send", t.address, cmd]);
-      resumed.push(t.where || t.address);
+      const name = t.where || t.address;
+      jobs.push(this.resumeOne(cx, t.address, sid, cmd).then((ok) => ({ ok, name })));
     }
+    const done = await Promise.all(jobs);
+    const resumed = done.filter((d) => d.ok).map((d) => d.name);
+    const failed = done.filter((d) => !d.ok).map((d) => d.name);
     if (resumed.length) notify({ title: `Resumed ${resumed.length} Claude session${resumed.length > 1 ? "s" : ""}`, body: resumed.join(", "), level: "info" });
+    if (failed.length) notify({ title: `Could not resume ${failed.length} Claude session${failed.length > 1 ? "s" : ""}`, body: `${failed.join(", ")}. Palette: Resume Claude conversations lost to a restart.`, level: "warning" });
   }
 
+  // Types the resume into one restored shell once it has drawn its prompt (text
+  // sent earlier is lost), and confirms Claude Code runs. It is typed again only
+  // when it never reached the screen. claude.at is stamped on success only, so a
+  // failure stays eligible (spec 029).
+  async resumeOne(cx, address, sid, cmd) {
+    const screen = async () => { const r = await hc(["read", address]); return r.code === 0 ? r.stdout : ""; };
+    await until(cx, 30000, async () => shellReady(await screen()));
+    await cx.sleep(1000);
+    for (let i = 0; i < 3; i++) {
+      await hc(["send", address, cmd]);
+      if (await until(cx, 20000, () => runsClaude(terminals().find((x) => x.address === address)))) {
+        await hc(["label", address, `claude.at=${Date.now()}`]);
+        return true;
+      }
+      if (commandShown(await screen(), sid)) return false;
+    }
+    return false;
+  }
+
+  // Machines left in needs_login: a core started before the SSH key agent had the
+  // key (njv-cachyos: the Mac's connection starts it at boot). `hc machine login`
+  // needs a terminal, so it runs in a hidden one, killed after 60 s if it waits
+  // for a password. Two tries per machine over 3 minutes (spec 029).
+  async reloginMachines(cx) {
+    const tries = {};
+    let waiting = [];
+    for (let round = 0; round < 10; round++) {
+      if (round) await cx.sleep(20000);
+      const r = await hc(["machine", "ls", "--json"]);
+      if (r.code !== 0) continue;
+      waiting = needsLogin(JSON.parse(r.stdout));
+      if (!waiting.length) return;
+      for (const m of waiting) {
+        if ((tries[m] ?? 0) >= 2) continue;
+        tries[m] = (tries[m] ?? 0) + 1;
+        const run = await hc(["run", "--bg", "--no-parent", "--rm", "--json", "--cwd", home(), "hc", "machine", "login", m]);
+        const address = run.code === 0 ? JSON.parse(run.stdout).address : null;
+        if (address) cx.spawn(async (cx) => {
+          await cx.sleep(60000);
+          if (terminals().some((x) => x.address === address && x.state === "live")) await hc(["kill", address]);
+        });
+      }
+    }
+    if (waiting.length) notify({ title: `Machine${waiting.length > 1 ? "s" : ""} waiting for a login`, body: waiting.map((m) => `hc machine login ${m}`).join("\n"), level: "warning" });
+  }
 
   render() {
     return div();
+  }
+}
+
+// Polls `test` (sync or async) once a second until it is true or `ms` pass.
+async function until(cx, ms, test) {
+  for (let waited = 0; ; waited += 1000) {
+    if (await test()) return true;
+    if (waited >= ms) return false;
+    await cx.sleep(1000);
   }
 }
