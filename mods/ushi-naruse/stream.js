@@ -11,7 +11,10 @@ const CLAUDE = { mark: "⏺ ", prompt: /^❯ \S/, run: /^! \S/, tool: /^⏺ [\w.
 // call only if the call ends there ("⏺ parsePrompt() returns…" is a reply).
 const TOOLS = /^⏺ (Bash|Read|Write|Edit|Update|MultiEdit|Glob|Grep|Search|List|LS|WebFetch|Fetch|WebSearch|Web Search|Task|Agent|Explore|Plan|TodoWrite|NotebookEdit|Skill|ToolSearch|Monitor|BashOutput|KillShell)\(|^⏺ [\w .:-]+ \(MCP\)\(/;
 const CODEX = { mark: "• ", prompt: /^› \S/, run: /^\$ \S/, tool: /^• (Running|Ran|Explored|Exploring|Edited|Editing|Read|Reading|Searched|Searching|Called|Calling|Updated Plan|Added|Deleted|Listed|Viewed|Applied|Proposed)\b/ };
-const STATUS = /^• (Working|Waiting|Interrupted)\b/;
+// Codex's status line: Working/Waiting/Interrupted, or any header it gives the work
+// with its timer and key ("• Inspecting the repository (12s • esc to interrupt)",
+// spec 032 R3).
+const STATUS = /^• (Working|Waiting|Interrupted)\b|^• .*\([^()]*esc to interrupt\)/;
 // Codex (spec 030 R7): a verb in the present tense is a tool at work; in the past
 // tense ("• Added gamma to notes.txt…" can be a reply) only with its output under it
 // ("└", "│") or a change count ("(+1 -0)").

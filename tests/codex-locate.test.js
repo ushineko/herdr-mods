@@ -28,6 +28,15 @@ async function holder(files) {
   return p;
 }
 
+// A stand-in for Codex's shared app-server daemon: a process outside the terminal's tree
+// whose command line says "codex app-server", holding rollouts of every session.
+async function daemon(files) {
+  const redirs = files.map((_, i) => `${i + 3}<"$${i + 1}"`).join(" ");
+  const p = spawn("sh", ["-c", `exec ${redirs}; sleep 30`, "codex app-server", ...files], { stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 300));
+  return p;
+}
+
 const locate = (home, pid, cwd, cur = "") =>
   execFileSync("sh", ["-c", CODEX_LOCATE_SH, "sh", String(pid), cwd, cur], { env: { ...process.env, HOME: home }, encoding: "utf8" }).trim();
 
@@ -59,6 +68,19 @@ test("AC1: none open: no log yet, though the folder has an older session's", { s
   put("a-earlier", meta("/w", "cli", "user"));
   const p = await holder([]);
   try { assert.equal(locate(home, p.pid, "/w"), ""); } finally { p.kill(); }
+});
+
+test("AC1: a rollout held by Codex's app-server daemon, for this folder only", { skip: !posix }, async () => {
+  const { home, put } = sessions();
+  const other = put("a-other", meta("/elsewhere", "cli", "user"));
+  const review = put("b-review", meta("/w", { subagent: { other: "guardian" } }, "guardian_review"));
+  const mine = put("c-mine", meta("/w", "cli", "user"));
+  const tui = await holder([]);
+  const d = await daemon([other, review, mine]);
+  try {
+    assert.equal(locate(home, tui.pid, "/w"), mine);
+    assert.equal(locate(home, tui.pid, "/nowhere"), "", "nothing for a folder the daemon has no session of");
+  } finally { tui.kill(); d.kill(); }
 });
 
 test("AC2: Windows: the newest counting rollout for the folder written since Codex started", { skip: posix }, async () => {

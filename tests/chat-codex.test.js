@@ -273,3 +273,16 @@ test("032 AC5 R6: a message whose content is a string neither throws nor drops w
   ]);
   assert.deepEqual(t.entries.map((e) => [e.kind, e.text]), [["assistant", "plain text reply"], ["user", "plain text ask"], ["assistant", "after"]]);
 });
+
+test("032 AC4 R3: a captured working screen gives no text from its status line", () => {
+  const r = live(fixture("working.txt"), "codex");
+  assert.notEqual(r?.kind, "text");
+  assert.doesNotMatch(JSON.stringify(r), /Working|esc to interrupt|background terminal/);
+});
+
+test("032 R3: another status header ending in (… esc to interrupt) is status, not text", () => {
+  const screen = ["› go", "", "• Ran pwd", "  └ /tmp", "", "• Inspecting the repository (12s • esc to interrupt)", "", "› Ask Codex to do anything"].join("\n");
+  const r = live(screen, "codex");
+  assert.equal(r.kind, "run");
+  assert.equal(r.title, "Ran pwd");
+});
