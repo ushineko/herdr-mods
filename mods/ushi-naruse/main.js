@@ -32,6 +32,7 @@ import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls } f
 import { copyText, pasteImage, openFile, pickFiles, imageSize } from "./platform.js";
 import { live, textFromRaw, flat, spinnerVerb, runMatches } from "./stream.js";
 import { herdr, chatTab, away, hide, show, adopt, waitWith } from "./backstage.js";
+import { findAddress, ID_LABEL, newChatId } from "./lib/chat-entries.js";
 
 const ASK_FIRST = "Answer the question above first.";
 // A question's choice that takes your own text (Claude Code: "Type something.").
@@ -85,12 +86,23 @@ const activeSpace = () => spaces().find((s) => s.active) ?? null;
 // the New chat dialog, and a closed dialog's unfinished tasks are cancelled.
 // ushi-naruse: a new chat's space: the agent's terminal, the chat split beside it
 // and zoomed. Through the app's CLI (backstage.herdr), in order, on every system.
+// herdr-mods (spec 031): the agent's ushi.id label, set now if it has none, so a chat
+// opened on it finds it in every window (props carry the same id), as nested tabs do.
+async function chatIdFor(address) {
+  const have = terminals().find((t) => t.address === address)?.labels?.[ID_LABEL];
+  if (have) return have;
+  const id = newChatId();
+  const r = await hc(["label", address, `${ID_LABEL}=${id}`]).catch(() => null);
+  return r?.code === 0 ? id : null;
+}
+
 async function newSpace(spec, chatProps) {
   const out = await herdr("space.new", spec);
   const term = out?.terminal;
   if (!term) throw new Error("Couldn't start the chat: no terminal");
   await herdr("pane.focus", { terminal: term });
-  const split = await herdr("pane.split", { direction: "right", mod: "ushi-naruse", props: { ...chatProps, terminal: term } });
+  const id = await chatIdFor(term);
+  const split = await herdr("pane.split", { direction: "right", mod: "ushi-naruse", props: { ...chatProps, terminal: term, ...(id ? { id } : {}) } });
   if (split?.pane) await herdr("pane.zoom", { pane: split.pane }).catch(() => {});
   return term;
 }
@@ -444,6 +456,50 @@ export default class Chat extends View {
     if (!this.termId) return;
     const t = terminals().find((x) => x.labels?.["ushi.id"] === this.termId);
     if (t && t.address !== this.term) { this.term = t.address; this.file = null; }
+  }
+
+  // herdr-mods (spec 031): a chat without an id whose address isn't one of this
+  // window's terminals was opened in another window, which names machines its own way
+  // ("njv-cachyos-default/t48" from the Mac is "t48" in njv-cachyos's window). Each
+  // machine this window knows is tried as that window, mapped by core ids
+  // (findAddress); the chat moves to the one agent terminal that fits. Asked at most
+  // once a minute, and only while the terminal is unknown.
+  mapTerm(cx) {
+    if (this.dialog || !this.term || this.mapping) return;
+    if (this.termId && terminals().some((x) => x.labels?.["ushi.id"] === this.termId)) return;
+    const all = terminals();
+    if (!all.length || all.some((x) => x.address === this.term)) return;
+    if (Date.now() - (this.mappedAt ?? 0) < 60000) return;
+    this.mapping = true;
+    this.mappedAt = Date.now();
+    const asked = this.term;
+    cx.spawn(async (cx) => {
+      try {
+        const json = async (run) => { try { const r = await run; return r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { return null; } };
+        const names = machines().map((m) => m.name).filter(Boolean);
+        const [mine, status, ...theirs] = await Promise.all([
+          json(hc(["machine", "ls", "--json"])), json(hc(["server", "status", "--json"])),
+          ...names.map((on) => json(exec("hc", ["machine", "ls", "--json"], { on, timeout: 15000 }))),
+        ]);
+        const now = terminals();
+        const got = findAddress(asked, {
+          here: now.map((x) => x.address),
+          agents: now.filter((x) => x.state === "live" && agentKind(x)).map((x) => x.address),
+          writers: names.map((spaceMachine, i) => ({ spaceMachine, theirs: theirs[i]?.machines ?? null })),
+          ours: mine?.machines ?? [], ownCore: status?.core?.id ?? null,
+        });
+        if (got && got !== asked && this.term === asked) this.setTerm(got, cx);
+      } finally {
+        this.mapping = false;
+        cx.notify();
+      }
+    });
+  }
+
+  // Whether this chat's address names a machine this window doesn't know (spec 031 R5).
+  unknownMachine() {
+    const m = machineOf(this.term);
+    return Boolean(m) && !machines().some((x) => x.name === m);
   }
 
   terminal() {
@@ -1537,6 +1593,7 @@ export default class Chat extends View {
   check(cx) {
     this.checked = Date.now();
     this.resolveTerm();
+    this.mapTerm(cx);
     const term = this.terminal();
     const mine = this.myPane();
     if (mine) this.pane = mine.pane;
@@ -2265,7 +2322,8 @@ export default class Chat extends View {
         const pane = panes().find((p) => p.terminal === address)?.pane;
         if (!pane) throw new Error("That agent has no pane to open beside");
         run("pane.focus", { pane });
-        await herdr("pane.split", { direction: "right", pane, mod: "ushi-naruse", props: { terminal: address } });
+        const id = await chatIdFor(address);
+        await herdr("pane.split", { direction: "right", pane, mod: "ushi-naruse", props: { terminal: address, ...(id ? { id } : {}) } });
         closeOverlay(props().overlay);
       } catch (e) {
         this.error = String(e?.message ?? e);
@@ -3374,7 +3432,7 @@ export default class Chat extends View {
       const term = this.terminal(), name = AGENTS[agentKind(term)] ?? "The agent";
       const asking = Boolean(this.screen) && (term?.status === "blocked" || Boolean(parsePrompt(this.screen, this.agentKind())));
       const msg = this.error
-        ?? (!term ? "This chat's agent has ended." : asking ? `${name} needs an answer before it starts:`
+        ?? (!term ? (this.unknownMachine() ? `Can't find this chat's agent from this window (it was opened on ${this.term}).` : "This chat's agent has ended.") : asking ? `${name} needs an answer before it starts:`
           : term.status === "working" ? `${name} is working…`
           : this.missing ? `${name} is ready. Type your first message below.` : "Loading…");
       scroll.child(v_flex().absolute().inset_0().items_center().justify_center().gap(14).p(24)
