@@ -76,11 +76,12 @@ Windows: R1–R5 are platform-neutral (`hc` only); the Windows hook is unchanged
 - [x] AC1 Unit tests: `resumeCommand` per platform and profile (R4); the pure
       helpers `shellReady`, `commandShown`, `runsClaude`, `needsLogin`.
       (`tests/resume.test.js`.)
-- [ ] AC2 `npm test` (Mac), `./run-tests.sh` (njv-cachyos), `tools/test-windows.sh`;
+- [x] AC2 `npm test` (Mac), `./run-tests.sh` (njv-cachyos), `tools/test-windows.sh`;
       `herdr-app check` for dock-follow on every machine. (Mac 416 pass, Linux
       416 pass, Windows 402 pass and 1 fail: hayami-ws's integration test, the
-      hayami service not answering on win11-kvm. `check` passes on the Mac and
-      njv-cachyos; not run on win11-kvm.)
+      hayami service not answering on win11-kvm. `check` passes on the Mac,
+      njv-cachyos and win11-kvm, there in the desktop session through a one-off
+      scheduled task.)
 - [x] AC3 Resume (njv-cachyos): a labelled terminal at a shell, palette resume →
       Claude Code runs there and `claude.at` is updated; a terminal whose label
       names a conversation that does not exist is not typed into twice and is
@@ -108,8 +109,9 @@ Windows: R1–R5 are platform-neutral (`hc` only); the Windows hook is unchanged
 - 2026-12-01: dock-follow (R1–R5), hooks and environment.d (dotfiles 270a9a2,
   5aab49b). Installed on the Mac and njv-cachyos; the hook linked and registered
   on the Mac. The `.ps1` copied to `~/.claude/hooks/` on win11-kvm and
-  gamerson-w11 (SHA-256 matches dotfiles 5aab49b). Left: AC4's mod path and AC6, at the next reboot; AC2's
-  `check` on win11-kvm.
+  gamerson-w11 (SHA-256 matches dotfiles 5aab49b). win11-kvm's checkout and app home brought to main (its working
+  tree was behind: an install from it first put older ushi-naruse and nested-tabs
+  there). Left: AC4's mod path and AC6, at the next reboot.
 
 ## E2E
 
