@@ -199,3 +199,30 @@ test("R7: a tool head with its output under it is still a tool", () => {
   const screen = ["› go", "", "• Ran pwd", "  └ /tmp/naruse-codex-probe", "", "› Ask Codex to do anything"].join("\n");
   assert.equal(live(screen, "codex").kind, "run");
 });
+
+test("R5: a cell still running when its call returns, then waited on, is one row (Codex's wait is not a row)", () => {
+  const fn = (type, extra) => JSON.stringify({ type: "response_item", payload: { type, ...extra } });
+  const t = parse([
+    call("c1", 'text(await tools.exec_command({cmd:"printf delta >> notes.txt"}))'),
+    fn("custom_tool_call_output", { call_id: "c1", output: "Script running with cell ID 1\nWall time 31.0 seconds\nOutput:\n" }),
+    fn("function_call", { name: "wait", call_id: "w1", arguments: JSON.stringify({ cell_id: "1", yield_time_ms: 60000 }) }),
+    item(1, { type: "CommandExecution", command: ["zsh", "-lc", "printf delta >> notes.txt"], parsed_cmd: [{ type: "unknown", cmd: "printf delta >> notes.txt" }], aggregated_output: "", exit_code: 0, status: "completed" }),
+    fn("function_call_output", { call_id: "w1", output: [{ type: "input_text", text: "Script completed\nWall time 0.0 seconds\nOutput:\n" }, { type: "input_text", text: '{"exit_code":0,"output":""}' }] }),
+  ]);
+  assert.deepEqual(rows(t).map((i) => [i.name, i.summary]), [["Ran", "printf delta >> notes.txt"]]);
+  assert.equal(t.pending().filter((i) => i.name === "wait").length, 0);
+});
+
+test("R1: an edit approval keeps its Description and Destination lines apart", () => {
+  const q = parsePrompt(fixture("edit-approval.txt"), "codex");
+  assert.equal(q.question, "Would you like to make the following edits?\n\nDescription: Apply proposed file edits\n\nDestination: /tmp/naruse-codex-probe/hello.txt");
+  assert.deepEqual(q.options, ["Yes, proceed (y)", "Yes, and don't ask again for these files (a)", "No, and tell Codex what to do differently (esc)"]);
+});
+
+test("R5: a waiting cell is named for what it does: an edit by its files, commands by Run", () => {
+  const t = parse([
+    call("p1", 'text(await tools.apply_patch("*** Begin Patch\\n*** Add File: /tmp/p/hello.txt\\n+hi\\n*** End Patch"))'),
+    call("r1", 'text(await tools.exec_command({cmd:"seq 1 80"}))'),
+  ]);
+  assert.deepEqual(rows(t).map((i) => [i.name, i.summary]), [["Edit", "/tmp/p/hello.txt"], ["Run", "seq 1 80"]]);
+});

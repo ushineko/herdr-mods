@@ -53,9 +53,16 @@ const jsString = (s) => { try { return JSON.parse(`"${s}"`); } catch { return s;
 export function execCommands(js) {
   const src = String(js ?? ""), out = [];
   for (const m of src.matchAll(/\bcmd\s*:\s*"((?:[^"\\]|\\.)*)"/g)) out.push(jsString(m[1]));
-  for (const m of src.matchAll(/\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?)+)\]\s*\.map\(\s*\(?\s*cmd\b/g))
+  // A list of commands mapped to exec_command: the list's text, then its strings (two
+  // linear passes, no nested repetition over the log's text).
+  for (const m of src.matchAll(/\[([^\]]*)\]\s*\.map\(\s*\(?\s*cmd\b/g))
     for (const s of m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)) out.push(jsString(s[1]));
   return out;
+}
+
+// The files an exec cell's apply_patch changes ("*** Add File: /tmp/p/x.txt").
+export function execPatchFiles(js) {
+  return [...String(js ?? "").matchAll(/\*\*\* (?:Add|Update|Delete) File: ([^\\"\n]+)/g)].map((m) => m[1].trim());
 }
 
 // A result less what Codex puts before the output: the cell's "Script completed / Wall
@@ -63,7 +70,7 @@ export function execCommands(js) {
 // Output:". { text, failed }.
 export function codexOutput(text) {
   let s = String(text ?? ""), failed = false;
-  const script = /^Script (completed|failed)[^\n]*\n(?:Wall time[^\n]*\n)?Output:\n*/.exec(s);
+  const script = /^Script (completed|failed|running with cell ID \S+)[^\n]*\n(?:Wall time[^\n]*\n)?Output:\n*/.exec(s);
   if (script) { failed = script[1] === "failed"; s = s.slice(script[0].length); }
   const exec = /^(?:Chunk ID:[^\n]*\n)?Wall time:[^\n]*\n(?:Process exited with code (-?\d+)\n)?(?:Original token count:[^\n]*\n)?Output:\n?/.exec(s);
   if (exec) { if (exec[1] && Number(exec[1]) !== 0) failed = true; s = s.slice(exec[0].length); }
@@ -122,6 +129,8 @@ export class Transcript {
     // queue operations record them: taken in order, absorbed mid-turn, or popped
     // back into its input.
     this.queue = [];
+    // Codex's waits on a running exec cell (spec 030): their call ids, not rows.
+    this.waits = new Set();
     // What the log says the session runs on (Claude doesn't log its effort).
     this.model = null;
     this.effort = null;
@@ -457,16 +466,22 @@ export class Transcript {
       if (texts.length || images.length) this.user(texts.join("\n"), images);
     } else if (/_call$/.test(p.type)) {
       const name = p.name ?? p.type.replace(/_call$/, "");
+      // Codex waiting on a cell still running (an approval took long): the cell's own
+      // business, not a row; its output is the cell's.
+      if (this.execCells && name === "wait" && /"cell_id"/.test(String(p.arguments ?? ""))) { this.waits.add(p.call_id); return; }
       if (p.type === "function_call" && name === "exec_command") this.execCalls = true;
       this.toolUse(p.call_id ?? p.id, name, p.arguments ?? p.input ?? p.action);
       if (p.type === "custom_tool_call" && name === "exec") {
         this.execCells = true;
         const item = this.last().items.at(-1);
-        const cmds = execCommands(p.input);
-        Object.assign(item, { exec: true }, cmds.length ? { summary: cmds.join("; ").split("\n")[0] } : {});
+        // Named for what it does while it waits: its commands, or the files it edits.
+        const cmds = execCommands(p.input), files = execPatchFiles(p.input);
+        Object.assign(item, { exec: true }, cmds.length ? { name: "Run", summary: cmds.join("; ").split("\n")[0] }
+          : files.length ? { name: "Edit", summary: files.join(", ") } : {});
         this.cell = item;
       }
     } else if (/_call_output$/.test(p.type)) {
+      if (this.waits.delete(p.call_id)) return;
       const out = codexOutput(toText(p.output));
       this.toolResult(p.call_id, out.text, p.status === "failed" || out.failed);
     }

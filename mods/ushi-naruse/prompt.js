@@ -157,7 +157,11 @@ export function parsePrompt(screen, kind = null) {
     while (top < first && lines[top].trim()) top++;
     for (let i = first - 1; i >= top; i--) if (CODEX_TITLE.test(lines[i]) && !lines[i - 1]?.trim()) { top = i; break; }
   }
-  const above = aboveMenu(lines.slice(top, first));
+  // Codex's "Key: value" lines in an approval (Environment, Reason, Description,
+  // Destination) are each their own, not one paragraph wrapped.
+  const block = lines.slice(top, first);
+  const said = codex && CODEX_TITLE.test(block.find((l) => l.trim()) ?? "") ? block.flatMap((l, i) => (i > 0 && block[i - 1].trim() && /^\s*[A-Z][A-Za-z ]{1,24}: \S/.test(l) ? ["", l] : [l])) : block;
+  const above = aboveMenu(said);
   const out = { question: above.question, options, selected };
   if (details.some(Boolean)) out.details = details;
   if (checks.some((c) => c !== null)) out.checks = checks;
