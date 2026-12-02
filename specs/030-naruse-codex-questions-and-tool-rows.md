@@ -2,7 +2,7 @@
 
 **Issue**: #63
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -54,8 +54,9 @@ B11 (an assistant message without array content would throw in `feed`).
   starts below the nearest column-0 line above the options (and below the rest of
   that cell, up to its first blank line), or a rule; within that, at the last
   known title line preceded by a blank line ("Would you like to …", "Do you want to
-  approve …", "Approve app tool call?", "… needs your approval."). Every caller
-  passes the chat's kind.
+  approve …", "Approve app tool call?", "… needs your approval."). In a block
+  with such a title, each `Key: value` line (Environment, Reason, Description,
+  Destination) is its own paragraph. Every caller passes the chat's kind.
 - **R2 — A wrapped Codex option stays one option.** A deeper line under a Codex
   option continues its label.
 - **R3 — The update and trust menus count as menus.** Their hint (`enter continue
@@ -73,9 +74,13 @@ B11 (an assistant message without array content would throw in `feed`).
     `status === "failed"` or a non-zero `exit_code`;
   - a `FileChange` gives the row its change (`item.patch`) as an edit does for
     Claude.
-  - The `exec` cell is not drawn once it has item rows or a result; while it is
-    pending it is drawn, summarised by the commands in it (its `cmd` strings), so
-    a pending call still answers `pending()` and matches the screen's card (B7).
+  - The `exec` cell is not drawn once it has item rows; while it waits it is
+    drawn as "Run" and the commands in it (its `cmd` strings) or "Edit" and the
+    files its `apply_patch` changes, so a waiting call still answers `pending()`
+    and matches the screen's card (B7).
+  - Codex's `wait` on a cell still running (an approval that took long) is not a
+    row; its output belongs to the cell. "Script running with cell ID N" is a
+    preamble like the others.
   - Items are not used in a session that logs `function_call` `exec_command`
     (Codex 0.149–0.160), where they would double the rows; `AgentMessage`,
     `UserMessage` and `Extension` `clock.sleep` are not rows.
@@ -111,11 +116,11 @@ B11 (an assistant message without array content would throw in `feed`).
   session with `function_call exec_command` gets no item rows (R5, R8).
 - [x] AC8 — `live` on a screen whose reply starts "• Added gamma…" gives text, not
   a run card (R7).
-- [ ] AC9 — All existing unit tests pass unchanged (R9): `npm test` on the Mac,
+- [x] AC9 — All existing unit tests pass unchanged (R9): `npm test` on the Mac,
   `./run-tests.sh` on njv-cachyos, `tools/test-windows.sh` on win11-kvm.
-- [ ] AC10 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows no
+- [x] AC10 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows no
   errors.
-- [ ] AC11 — Real window, njv-cachyos, released app and fork: a Codex command
+- [x] AC11 — Real window, njv-cachyos, released app and fork: a Codex command
   approval shows only its block as the question and is answered from the chat; a
   finished turn shows the same rows as the terminal's Ran/Explored, in order.
 
@@ -129,6 +134,36 @@ B11 (an assistant message without array content would throw in `feed`).
   on the Mac: 445 tests, 0 failing. In the Mac window, the probe's finished turn
   shows the `hc` message with its sender and "3 tool calls · Read, Ran", "4 tool
   calls · Ran, List, Read" in the terminal's order.
+
+- 2026-12-02, real window, njv-cachyos's Codex 0.172.0 (`/tmp/naruse-codex-probe`,
+  `-a on-request -s read-only`):
+  - Fork (0.1.18-ushineko, the Mac window, chat on `njv-cachyos-default/t48`): a
+    command approval showed only "Would you like to run the following command?",
+    Environment, Reason, the command and three options; answered, the turn showed
+    "Ran · printf '%s\n' delta >> notes.txt" as the terminal's Ran. An edit approval
+    showed "Would you like to make the following edits?" with Description and
+    Destination on their own lines; its turn parsed as Ran seq 1 80, Edited
+    hello.txt (with its change), Read hello.txt, the terminal's order.
+  - Found there and fixed in d170757 (tests added): Codex's `wait` on a cell drawn
+    as a row; a waiting `apply_patch` cell drawn as "exec"; Description and
+    Destination run together.
+  - Released 0.1.18 (the fork's sandbox, `HERDR_APP_BIN`, these mods at f13644d
+    installed into it): a command approval showed as above and was answered by a
+    click on "Yes, proceed (y)" in the chat; the turn showed Ran and the reply.
+    `herdr-app status` `errors: []`.
+  - The Mac answer was given twice at once (keys and a click in the chat); one
+    approval ran. The click path is the sandbox's.
+- AC9 at d170757: `npm test` 448 pass, `./run-tests.sh` 448 pass, win11-kvm 448
+  run, 421 pass, 27 skipped, 0 fail. AC10: `herdr-app check` passed on both
+  machines; `errors: []` on both.
+- Not tested: E2E 2 (Codex put the 80 lines in a tool row, so the history did not
+  fill the screen above the approval; the unit test with a reply right above an
+  approval covers the parse); a doubled card while a command runs was not
+  watched for (AC6 covers the match).
+- Seen, not this spec: in the sandbox a new Codex's chat showed the previous
+  session until the new one wrote its log (B3, #65). A chat on a remote terminal
+  says its agent ended when the layout is viewed from that machine (#64).
+- Follow-ups B3, B4, B6, B8, B10, B11: #65.
 
 ## E2E
 
