@@ -32,7 +32,8 @@ async function holder(files) {
 // whose command line says "codex app-server", holding rollouts of every session.
 async function daemon(files) {
   const redirs = files.map((_, i) => `${i + 3}<"$${i + 1}"`).join(" ");
-  const p = spawn("sh", ["-c", `exec ${redirs}; sleep 30`, "codex app-server", ...files], { stdio: "ignore" });
+  // The trailing ":" keeps the shell (dash would exec sleep and lose the command line).
+  const p = spawn("sh", ["-c", `exec ${redirs}; sleep 30; :`, "codex app-server", ...files], { stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 300));
   return p;
 }
