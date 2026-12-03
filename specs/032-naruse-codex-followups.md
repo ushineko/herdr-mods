@@ -2,7 +2,7 @@
 
 **Issue**: #65
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -41,7 +41,10 @@ Left out of spec 030 on purpose; found by its audit (issue #65):
   has a string `source` (no `"source":{`) and no `thread_source` of `subagent`
   or `guardian_review`. Among the rollouts open in the Codex process tree, the
   one the chat already follows is kept while it is open and counts; else the
-  first that counts. Where open files can be seen (Linux `/proc`, macOS
+  newest that counts. Codex 0.172 hands sessions to a shared `codex app-server`
+  daemon outside the terminal's tree, which holds the rollouts: after the tree,
+  the rollouts open in any `codex app-server` count too, if their first line
+  names the Codex's folder. Where open files can be seen (Linux `/proc`, macOS
   `lsof`) and none is open, there is no log yet: the chat says so and shows
   Codex's own questions. Windows, which can't see open files, keeps the newest
   rollout for the folder, if it counts and was written since that Codex
@@ -66,27 +69,28 @@ Left out of spec 030 on purpose; found by its audit (issue #65):
 
 ## Acceptance criteria
 
-- [ ] AC1 — A shell test with a real process holding fake rollouts open: the
+- [x] AC1 — A shell test with a real process holding fake rollouts open: the
   user's rollout is chosen over a reviewer's and a subagent's; the one already
   followed is kept while open; with none open, nothing is returned even though
   a matching rollout exists in the folder (R1).
-- [ ] AC2 — On win11-kvm, the Windows script picks the newest counting rollout
+- [x] AC2 — On win11-kvm, the Windows script picks the newest counting rollout
   written since the process started, skipping a reviewer's and an older one
   (R1).
-- [ ] AC3 — `Tail` reads the window it is given; the button reloads with four
-  times it (R2; the button checked in the window).
-- [ ] AC4 — `live` on a captured Codex working screen gives no text from its
+- [x] AC3 — `Tail` reads the window it is given; the button reloads with four
+  times it (R2). `Tail` needs the host's `exec`, so this is checked in the
+  window (AC8), not by a unit test.
+- [x] AC4 — `live` on a captured Codex working screen gives no text from its
   status line (R3).
-- [ ] AC5 — Parser tests: an async question becomes an assistant entry with
+- [x] AC5 — Parser tests: an async question becomes an assistant entry with
   its questions and options, and its call no row (R4); a `web_search_call` is a
   finished row; `tool_search_output` ends its call; an `apply_patch` call is
   "Edit" and its files (R5); a string `content` neither throws nor drops the
   lines after it (R6).
-- [ ] AC6 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
+- [x] AC6 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
   (njv-cachyos), `tools/test-windows.sh` (win11-kvm) (R7).
-- [ ] AC7 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows no
+- [x] AC7 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows no
   errors on both machines.
-- [ ] AC8 — Real window, njv-cachyos's Codex: a new Codex's chat shows "ready"
+- [x] AC8 — Real window, njv-cachyos's Codex: a new Codex's chat shows "ready"
   and its update menu as a question, not an older session; after the first
   message it follows the new log (R1). A long Claude or Codex chat's "Load
   earlier history" brings older entries (R2).
@@ -104,3 +108,11 @@ scratch folder that already has an older rollout from another session:
 
 Windows: the Windows locate script is tested on win11-kvm (AC2). Codex chats
 are not supported in a Windows window (`sdk.js`).
+
+## Progress
+
+- 2026-12-02: implemented (ebb3ece); the app-server daemon case found in the
+  real window and added (9cbe7d4, b648f36). Tests pass on all three platforms;
+  real-window checks done on njv-cachyos's Codex (R1, R3) and on a 25.6 MB
+  Claude log from the Mac window (R2). Validation report:
+  `validation-reports/032-naruse-codex-followups.md`.
