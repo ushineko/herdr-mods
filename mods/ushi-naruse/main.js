@@ -3424,7 +3424,11 @@ export default class Chat extends View {
     const scroll = div().id("scroll").relative().flex_1().min_h(0).overflow_hidden()
       // The chat's own menu (Export, spec 026) where no row opened one.
       .on_mouse_down("right", (ev, cx) => { if (!this.ctx?.fresh) this.openMenu(ev, { kind: "chat" }, cx); })
-      .on_size_change((size, cx) => { this.viewH = size.height; this.width = size.width; this.clamp(); cx.notify(); })
+      // The width sizes what is drawn (w(), px()), which the app zooms again: kept
+      // unzoomed, or at zoom 1.3 a long message's bubble ran past the pane's edge.
+      .on_size_change((size, cx) => {
+        this.viewH = size.height; this.width = size.width / (Number(settings()?.zoom) || 1); this.clamp(); cx.notify();
+      })
       .on_scroll_wheel((e, cx) => { this.off += e.delta.y; this.clamp(); cx.notify(); })
       .child(content)
       .when(Boolean(this.copied), (el) => el.child(this.copiedPill(t)));
