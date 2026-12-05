@@ -409,7 +409,7 @@ export default class SpacesBar extends View {
   // An inbox row: this window's agent is shown here; another window's is shown there
   // (its steps, lib/inbox.js showSteps: a chat's agent as its chat, through that
   // window's CLI), and that window raised: launching the app again
-  // with an open window's home only raises it. Through njv-cachyos's session launcher
+  // with an open window's home only raises it. Through linux-desktop's session launcher
   // when there is one (each session runs its own copy of the app), with the session's
   // home and core.
   chooseInbox(a) {

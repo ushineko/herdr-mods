@@ -174,7 +174,7 @@ the panel should answer at a glance.
       (toast); `p` on a diverged scratch branch fails cleanly with git's
       message.
 - [x] Real window: Enter on a change opens a diff tab in `viewer`.
-- [ ] Real window: a remote repository on njv-cachyos shows its changes and
+- [ ] Real window: a remote repository on linux-desktop shows its changes and
       worktrees.
 
 ## Threat model delta
@@ -198,4 +198,4 @@ never reads or shows them.
 A scratch repository under `/private/tmp` with a bare "remote", two worktrees,
 and a Claude session started in one (`hc run --cwd <worktree> -- claude`);
 walk R3–R11 there, then the real `herdr-mods` repository read-only, then a
-repository on njv-cachyos.
+repository on linux-desktop.

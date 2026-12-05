@@ -8,9 +8,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 352 tests: 338 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` on the working files (before `moveIndex`) | 351 tests: 338 pass, 0 fail |
-| Windows (win11-kvm) | `node --test tests/*.test.js` on the working files (before `moveIndex`) | 238 counted (the same 31 files; that Node counts fewer), 0 fail |
+| macOS (mac-laptop) | `npm test` | 352 tests: 338 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` on the working files (before `moveIndex`) | 351 tests: 338 pass, 0 fail |
+| Windows (win-vm) | `node --test tests/*.test.js` on the working files (before `moveIndex`) | 238 counted (the same 31 files; that Node counts fewer), 0 fail |
 
 New and extended tests:
 - **`tests/chat-stack.test.js`:** which hidden tab belongs to which chat
@@ -22,7 +22,7 @@ New and extended tests:
 `herdr-app check` passed for nested-tabs, ushi-naruse, terminals-bar-proc
 and spaces-bar on all three machines.
 
-Real window, by command with screenshots (Mac; the njv-cachyos window for a
+Real window, by command with screenshots (Mac; the linux-desktop window for a
 Mac chat): the strip on both sides, the keys stepping round it, Show terminal,
 **+** from the chat (with and without nested tabs), `agent.focus` landing on the
 chat, Back to terminal and closing the chat's tab keeping the agent and its

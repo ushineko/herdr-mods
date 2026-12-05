@@ -15,12 +15,12 @@ test("tabEntry: a chat's tab is titled after its agent's conversation, with the 
 });
 
 test("tabEntry: a shell's tab: its program's name when the title is a path; a remote space's machine", () => {
-  const e = tabEntry({ id: "njv/tbB", name: "3" }, { id: "njv/sp2", name: "projects", machine: "njv-cachyos-default" },
-    [{ tab: "njv/tbB", terminal: "njv/t5", title: "~/git/hayami", program: { name: "zsh", icon: null } }],
-    [{ address: "njv/t5", title: "~/git/hayami", cwd: "/home/me/git/hayami", program: { name: "zsh", icon: null } }]);
+  const e = tabEntry({ id: "ld/tbB", name: "3" }, { id: "ld/sp2", name: "projects", machine: "linux-desktop-default" },
+    [{ tab: "ld/tbB", terminal: "ld/t5", title: "~/git/hayami", program: { name: "zsh", icon: null } }],
+    [{ address: "ld/t5", title: "~/git/hayami", cwd: "/home/me/git/hayami", program: { name: "zsh", icon: null } }]);
   assert.equal(e.title, "zsh");
   assert.equal(e.project, "hayami");
-  assert.equal(e.machine, "njv-cachyos-default");
+  assert.equal(e.machine, "linux-desktop-default");
 });
 
 test("recordTab: the shown tab moves to the front; the list is capped", () => {

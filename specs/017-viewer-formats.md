@@ -15,7 +15,7 @@ converted to a PDF in the viewer's cache, once per content, then shown page by p
 ## Context
 
 - Headless browsers on hand (2026-11-26): the Mac has Puppeteer's
-  `chrome-headless-shell` (from mermaid-cli), njv-cachyos `chromium`, Windows Edge
+  `chrome-headless-shell` (from mermaid-cli), linux-desktop `chromium`, Windows Edge
   (`msedge --headless --print-to-pdf`). None has LibreOffice; installing it
   (pacman `libreoffice-fresh`, Homebrew cask `libreoffice`, winget
   `TheDocumentFoundation.LibreOffice`) was agreed by the operator, each install

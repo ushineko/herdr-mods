@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { machineColor, MACHINE_COLORS } from "../lib/machine-color.js";
 
-const ours = ["njv-cachyos-default", "njv-cachyos-work", "njv-mbp-m1", "win11-kvm"];
+const ours = ["linux-desktop-default", "linux-desktop-work", "mac-laptop", "win-vm"];
 
 test("machineColor: this computer has none; a machine has one from the palette", () => {
   assert.equal(machineColor(null, ours), null);
   assert.equal(machineColor("", ours), null);
-  assert.ok(MACHINE_COLORS.includes(machineColor("njv-mbp-m1", ours)));
+  assert.ok(MACHINE_COLORS.includes(machineColor("mac-laptop", ours)));
 });
 
 test("machineColor: a window's machines never share a colour while there are colours left", () => {
@@ -16,6 +16,6 @@ test("machineColor: a window's machines never share a colour while there are col
 });
 
 test("machineColor: stable, and the same whatever order the machines are listed in", () => {
-  assert.equal(machineColor("njv-cachyos-work", ours), machineColor("njv-cachyos-work", [...ours].reverse()));
-  assert.equal(machineColor("njv-cachyos-work", ours), machineColor("njv-cachyos-work", ours));
+  assert.equal(machineColor("linux-desktop-work", ours), machineColor("linux-desktop-work", [...ours].reverse()));
+  assert.equal(machineColor("linux-desktop-work", ours), machineColor("linux-desktop-work", ours));
 });

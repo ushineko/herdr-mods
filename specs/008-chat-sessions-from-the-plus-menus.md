@@ -54,14 +54,14 @@ Source review of the pinned commit (2026-11-25, `chat/*.js`, `chat-file/main.js`
     own larger size and could be selected; the lines can't be).
   - R1c the conversation, message box and panels fill the pane (an 18 px margin);
     upstream keeps them to a centered 900 px column, as the Claude app does.
-- R1e **Parked sessions** (found on njv-cachyos, 2026-11-25): a Claude Code session
+- R1e **Parked sessions** (found on linux-desktop, 2026-11-25): a Claude Code session
   parked as a background job is written by that job. Its terminal's session file says
   `"parkedJobId":"X"`; the job's file says `"jobId":"X"` and holds the live session id
   first (later ones, in `formerNames`, are earlier sessions). Upstream read the
   terminal's own id (no log) and the last id on the line, so Open as chat showed
   nothing while messages still reached the terminal.
 - R1f **Claude's suggested next message** (operator, 2026-11-25). Claude Code draws it
-  only in its own input line; it is not in the session log (checked on njv-cachyos:
+  only in its own input line; it is not in the session log (checked on linux-desktop:
   "go ahead with 3c" appears only inside the reply it came from, and only the main
   conversation's requests are logged). While a Claude agent is idle or done and the
   message box is empty, the chat reads the screen's last `❯` line (not its `Try "…"`
@@ -156,16 +156,16 @@ Source review of the pinned commit (2026-11-25, `chat/*.js`, `chat-file/main.js`
     and opening it showed that tab before the chat took it back. An agent started for
     a chat, with no pane, is listed too.
   - Back to terminal clears the label.
-  - **Two windows on one machine** (found on njv-cachyos, 2026-11-25): the label holds
-    the pane id without its machine part (the Mac's window names a njv-cachyos pane
-    `njv-cachyos-default/p…`, that machine's own window `p…`), and every reader compares
+  - **Two windows on one machine** (found on linux-desktop, 2026-11-25): the label holds
+    the pane id without its machine part (the Mac's window names a linux-desktop pane
+    `linux-desktop-default/p…`, that machine's own window `p…`), and every reader compares
     that form. The app keeps "settled" per window, so each window's clean-up settles a
     chat's hidden terminal tab there too (`toSettle`), unless it's the shown tab.
 - R11 **One chat, every window** (operator, 2026-11-25: "a design gap"). Several windows
-  (njv-mbp-m1's, and njv-cachyos's own) show the same machine's tabs, so a chat's pane
+  (mac-laptop's, and linux-desktop's own) show the same machine's tabs, so a chat's pane
   and props are shared, but each window runs its own copy of the chat, and addresses
-  and machine names belong to the window looking (from the Mac `njv-cachyos-default/t39`,
-  on njv-cachyos `t39`; a machine doesn't know the name others give it). So nothing a
+  and machine names belong to the window looking (from the Mac `linux-desktop-default/t39`,
+  on linux-desktop `t39`; a machine doesn't know the name others give it). So nothing a
   chat or its labels hold is an address:
   - the agent carries `ushi.id=<id>` and the chat's props `{ id }`; each window's copy
     finds the terminal by that label and uses its own address (`resolveTerm`);
@@ -173,7 +173,7 @@ Source review of the pinned commit (2026-11-25, `chat/*.js`, `chat-file/main.js`
   - per-window state is made per window: "settled" (R10), the clean-up's waiting.
   What stays per window by design: the chat's drafts and side chat (localStorage), and
   a × hide request (it reaches the chats in the window it was clicked in).
-- R12 **Never end a session by accident** (an agent was killed on njv-cachyos,
+- R12 **Never end a session by accident** (an agent was killed on linux-desktop,
   2026-11-25): Back to terminal closes the chat only once the terminal has a pane in
   its tab; × on a Claude Code or Codex terminal with a chat in its tab hides it, also
   for chats from before the labels; a hidden terminal's tab carries its chat tab's
@@ -236,7 +236,7 @@ Source review of the pinned commit (2026-11-25, `chat/*.js`, `chat-file/main.js`
       chat, in the pane's folder; the agent answers a prompt typed into the chat, and
       Terminal shows its terminal.
       (new chat tab, reply, Terminal peek: Mac, 2026-11-25.)
-- [x] R4, njv-cachyos: the same, and New Codex chat.
+- [x] R4, linux-desktop: the same, and New Codex chat.
       (operator: "codex chat works on cachyos", 2026-11-25.)
 - [x] R5: New Claude Code chat from a dock's + adds a chat subtab in both docks;
       × on it ends the agent.
@@ -249,9 +249,9 @@ Source review of the pinned commit (2026-11-25, `chat/*.js`, `chat-file/main.js`
       opens a chat in that tab with the terminal hidden (Mac, by the same `pane.split`:
       yes; the hidden tab is not in the tab bar); Show terminal brings it back;
       closing the chat shows the terminal's tab again (Mac: yes).
-      (operator: "works", njv-cachyos, 2026-11-25.)
+      (operator: "works", linux-desktop, 2026-11-25.)
 - [x] R1f, Mac: a line in the agent's input shows as the row; the parser reads "go ahead
-      with 3c" from the hayami screen on njv-cachyos; Ctrl+U empties the line.
+      with 3c" from the hayami screen on linux-desktop; Ctrl+U empties the line.
 - [x] R2a: right-click on the tab bar's + shows the entries; each opens its tab
       (operator, 2026-11-25).
 - [x] R9: Back to terminal from a New chat tab (Mac, by command: yes), an Open as chat
@@ -262,15 +262,15 @@ Source review of the pinned commit (2026-11-25, `chat/*.js`, `chat-file/main.js`
       a tab of its own (operator, 2026-11-25).
 - [x] R10 follow, Mac: chat tab ↔ tab 1 switches nav and git between the agent's folder
       (sysadmin) and herdr-mods (2026-11-25).
-- [x] R10 agents list: the chat shows with the cow and opens the chat (njv-cachyos, operator, 2026-11-25).
+- [x] R10 agents list: the chat shows with the cow and opens the chat (linux-desktop, operator, 2026-11-25).
 - [x] R10 × hides: in a real window.
       (Mac, through nested-tabs.close-pane, the ×'s own code: the shown terminal hid behind its chat, alive.)
-- [x] R11: a chat opened from the Mac on a njv-cachyos agent, shown in njv-cachyos's
+- [x] R11: a chat opened from the Mac on a linux-desktop agent, shown in linux-desktop's
       own window, finds its agent (`t3b` there) and shows its live prompt (2026-11-25).
 - [x] R12 names: hidden tab named "sysadmin" like its chat's; back under that name
       when the chat's tab closed, agent alive (Mac).
-- [x] All unit tests pass (`npm test` on the Mac, `./run-tests.sh` on njv-cachyos).
-      (192 on njv-cachyos, 191 on the Mac, 2026-11-25.)
+- [x] All unit tests pass (`npm test` on the Mac, `./run-tests.sh` on linux-desktop).
+      (192 on linux-desktop, 191 on the Mac, 2026-11-25.)
 - [x] `herdr-app status` shows no errors on both machines.
 
 ## E2E (real window)

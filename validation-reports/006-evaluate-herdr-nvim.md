@@ -21,7 +21,7 @@ Not applicable (no code changed).
 - Source review of ChmaraX/herdr-nvim at `2905408` (spec, "Source review"): argument
   lists everywhere (no shell on the app's paths), no telemetry, network only for an
   opt-in Neovim download; reads agent session logs for file paths only.
-- Dependency scan: `cargo audit` 0.23.0 (installed with pacman on njv-cachyos, with
+- Dependency scan: `cargo audit` 0.23.0 (installed with pacman on linux-desktop, with
   the operator's approval) on its `Cargo.lock`: 3 vulnerabilities (libz-sys
   RUSTSEC-2026-0418 and -0544, url RUSTSEC-2026-0592), 3 unmaintained crates. Part of
   the reasons for the decision.

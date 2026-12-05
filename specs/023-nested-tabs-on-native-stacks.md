@@ -26,7 +26,7 @@ a while.
 - D1 **Both modes.** nested-tabs uses native stacks where the app has them
   (its `panes()` entries carry a `stack` key, null or not) and today's
   label-based nested tabs where it doesn't. The Mac gets the fork soon after.
-  Until then, a stack made natively on njv-cachyos shows in the Mac window as
+  Until then, a stack made natively on linux-desktop shows in the Mac window as
   its active member only, with no strip.
 - D2 **Conversion clears the labels.** On a fork window, a label-based stack
   is converted to a native one when its header first draws it: each nested
@@ -41,7 +41,7 @@ a while.
 - D4 **Native only for this machine's panes** (2026-11-27, after an
   incident): a fork window creates and converts stacks only for panes on its
   own machine; another machine's panes keep label-based nested tabs unless
-  they are already in a native stack (`nativeHere`). The njv-cachyos fork
+  they are already in a native stack (`nativeHere`). The linux-desktop fork
   window had converted the nested tabs behind a Mac chat (this session's) into
   a native stack the Mac's released window couldn't switch; repaired by hand
   (the member parked, labelled `nt.stack` again, the one-member stack
@@ -116,18 +116,18 @@ a while.
 - [x] AC5 Released app (Mac): label-based nested tabs and spec 021 work as
       before; `npm test` and `herdr-app check` pass on all three machines.
       Done 2026-11-27 at 16b479d: `npm test` 363 passed (macOS),
-      `./run-tests.sh` 363 passed (njv-cachyos), `node --test` 250 counted, 0
-      failed (win11-kvm); `herdr-app check` passed for nested-tabs and
-      ushi-naruse on all three; njv-cachyos's default and work windows report
+      `./run-tests.sh` 363 passed (linux-desktop), `node --test` 250 counted, 0
+      failed (win-vm); `herdr-app check` passed for nested-tabs and
+      ushi-naruse on all three; linux-desktop's default and work windows report
       no errors. On the Mac (released app) the label-based strip and spec 021's
       split chip draw as before (shot of the operator's own chat header).
-- [ ] AC6 Day to day on njv-cachyos (fork installed 2026-11-27 in both
+- [ ] AC6 Day to day on linux-desktop (fork installed 2026-11-27 in both
       windows; D4 and D5 found and fixed on the first day; the operator: "ok,
       it's fixed now") with the fork (the fork spec's AC7).
 
 ## Risks & Assumptions
 
-- Mixed windows: a natively stacked njv-cachyos space seen from the Mac
+- Mixed windows: a natively stacked linux-desktop space seen from the Mac
   (released) shows its active member only until the Mac runs the fork (D1).
 - Rollback: install the released app; native stacks then show their active
   member (fork spec R12). Converted members can be reached from the agents

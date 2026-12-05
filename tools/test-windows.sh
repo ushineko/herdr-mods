@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# Run the unit tests on win11-kvm (Windows 11, node, git, PowerShell 5.1).
-# Run it on njv-cachyos (win11-kvm is a VM there; ssh host "win11-kvm"); from the Mac:
-#   hc exec --on njv-cachyos-default -- bash -c "$(cat tools/test-windows.sh)"
+# Run the unit tests on a Windows test machine (Windows 11, node, git, PowerShell 5.1),
+# reached over SSH as $HERDR_WIN_HOST (default win-vm). Run it where that host is
+# reachable and this repository is cloned at ~/git/herdr-mods; from another machine:
+#   hc exec --on <that machine> -- bash -c "HERDR_WIN_HOST=<host>; $(cat tools/test-windows.sh)"
 # It sends origin/main (pushed work only), runs the tests in a temp folder with a
 # private TEMP, and removes the folder and the archive afterwards. REF=<ref> sends
 # another ref (a branch, a tag).
-# njv-cachyos's checkout is shared (other sessions commit there): it is only fetched,
+# That checkout may be shared (other sessions commit there): it is only fetched,
 # never pulled, checked out or otherwise changed.
 set -euo pipefail
+win=${HERDR_WIN_HOST:-win-vm}
 ref=${REF:-origin/main}
 cd ~/git/herdr-mods && git fetch -q origin
 t=$(mktemp -d); trap 'rm -rf -- "${t:?}"' EXIT
 git archive -o "$t/hm.tar" "$ref"
 name="herdr-mods-test-$$"
-scp -q -o BatchMode=yes "$t/hm.tar" "win11-kvm:AppData/Local/Temp/$name.tar"
+scp -q -o BatchMode=yes "$t/hm.tar" "$win:AppData/Local/Temp/$name.tar"
 ps=$(cat <<PS
 \$ErrorActionPreference = 'Stop'
 \$ProgressPreference = 'SilentlyContinue'
@@ -38,4 +40,4 @@ try {
 PS
 )
 enc=$(printf '%s' "$ps" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)
-ssh -o BatchMode=yes win11-kvm "powershell -NoProfile -NonInteractive -EncodedCommand $enc" 2>&1 | grep -v -E '^#< CLIXML|^<Objs'
+ssh -o BatchMode=yes "$win" "powershell -NoProfile -NonInteractive -EncodedCommand $enc" 2>&1 | grep -v -E '^#< CLIXML|^<Objs'

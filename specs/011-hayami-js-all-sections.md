@@ -92,16 +92,16 @@ nothing lets the person choose.
 - [x] Integration: the live test reads all five sections from the running service
       and each holds to what its rows function reads; skips without a service.
 - [x] `herdr-app check` passes for hayami-usage and dock-tabs; no errors in status.
-- [x] Real window (njv-cachyos): the bottom dock shows the chosen sections as
+- [x] Real window (linux-desktop): the bottom dock shows the chosen sections as
       columns; the right dock stacked; the block's height fits each; a shot of each
       is read back.
 - [x] Real window: the header button and a right-click open the checklist; a
       section shown or hidden changes both docks at once and survives an app
       restart (or a mod reload).
-- [x] Real window: an njv-mbp-m1 space shows the Mac's sections (peripherals and
+- [x] Real window: an mac-laptop space shows the Mac's sections (peripherals and
       cooler as the Mac has them, or their absences).
 - [x] Bandwidth rates appear (not "--") after the second read.
-- [x] Tests pass on njv-cachyos, the Mac and Windows.
+- [x] Tests pass on linux-desktop, the Mac and Windows.
 
 ## Notes (2026-11-26)
 
@@ -136,7 +136,7 @@ nothing lets the person choose.
   window by the operator (seen in a shot, Cooler and Peripherals unticked). The
   right-click route and an app restart were confirmed by the operator (2026-11-26):
   a right-click opens the checklist, and the choice survived a restart. Pass.
-- Step 4 (an njv-mbp-m1 space): "njv-mbp-m1", its one account, its clock, and its
+- Step 4 (an mac-laptop space): "mac-laptop", its one account, its clock, and its
   absences for bandwidth and cooler. Pass after the follow fix (220af3c).
 - Step 5: `./run-tests.sh` 243 / 0; Mac `npm test` 242 / 0 (live case on its
   service); `tools/test-windows.sh` 239 / 0.
@@ -154,15 +154,15 @@ nothing lets the person choose.
 
 ## E2E Test Plan
 
-On njv-cachyos (both windows) and njv-mbp-m1, after install:
+On linux-desktop (both windows) and mac-laptop, after install:
 
 1. Bottom dock: choose all five; columns, heights fit, rates appear within 10 s.
    (AC real window, rates)
 2. Right dock: stacked, the block taller. (AC real window)
 3. Hide cooler from the right-click checklist: gone in both docks; quit and start
    the work window: still hidden. (AC choosing)
-4. Focus an njv-mbp-m1 space: the Mac's sections. (AC remote)
-5. `hc exec --on njv-mbp-m1 -- npm test`, `./run-tests.sh`, `tools/test-windows.sh`.
+4. Focus an mac-laptop space: the Mac's sections. (AC remote)
+5. `hc exec --on mac-laptop -- npm test`, `./run-tests.sh`, `tools/test-windows.sh`.
 
 ### Prod visibility
 

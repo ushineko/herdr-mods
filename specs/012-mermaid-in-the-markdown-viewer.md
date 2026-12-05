@@ -24,8 +24,8 @@ that doesn't parse leaves the code block, with a note saying why.
   machine) and mermaid.ink (sends the diagram to a web service).
 - PNG, not SVG: Mermaid's SVG puts labels in `<foreignObject>` HTML, which the app's
   SVG renderer does not draw.
-- Installed: njv-cachyos (pacman `mermaid-cli` 12.2.0, with Chromium);
-  njv-mbp-m1 (Homebrew `mermaid-cli`, 2026-11-25). Windows: `npm i -g
+- Installed: linux-desktop (pacman `mermaid-cli` 12.2.0, with Chromium);
+  mac-laptop (Homebrew `mermaid-cli`, 2026-11-25). Windows: `npm i -g
   @mermaid-js/mermaid-cli`, untested.
 - Herdr's own environment lacks the login shell's PATH (Homebrew's
   `/opt/homebrew/bin` on the Mac), as `lib/edit-open.js` already works around.
@@ -66,9 +66,9 @@ that doesn't parse leaves the code block, with a note saying why.
   blocks; tilde fences and long fences work; a `mermaid` fence inside another fence
   stays text. (`tests/mermaid.test.js`; an unclosed fence stays code too.)
 - [x] R2/R4: a Markdown file with a flowchart and a sequence diagram shows both
-  drawn in the viewer, on njv-mbp-m1 and on njv-cachyos; reopening draws nothing
+  drawn in the viewer, on mac-laptop and on linux-desktop; reopening draws nothing
   again (cached); a click opens the picture zoomable. (Operator's
-  `sysadmin/docs/home-network.md`, two diagrams: drawn on njv-cachyos at 21:21 and
+  `sysadmin/docs/home-network.md`, two diagrams: drawn on linux-desktop at 21:21 and
   on the Mac at 21:39, `mermaid-37rdpg.png` and `mermaid-1a1xzu4.png` in each
   cache, screenshot on the Mac; the click to zoom confirmed by the operator. Drawn
   once per key: the real render script's cache test in `tests/mermaid.test.js`.)

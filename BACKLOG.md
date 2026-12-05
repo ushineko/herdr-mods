@@ -17,7 +17,7 @@ a GitHub issue and a spec (`specs/NNN-…md`) when work starts.
   the PowerShell bridge's approach (the JSON side in `lib/chat-sdk.js`) with sh.
 - **Codex chats on Windows** (spec 014): the Codex bridge (`codex app-server`) has no
   PowerShell form, so Windows offers Claude Code's chat only. Codex isn't installed on
-  win11-kvm.
+  win-vm.
 - **`herdr-open` / `herdr-nav` on Windows** (spec 013): bash scripts, so not installed
   there (`install.sh --no-agent`); a PowerShell form if Claude sessions on Windows
   should point the panels.
@@ -94,7 +94,7 @@ a GitHub issue and a spec (`specs/NNN-…md`) when work starts.
 - #14: a long-running git or nav panel keeps refreshing after the app reclaims its
   folder watch (fixed by renewing the watch plus a timer; seen fresh, not after a
   reclaim).
-- 005: `herdr-open --external README.md` from the CLI opens Zettlr; on njv-cachyos a
+- 005: `herdr-open --external README.md` from the CLI opens Zettlr; on linux-desktop a
   request from a work-window terminal goes to the work window, not the default one; a
   request written while no window runs is not replayed when one starts.
 - 002: a file created from a terminal appears in nav within 2 s; nav driven by shared
@@ -107,21 +107,21 @@ a GitHub issue and a spec (`specs/NNN-…md`) when work starts.
 
 Confirmed in use but not yet ticked: 002 remote space follows; 003 remote repository
 (platform-backend) shows changes; 003 R8b–R8d (Recent expand, authors, Load more:
-operator, 2026-11-25); 004 both docks on the Mac and both njv-cachyos windows, `+` →
+operator, 2026-11-25); 004 both docks on the Mac and both linux-desktop windows, `+` →
 New shell; 005 yazi-here retired, skills on both machines; 007 right-click plans one
 worktree, clean-up of all of platform-backend including Fix ownership and Really remove.
 
 ## Housekeeping
 
-- win11-kvm's checkout (`~\git\herdr-mods`) was set up from a bundle and kept current
+- win-vm's checkout (`~\git\herdr-mods`) was set up from a bundle and kept current
   by copying files over it (`git clone` hangs from a non-interactive SSH session
   there, spec 013): bring it in line from a Windows terminal with `git fetch` and
   `git reset --hard origin/main`.
-- win11-kvm crashed once (bugcheck 0x50, 2026-11-26 14:59); the minidump in
+- win-vm crashed once (bugcheck 0x50, 2026-11-26 14:59); the minidump in
   `C:\Windows\Minidump` would name the driver (the SR-IOV Intel graphics driver is
   the first suspect).
 
-- njv-cachyos `/home/nverenin/git/platform-backend.worktrees/` still holds folders git no
+- linux-desktop `/home/user/git/platform-backend.worktrees/` still holds folders git no
   longer knows as worktrees (only the main worktree is registered now):
   - four left half-removed by the first clean-up, before the ownership check existed
     (only root-owned `__pycache__` remain; branches kept): `AP-24889-release-2026.23`,

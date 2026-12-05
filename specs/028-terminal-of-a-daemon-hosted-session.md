@@ -9,14 +9,14 @@
 `herdr-request` (behind `herdr-open` and `herdr-nav`, spec 005) learns which
 terminal asked, and so which window's inbox and which space, from
 `HC_TERMINAL_ID` and `HC_SESSION`/`HC_TERMINAL_SOCKET`. The
-`herdr-app-claude-tag` hook (dotfiles, `hosts/njv-cachyos/.claude/hooks/`)
+`herdr-app-claude-tag` hook (dotfiles, `hosts/linux-desktop/.claude/hooks/`)
 labels that terminal with the conversation (`claude.session`, read by
 dock-follow's resume) the same way.
 
 Claude Code 2.1.330 can host a session in its `claude daemon`
 (`CLAUDE_CODE_SESSION_KIND=bg`): the `claude` in the terminal is a front end, and
 the session's Bash tool and hooks run in a process the daemon started earlier,
-with the **daemon's** environment. Seen 2026-11-30 on njv-cachyos (work window,
+with the **daemon's** environment. Seen 2026-11-30 on linux-desktop (work window,
 platform-backend, t7): the daemon, started 2026-11-21 in a herdr 0.9.5 TUI pane,
 gave the session no `HC_TERMINAL_ID` and stale `HERDR_*` variables.
 `herdr-request` exited 2; the agent invented `HC_TERMINAL_ID` and
@@ -50,7 +50,7 @@ trusted.
   terminal id must not be made up.
 - R3 **The skills** (`herdr-open`, `herdr-nav`) say that exit 2 means no
   Herdr terminal was found, and not to retry with invented `HC_*` variables.
-- R4 **The hook** (dotfiles, njv-cachyos): unchanged when `HC_TERMINAL_ID` is
+- R4 **The hook** (dotfiles, linux-desktop): unchanged when `HC_TERMINAL_ID` is
   set and the session is not daemon-hosted. Otherwise, when `herdr-terminal` is
   installed: on start, label the terminal `herdr-terminal --no-env --cwd <the
   payload's cwd>` finds (keeping its `claude.profile` when `CLAUDE_PROFILE` is
@@ -66,14 +66,14 @@ trusted.
 - [x] AC3 `herdr-request` writes to the found session's inbox with the found
   terminal, and exits 2 with the reason when none is found (unit tests).
 - [x] AC4 The skills carry R3's instruction.
-- [x] AC5 The hook follows R4 (run by hand on njv-cachyos with a daemon-like
+- [x] AC5 The hook follows R4 (run by hand on linux-desktop with a daemon-like
   environment against the live work core: labels t7, then clears it on end).
-- [x] AC6 E2E on njv-cachyos: `herdr-open` run with t7's daemon-hosted
+- [x] AC6 E2E on linux-desktop: `herdr-open` run with t7's daemon-hosted
   environment (no `HC_*`, `CLAUDE_CODE_SESSION_KIND=bg`, cwd platform-backend)
   opens the file in the **work** window's platform-backend space.
 - [x] AC7 Normal path unchanged: `herdr-open` from this Mac terminal still opens
   a viewer tab in its space; `npm test` on the Mac and `./run-tests.sh` on
-  njv-cachyos pass; `tools/test-windows.sh` passes.
+  linux-desktop pass; `tools/test-windows.sh` passes.
 
 ## Platforms
 

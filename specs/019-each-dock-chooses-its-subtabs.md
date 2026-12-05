@@ -73,7 +73,7 @@ down the right, and no copy of either where it is not wanted.
       move and visibleNames; the fixed subtab's rule (shown when everything
       is hidden).
 - [x] AC2 `herdr-app check` passes; `./run-tests.sh` passes (321 pass, 0 fail).
-- [x] AC3 Real window (njv-cachyos, the work home): nav + git hidden in the
+- [x] AC3 Real window (linux-desktop, the work home): nav + git hidden in the
       bottom dock and the Jira tab in the right dock, by command; each dock
       shows its own, both open at once (R8); the choice survived three
       reinstalls of dock-tabs (the stacks are rebuilt from the shared
@@ -101,7 +101,7 @@ down the right, and no copy of either where it is not wanted.
 
 ## E2E Test Plan
 
-On njv-cachyos's work window, after `./install.sh dock-tabs`: the AC3 to
+On linux-desktop's work window, after `./install.sh dock-tabs`: the AC3 to
 AC5 steps, driven by the operator and by `herdr-app do` where a command
 exists, shots read back.
 

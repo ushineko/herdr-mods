@@ -86,10 +86,10 @@ test("closing the last chat still shows its hidden terminal; nothing listed deci
 });
 
 test("pane ids match with or without their machine part (two windows on one machine)", () => {
-  assert.equal(localId("njv-cachyos-default/p7"), "p7");
+  assert.equal(localId("linux-desktop-default/p7"), "p7");
   assert.equal(localId("p7"), "p7");
   const missing = new Map(), seen = new Set();
-  const terms = [term("t1", "njv-cachyos-default/p7")];
+  const terms = [term("t1", "linux-desktop-default/p7")];
   strayChats(terms, ["p7"], missing, 0, 3000, seen);
   assert.deepEqual(strayChats(terms, ["p7"], missing, 9000, 3000, seen), [], "its own window sees the chat");
   strayChats(terms, ["px"], missing, 10000, 3000, seen);

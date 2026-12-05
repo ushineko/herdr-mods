@@ -8,9 +8,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 239 tests: 225 pass, 0 fail, 14 skipped |
-| Linux (njv-cachyos, at 12ba454) | `./run-tests.sh` | 226 pass, 0 fail, 13 skipped |
-| Windows (win11-kvm) | `tools/test-windows.sh` | 239 tests: 222 pass, 0 fail, 17 skipped |
+| macOS (mac-laptop) | `npm test` | 239 tests: 225 pass, 0 fail, 14 skipped |
+| Linux (linux-desktop, at 12ba454) | `./run-tests.sh` | 226 pass, 0 fail, 13 skipped |
+| Windows (win-vm) | `tools/test-windows.sh` | 239 tests: 222 pass, 0 fail, 17 skipped |
 
 New tests: `tests/chat-tasks.test.js` covers launch recognition (started in the
 background and moved there), TaskStop/KillShell results, notification parsing with
@@ -25,7 +25,7 @@ state: completed, killed from `/tasks` after 42 s, and stopped by TaskStop.
 `herdr-app check ~/.config/herdr-app/mods/ushi-naruse` passes on both machines, and
 `herdr-app status` shows no errors on either.
 
-Real window (njv-mbp-m1), each criterion's evidence is in the spec:
+Real window (mac-laptop), each criterion's evidence is in the spec:
 - the strip with elapsed times, a strip click opening its row;
 - a script's live last line and output;
 - a subagent's tool count and step;
@@ -58,7 +58,7 @@ Real window (njv-mbp-m1), each criterion's evidence is in the spec:
 
 The change is additive: the background mark, strip, progress and Stop are new, and
 Codex chats are unchanged. To roll back, revert the spec 009 commits (5150cf7,
-c653606, 12ba454), then run `./install.sh` on each machine (njv-cachyos:
+c653606, 12ba454), then run `./install.sh` on each machine (linux-desktop:
 `--home ~/.config/herdr-app --link ~/.config/herdr-app-work`).
 
 ## Untested

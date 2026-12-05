@@ -9,12 +9,12 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 206 tests: 192 pass, 0 fail, 14 skipped (platform-specific) |
-| Linux (njv-cachyos) | `./run-tests.sh` | 206 tests: 193 pass, 0 fail |
-| Windows 11 (win11-kvm) | `tools/test-windows.sh` | 206 tests: 190 pass, 0 fail, 16 skipped |
+| macOS (mac-laptop) | `npm test` | 206 tests: 192 pass, 0 fail, 14 skipped (platform-specific) |
+| Linux (linux-desktop) | `./run-tests.sh` | 206 tests: 193 pass, 0 fail |
+| Windows 11 (win-vm) | `tools/test-windows.sh` | 206 tests: 190 pass, 0 fail, 16 skipped |
 
 `herdr-app check` passes for every mod on both machines; `herdr-app status` shows no
-errors in either app home on njv-cachyos or on the Mac. `shellcheck tools/gallery.sh`
+errors in either app home on linux-desktop or on the Mac. `shellcheck tools/gallery.sh`
 is clean.
 
 New unit tests (tests/chat-entries.test.js, tests/git.test.js) encode behaviour:
@@ -25,7 +25,7 @@ settled in a window, or are renamed; which agents a closing tab keeps; which tab
 show before the shown tab closes; where an agent is placed (first signal decides).
 
 Real window (E2E): each requirement was exercised in the running app, on the Mac
-through the mods' own commands (no click API) and by the operator on njv-cachyos; see
+through the mods' own commands (no click API) and by the operator on linux-desktop; see
 the spec's checked criteria for where each was seen.
 
 ## Phase 4: Code quality
@@ -66,4 +66,4 @@ command can open that menu with its props. Status: COMPLETE.
 R1g (chat text size, #18) and R14 (right-click menu, #19) were added after the first
 close-out and verified the same day: R1g on the Mac (15 px by default, 17 after two
 steps, reset); R14 by the operator (a reply quoted through the menu). Tests: 196 pass on
-the Mac, 197 on njv-cachyos, 0 failures; `herdr-app check` passes.
+the Mac, 197 on linux-desktop, 0 failures; `herdr-app check` passes.

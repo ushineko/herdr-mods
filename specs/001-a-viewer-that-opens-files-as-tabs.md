@@ -85,7 +85,7 @@ read in a tab, beside the terminal that is working on it.
 
 ## Spikes
 
-| # | Question | Answer (2026-11-24, njv-mbp-m1) |
+| # | Question | Answer (2026-11-24, mac-laptop) |
 |---|---|---|
 | S1 | Does `EditorState.set_selected_range` scroll a read-only editor to that range? | **Yes** (line 250 of 300 scrolled into view, its number bold). |
 | S2 | Does `image()` accept an absolute path outside the app home? | **No**: absolute paths and `file://` draw nothing; paths under the app home's `data/` draw. A hidden folder inside a mod does not survive `install.sh`. cria stages pictures into `data/cria-file-preview/` the same way. |
@@ -109,8 +109,8 @@ read in a tab, beside the terminal that is working on it.
 - [x] Real window: an `#anchor` link scrolls to its heading; a relative `.md`
       link opens that file with Back (operator click, 2026-11-24).
 - [x] Real window: "Open in Zettlr" on a Markdown file opens Zettlr (Mac); on a
-      njv-cachyos file it opens on that machine (operator click, 2026-11-24).
-- [x] Real window: a remote Markdown file on `njv-cachyos-default` opens (hayami README, 136 KB).
+      linux-desktop file it opens on that machine (operator click, 2026-11-24).
+- [x] Real window: a remote Markdown file on `linux-desktop-default` opens (hayami README, 136 KB).
 - [x] Real window: editing an open local file from the terminal updates it (within 2 s).
 - [ ] Opening the same file twice through `openInViewer` selects the first tab
       (checked with `nav`, 002).

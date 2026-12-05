@@ -40,7 +40,7 @@ test("sessionFromSocket, terminalAddress, splitClaimed", () => {
   assert.equal(sessionFromSocket("/run/user/1000/herdr-core/default.sock"), "default");
   assert.equal(sessionFromSocket(""), "default");
   assert.equal(terminalAddress(null, "t13"), "t13");
-  assert.equal(terminalAddress("njv-cachyos-default", "t2k"), "njv-cachyos-default/t2k");
+  assert.equal(terminalAddress("linux-desktop-default", "t2k"), "linux-desktop-default/t2k");
   assert.equal(terminalAddress("m", "m/t2k"), "m/t2k");
   assert.deepEqual(splitClaimed('{"a":1}\n\x1e{"b":2}\n\x1e'), ['{"a":1}', '{"b":2}']);
 });

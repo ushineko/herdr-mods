@@ -73,7 +73,7 @@ Left out of spec 030 on purpose; found by its audit (issue #65):
   user's rollout is chosen over a reviewer's and a subagent's; the one already
   followed is kept while open; with none open, nothing is returned even though
   a matching rollout exists in the folder (R1).
-- [x] AC2 — On win11-kvm, the Windows script picks the newest counting rollout
+- [x] AC2 — On win-vm, the Windows script picks the newest counting rollout
   written since the process started, skipping a reviewer's and an older one
   (R1).
 - [x] AC3 — `Tail` reads the window it is given; the button reloads with four
@@ -87,17 +87,17 @@ Left out of spec 030 on purpose; found by its audit (issue #65):
   "Edit" and its files (R5); a string `content` neither throws nor drops the
   lines after it (R6).
 - [x] AC6 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
-  (njv-cachyos), `tools/test-windows.sh` (win11-kvm) (R7).
+  (linux-desktop), `tools/test-windows.sh` (win-vm) (R7).
 - [x] AC7 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows no
   errors on both machines.
-- [x] AC8 — Real window, njv-cachyos's Codex: a new Codex's chat shows "ready"
+- [x] AC8 — Real window, linux-desktop's Codex: a new Codex's chat shows "ready"
   and its update menu as a question, not an older session; after the first
   message it follows the new log (R1). A long Claude or Codex chat's "Load
   earlier history" brings older entries (R2).
 
 ## E2E
 
-On njv-cachyos (Codex there), from the Mac window, a throwaway Codex in a
+On linux-desktop (Codex there), from the Mac window, a throwaway Codex in a
 scratch folder that already has an older rollout from another session:
 
 1. Start Codex: the chat shows "ready" and the update menu as a question.
@@ -106,13 +106,13 @@ scratch folder that already has an older rollout from another session:
    reply (and capture the screen for AC4).
 4. A long existing chat: click "Load earlier history".
 
-Windows: the Windows locate script is tested on win11-kvm (AC2). Codex chats
+Windows: the Windows locate script is tested on win-vm (AC2). Codex chats
 are not supported in a Windows window (`sdk.js`).
 
 ## Progress
 
 - 2026-12-02: implemented (ebb3ece); the app-server daemon case found in the
   real window and added (9cbe7d4, b648f36). Tests pass on all three platforms;
-  real-window checks done on njv-cachyos's Codex (R1, R3) and on a 25.6 MB
+  real-window checks done on linux-desktop's Codex (R1, R3) and on a 25.6 MB
   Claude log from the Mac window (R2). Validation report:
   `validation-reports/032-naruse-codex-followups.md`.

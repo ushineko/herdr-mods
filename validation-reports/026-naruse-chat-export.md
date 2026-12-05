@@ -9,11 +9,11 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 398 pass, 0 fail, 14 skipped |
-| Linux (njv-cachyos) | `./run-tests.sh` on the installed export | 384 pass, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` on origin/main | 392 pass, 0 fail |
+| macOS (mac-laptop) | `npm test` | 398 pass, 0 fail, 14 skipped |
+| Linux (linux-desktop) | `./run-tests.sh` on the installed export | 384 pass, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` on origin/main | 392 pass, 0 fail |
 
-The njv-cachyos checkout had diverged (other sessions commit there), so the
+The linux-desktop checkout had diverged (other sessions commit there), so the
 Windows run archived `origin/main` instead of pulling.
 
 New tests:
@@ -37,11 +37,11 @@ All of these test plain data in and plain data out. None of them mock the host.
 path, which Node rejects on Windows. It has failed there since 235543d and now
 imports by file URL.
 
-`herdr-app check` passed for ushi-naruse on the Mac and njv-cachyos;
+`herdr-app check` passed for ushi-naruse on the Mac and linux-desktop;
 `herdr-app status` shows no errors.
 
 **Real windows:** the operator used the menu, both exports, Keep and Discard in
-the njv-cachyos window, working from another machine, and reported that they
+the linux-desktop window, working from another machine, and reported that they
 work. Outside a window, these were checked:
 - a real log was exported to Markdown and PDF on macOS and read back;
 - the print and place scripts ran on Linux (Chromium) and Windows (Edge).

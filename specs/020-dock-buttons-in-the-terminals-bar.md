@@ -69,7 +69,7 @@ visible whatever the docks do.
       hidden one, with the key in brackets only when there is one.
 - [x] AC2 `herdr-app check` passes for terminals-bar-proc and term-menu;
       `./run-tests.sh` passes.
-- [x] AC3 Real window (njv-cachyos, the work home): both buttons sit between
+- [x] AC3 Real window (linux-desktop, the work home): both buttons sit between
       the tabs and ⌘; with the right dock shown and the bottom hidden, the
       right button is lit and the bottom dim (shot). Clicking the bottom
       button shows the bottom dock with its subtabs as they were and lights
@@ -96,7 +96,7 @@ Run 2026-11-27 (by command): `./run-tests.sh` 321 passed; `herdr-app check`
 passed for both mods; `layout.toggle --id dock-bottom` twice, the bar shot
 after each, the buttons as AC3 says. Pointer, key and tooltips: operator.
 
-On njv-cachyos's work window, after `./install.sh --no-agent
+On linux-desktop's work window, after `./install.sh --no-agent
 terminals-bar-proc term-menu` from the worktree: shots of the bar in the
 three states of AC3, the toggles sent with `herdr-app do layout.toggle --id
 <dock>` and read back from the shots; the key form and the tooltips are the

@@ -113,9 +113,9 @@ test("write commands: argument vectors, paths after --, nothing forced", () => {
 });
 
 test("parseLog and ago", () => {
-  const log = parseLog("abc1234\x1ffix: thing\x1f1700000000\x1fNJ Verenini\ndef5678\x1f\x1f1700003600\n");
+  const log = parseLog("abc1234\x1ffix: thing\x1f1700000000\x1fA. Author\ndef5678\x1f\x1f1700003600\n");
   assert.deepEqual(log, [
-    { hash: "abc1234", subject: "fix: thing", time: 1700000000, author: "NJ Verenini" },
+    { hash: "abc1234", subject: "fix: thing", time: 1700000000, author: "A. Author" },
     { hash: "def5678", subject: "", time: 1700003600, author: "" }, // the clean-up scan's format has no author
   ]);
   const now = 1700100000;

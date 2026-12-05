@@ -122,8 +122,8 @@ flashes.
 - R6a The strip on C carries the + of D9 (click: `S.add` on the pane in P,
   then D3's switch; right-click: the "new" menu, its agents started the same
   way).
-- R7 Both windows: C, P and the strip work the same in the njv-cachyos window
-  for a Mac pane and in the Mac window for a njv-cachyos pane (the chat's
+- R7 Both windows: C, P and the strip work the same in the linux-desktop window
+  for a Mac pane and in the Mac window for a linux-desktop pane (the chat's
   `ushi.id`, the stack by parentage).
 
 ## Acceptance Criteria
@@ -134,7 +134,7 @@ flashes.
       Done: `tests/chat-stack.test.js` (pairs, entries, stepping); `tests/quick-find.test.js` (the partner tab left out of Ctrl+Space).
 - [x] AC2 `herdr-app check` passes for nested-tabs, ushi-naruse and
       terminals-bar-proc; `npm test` and `./run-tests.sh` pass.
-      Done 2026-11-27: `npm test` 351 tests, 0 failed (Mac); `./run-tests.sh` 351, 0 failed (njv-cachyos); `herdr-app check` passed for the three mods and spaces-bar on both.
+      Done 2026-11-27: `npm test` 351 tests, 0 failed (Mac); `./run-tests.sh` 351, 0 failed (linux-desktop); `herdr-app check` passed for the three mods and spaces-bar on both.
 - [x] AC3 Real window (Mac): Claude Code with one zsh nested tab, Open as
       chat: the chat stands in the pane's place with a strip of chat, Claude
       Code, zsh; the tab bar shows one tab (shot).
@@ -161,13 +161,13 @@ flashes.
       with its stack in a normal tab; closing the pair from the tab bar
       keeps the agent running as spec 008 R12 says.
       Done by command 2026-11-27: Back to terminal put the pane, with Claude Code and two zsh tabs, in the chat's place; closing the chat's tab left the agent and both shells running in P, a normal tab again.
-- [x] AC7 Real window (njv-cachyos): AC3 and AC4 for a Mac pane seen from the
-      njv-cachyos window (R7).
-      Done by command 2026-11-27 (njv-cachyos window, shots): the Mac chat showed the same strip; next showed P with Claude Code.
+- [x] AC7 Real window (linux-desktop): AC3 and AC4 for a Mac pane seen from the
+      linux-desktop window (R7).
+      Done by command 2026-11-27 (linux-desktop window, shots): the Mac chat showed the same strip; next showed P with Claude Code.
 - [x] AC8 Windows: unit tests through `tools/test-windows.sh`;
-      `herdr-app check` on win11-kvm for the three mods. Real-window checks
+      `herdr-app check` on win-vm for the three mods. Real-window checks
       there are optional and, if skipped, stated.
-      Done 2026-11-27: on win11-kvm `node --test tests/*.test.js` 238 counted, 0 failed (31 files, the same as the Mac; this Node counts fewer), `herdr-app check` passed for the four mods. No real-window check on Windows.
+      Done 2026-11-27: on win-vm `node --test tests/*.test.js` 238 counted, 0 failed (31 files, the same as the Mac; this Node counts fewer), `herdr-app check` passed for the four mods. No real-window check on Windows.
 
 ## Risks & Assumptions
 
@@ -191,7 +191,7 @@ On the Mac window, a scratch tab in a local space: `tab.new` with Claude
 Code, `nested-tabs.add`, `nested-tabs.prev`, `nested-tabs.open-chat`, then
 the strip's picks by command and by click, each read back from `herdr-app
 shot` and the tab list (`herdr-app ls`, settled flags). The same from the
-njv-cachyos window for a Mac pane. The scratch tab is closed afterwards and
+linux-desktop window for a Mac pane. The scratch tab is closed afterwards and
 its terminals checked ended.
 
 ### Prod visibility

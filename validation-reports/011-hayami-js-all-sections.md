@@ -7,10 +7,10 @@
 
 ## Phase 3: Tests
 
-- `./run-tests.sh` (njv-cachyos): 243 pass, 0 fail.
-- `npm test` (njv-mbp-m1): 242 pass, 0 fail; the live case ran against the Mac's
+- `./run-tests.sh` (linux-desktop): 243 pass, 0 fail.
+- `npm test` (mac-laptop): 242 pass, 0 fail; the live case ran against the Mac's
   service.
-- `tools/test-windows.sh` (win11-kvm): 239 pass, 0 fail, 17 skipped (the live case
+- `tools/test-windows.sh` (win-vm): 239 pass, 0 fail, 17 skipped (the live case
   skips there by design: no Unix socket on Windows).
 - New cases in `tests/hayami.test.js`: shown sections and their order, the cadence
   (`due`), arrangement and heights with both caps, hayami's units (fixed-width

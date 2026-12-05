@@ -55,8 +55,8 @@ test("showSteps: a chat's agent is shown as its chat (space, the chat's tab, its
 });
 
 test("parseSiblings: an agent on a machine the other window's core added carries the machine", () => {
-  const g = { address: "win11-kvm/t18", status: { state: "working", msg: "Reading" }, title: "fix the dock", cwd: "C:\\Users\\me\\git\\sysadmin", labels: {} };
+  const g = { address: "win-vm/t18", status: { state: "working", msg: "Reading" }, title: "fix the dock", cwd: "C:\\Users\\me\\git\\sysadmin", labels: {} };
   const [w] = parseSiblings(JSON.stringify({ session: "default", home: "/h/.config/herdr-app", agents: [g] }));
-  assert.equal(w.agents[0].machine, "win11-kvm");
+  assert.equal(w.agents[0].machine, "win-vm");
   assert.equal(w.agents[0].project, "sysadmin");
 });

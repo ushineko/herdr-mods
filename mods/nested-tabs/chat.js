@@ -31,7 +31,7 @@ export const options = (base) => optionsOn(where(base).on);
  * knownAgents() for machine `on`; for another machine whose answer has no chat agent,
  * also its own shell's (agentLookup: sh, or PowerShell on Windows): the app asks it with
  * the environment its core started with, which on macOS lacks Homebrew's folder, and
- * with this window's programs.json (njv-cachyos's claude is "claude-max", which Windows
+ * with this window's programs.json (linux-desktop's claude is "claude-max", which Windows
  * machines don't have); either way claude was missing from the menus.
  */
 export async function agentsOn(on) {

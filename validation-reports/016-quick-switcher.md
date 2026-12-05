@@ -9,9 +9,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 302 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` | 303 pass, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` | 316 tests: 298 pass, 0 fail, 18 skipped |
+| macOS (mac-laptop) | `npm test` | 302 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` | 303 pass, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` | 316 tests: 298 pass, 0 fail, 18 skipped |
 
 `tests/quick-find.test.js` covers:
 - **The items:** tabs (settled ones out), spaces, a machine going to its most
@@ -25,7 +25,7 @@
 is named after its program.
 
 Real window (operator, 2026-11-26): search, Enter, Up/Down and Esc in each window;
-the other window's tabs found and switched to on njv-cachyos; the cursor landing
+the other window's tabs found and switched to on linux-desktop; the cursor landing
 in a chat found by search. Both windows were seen publishing their items (24 and
 17). `herdr-app check` passes for spaces-bar and ushi-naruse on every machine.
 

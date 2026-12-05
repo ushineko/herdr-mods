@@ -251,7 +251,7 @@ function here() {
 
 // The subtab last shown for each machine, so switching back to a machine's
 // space shows what was showing there.
-// Keyed by dock and machine ("dock-bottom|njv-mbp-m1"): the two docks no longer
+// Keyed by dock and machine ("dock-bottom|mac-laptop"): the two docks no longer
 // hold the same list (spec 019). The old per-machine key is read as a fallback.
 const ACTIVE = "dock.active";
 const activeKey = (dock, machine) => `${dock}|${machine ?? ""}`;

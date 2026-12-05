@@ -30,7 +30,7 @@ app-wide size; header buttons only (no keys).
   (CLAUDE.md: mods keep working on the released app).
 - **R5.** Chat panes keep their own chat-size controls unchanged.
 - **R6.** Cross-platform: nothing platform-specific; checked on macOS and
-  Linux, Windows untested unless tried on win11-kvm.
+  Linux, Windows untested unless tried on win-vm.
 
 ## Acceptance criteria
 
@@ -47,7 +47,7 @@ app-wide size; header buttons only (no keys).
 
 ## Progress
 
-- 2026-11-27, the fork's sandbox on njv-cachyos (fork 98f729e, the operator's
+- 2026-11-27, the fork's sandbox on linux-desktop (fork 98f729e, the operator's
   `terminals-dock` layout, these mods installed into it), a lone pane beside a
   native stack of two, app size 15:
   - AC1: A+ twice on the stack: its shown member 17, bright, larger text; the
@@ -60,16 +60,16 @@ app-wide size; header buttons only (no keys).
   - The sandbox's input helper looks for a window titled exactly "Herdr"; with
     this layout the window is "Herdr (default)", so clicks went through a copy
     matching the prefix.
-- 2026-11-27, 0.1.18-ushineko.2 installed on the Mac, njv-cachyos (both
-  windows) and win11-kvm:
+- 2026-11-27, 0.1.18-ushineko.2 installed on the Mac, linux-desktop (both
+  windows) and win-vm:
   - AC5: the Mac's chat header has the chat's own A−/size/A+ once and no
-    second set; the njv-cachyos window draws it the same.
+    second set; the linux-desktop window draws it the same.
   - AC6: `herdr-app check` passed on both machines; `npm test` 351 and
     `./run-tests.sh` 352 pass; both windows looked at with `herdr-app shot`.
   - Fork spec 002 AC6 on the way: a remote pane sized from the Mac window was
-    saved only in that window's view.json, not the njv-cachyos window's.
+    saved only in that window's view.json, not the linux-desktop window's.
 
 ## E2E
 
 Look at: a single terminal pane's header, a stack's header, a chat's header,
-before and after A+/A−/reset, on the Mac and the njv-cachyos default window.
+before and after A+/A−/reset, on the Mac and the linux-desktop default window.

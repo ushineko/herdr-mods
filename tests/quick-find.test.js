@@ -4,8 +4,8 @@ import { findItems, wordScore, quickFind, nestedPane } from "../lib/quick-find.j
 
 const spaces = [
   { id: "sp1", name: "herdr-mods", machine: null, tabs: [{ id: "tbA", name: "1" }, { id: "tbS", name: "2", settled: true }] },
-  { id: "w/sp2", name: "platform-backend", machine: "njv-cachyos-work", tabs: [{ id: "w/tbB", name: "1" }] },
-  { id: "w/sp3", name: "jira-viewer", machine: "njv-cachyos-work", tabs: [{ id: "w/tbC", name: "1" }] },
+  { id: "w/sp2", name: "platform-backend", machine: "linux-desktop-work", tabs: [{ id: "w/tbB", name: "1" }] },
+  { id: "w/sp3", name: "jira-viewer", machine: "linux-desktop-work", tabs: [{ id: "w/tbC", name: "1" }] },
 ];
 const panes = [
   { tab: "tbA", pane: "p1", terminal: "t1", title: "zsh", focused: true },
@@ -22,7 +22,7 @@ const order = [{ key: "w/tbC", at: 30 }, { key: "w/tbB", at: 20 }, { key: "tbA",
 
 test("findItems: tabs (settled ones out), spaces, machines, nested tabs, with their steps", () => {
   const items = findItems({ spaces, panes, terms, order });
-  assert.deepEqual(items.map((x) => x.key).sort(), ["machine:njv-cachyos-work", "nested:t4", "space:sp1", "space:w/sp2", "space:w/sp3", "tab:tbA", "tab:w/tbB", "tab:w/tbC"].sort());
+  assert.deepEqual(items.map((x) => x.key).sort(), ["machine:linux-desktop-work", "nested:t4", "space:sp1", "space:w/sp2", "space:w/sp3", "tab:tbA", "tab:w/tbB", "tab:w/tbC"].sort());
   const nested = items.find((x) => x.kind === "nested");
   assert.deepEqual(nested.steps, [["space.select", { id: "sp1" }], ["tab.select", { id: "tbA" }], ["pane.focus", { pane: "p1" }]]);
   assert.deepEqual(nested.nested, { pane: "p1", terminal: "t4" });
@@ -53,7 +53,7 @@ test("quickFind: every word must match; the title ranks first; ties by use; empt
 test("nestedPane: the pane showing a nested tab's parent, whatever its label names (#53)", () => {
   const ps = [{ pane: "pNew", tab: "T", terminal: "t1" }, { pane: "p2", tab: "U", terminal: "t2" }];
   assert.equal(nestedPane({ parent: "t1", labels: { "nt.stack": "pOld" } }, ps)?.pane, "pNew", "the pane moved: new id");
-  assert.equal(nestedPane({ parent: "t1", labels: { "nt.stack": "njv-mbp-m1/pOld" } }, ps)?.pane, "pNew", "written by another window");
+  assert.equal(nestedPane({ parent: "t1", labels: { "nt.stack": "mac-laptop/pOld" } }, ps)?.pane, "pNew", "written by another window");
   assert.equal(nestedPane({ parent: "t1", labels: {} }, ps), null, "a sub-agent, not a nested tab");
   assert.equal(nestedPane({ parent: "t1", labels: { "nt.stack": "" } }, ps), null, "popped out");
   assert.equal(nestedPane({ parent: "t9", labels: { "nt.stack": "x" } }, ps), null, "its pane is hidden or gone");

@@ -93,11 +93,11 @@ keeps its copy of the browser lookup).
 ## Acceptance criteria
 
 - [x] AC1 Both menu items end the entry menus and make up the empty-space menu
-      (R1); the side chat's menu has neither. (Operator, in the njv-cachyos
+      (R1); the side chat's menu has neither. (Operator, in the linux-desktop
       window used from elsewhere; `menuFor` unit test.)
 - [x] AC2 An export opens in a viewer tab with the Keep bar; Discard leaves
       nothing outside the cache; Keep twice with one name gives `name` and
-      `name-2`; a missing folder is made (R2). (Operator, njv-cachyos window;
+      `name-2`; a missing folder is made (R2). (Operator, linux-desktop window;
       Discard checked on disk; `PLACE_SH` unit test for `-2` and the made folder.)
 - [x] AC3 Unit tests (`lib/chat-export.js`): every entry kind and tool shape of
       R3 comes out in Markdown and HTML; pictures and diagrams are linked to
@@ -108,13 +108,13 @@ keeps its copy of the browser lookup).
       images and rules.
 - [x] AC5 A real chat exported to Markdown: the folder holds the `.md`
       and `files/`; the viewer tab shows it with its pictures (R4, R6). (Window:
-      njv-cachyos, by the operator; macOS: a real log exported and read back
+      linux-desktop, by the operator; macOS: a real log exported and read back
       outside the window.)
 - [x] AC6 The same chat exported to PDF: one file, pictures in it, opened in a
-      viewer tab (R5, R6, R7). (Window: njv-cachyos, by the operator. The print
+      viewer tab (R5, R6, R7). (Window: linux-desktop, by the operator. The print
       script run outside the window on macOS (Chrome), Linux (Chromium) and
       Windows (Edge).)
-- [x] AC7 `npm test` on the Mac, `./run-tests.sh` on njv-cachyos,
+- [x] AC7 `npm test` on the Mac, `./run-tests.sh` on linux-desktop,
       `tools/test-windows.sh` for Windows; `herdr-app check` passes.
 
 ## Progress
@@ -128,7 +128,7 @@ keeps its copy of the browser lookup).
   picture inlined); the print and place scripts on Linux (Chromium) and Windows
   (Edge). Not yet checked in a window: the menu, the folder picker, the viewer
   tab (AC1, AC2, AC5, AC6).
-- 2026-11-29: the first real export (njv-cachyos, used from elsewhere) opened
+- 2026-11-29: the first real export (linux-desktop, used from elsewhere) opened
   the system's folder picker on that machine's screen, then was stopped by the
   app's script time limit (`inlineHtml`'s bold pattern, quadratic on unmatched
   `**`/`__`) without a notice. Now: no picker (R2, the Keep dialog), bounded
@@ -139,10 +139,10 @@ keeps its copy of the browser lookup).
   without their answers. Now 691 lines for the same stretch, a heading per turn,
   proofread clean (R8); the PDF printed and read back.
 - 2026-11-29: a new export discards the last one not kept. The operator used
-  menu, Keep, Discard and both exports in the njv-cachyos window: works. Tests:
+  menu, Keep, Discard and both exports in the linux-desktop window: works. Tests:
   macOS 398 pass, Linux 384, Windows 392 (after `chat-transcript.test.js`
   imported `parse.js` by file URL; a plain Windows path failed since 235543d);
-  `herdr-app check` passes on the Mac and njv-cachyos. Not looked at in a
+  `herdr-app check` passes on the Mac and linux-desktop. Not looked at in a
   window on macOS or Windows.
 
 ## E2E

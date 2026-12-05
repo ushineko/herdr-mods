@@ -5,8 +5,8 @@ import { splitPath, parentOf, childOf, breadcrumb, parseListing, sortEntries, fi
 test("splitPath: POSIX and Windows", () => {
   assert.deepEqual(splitPath("/a/b"), { root: "/", parts: ["a", "b"], sep: "/" });
   assert.deepEqual(splitPath("/"), { root: "/", parts: [], sep: "/" });
-  assert.deepEqual(splitPath("C:\\Users\\nvere"), { root: "C:\\", parts: ["Users", "nvere"], sep: "\\" });
-  assert.deepEqual(splitPath("C:/Users/nvere/"), { root: "C:/", parts: ["Users", "nvere"], sep: "/" });
+  assert.deepEqual(splitPath("C:\\Users\\user"), { root: "C:\\", parts: ["Users", "user"], sep: "\\" });
+  assert.deepEqual(splitPath("C:/Users/user/"), { root: "C:/", parts: ["Users", "user"], sep: "/" });
   assert.deepEqual(splitPath("C:\\"), { root: "C:\\", parts: [], sep: "\\" });
 });
 
@@ -38,8 +38,8 @@ test("breadcrumb outside home starts at the root; a sibling with a shared prefix
 });
 
 test("breadcrumb on Windows: drive root, home case-insensitive", () => {
-  assert.deepEqual(breadcrumb("C:\\Users\\nvere\\git", "c:\\users\\nvere").map((c) => c.label), ["~", "git"]);
-  assert.deepEqual(breadcrumb("D:\\data", "C:\\Users\\nvere"), [
+  assert.deepEqual(breadcrumb("C:\\Users\\user\\git", "c:\\users\\user").map((c) => c.label), ["~", "git"]);
+  assert.deepEqual(breadcrumb("D:\\data", "C:\\Users\\user"), [
     { label: "D:", path: "D:\\" }, { label: "data", path: "D:\\data" },
   ]);
 });

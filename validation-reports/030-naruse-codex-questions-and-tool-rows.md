@@ -9,15 +9,15 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` at d170757 | 448 tests, 434 pass, 14 skipped, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` at d170757 | 448 tests, 434 pass, 14 skipped, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` at d170757 | 448 tests, 421 pass, 27 skipped, 0 fail |
+| macOS (mac-laptop) | `npm test` at d170757 | 448 tests, 434 pass, 14 skipped, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` at d170757 | 448 tests, 434 pass, 14 skipped, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` at d170757 | 448 tests, 421 pass, 27 skipped, 0 fail |
 
 The skipped counts are the same as before this change.
 
 The new tests are in `tests/chat-codex.test.js` (18). Their fixtures, in
 `tests/fixtures/codex/`, come from a real Codex 0.172.0 session on
-njv-cachyos: five screens and its rollout log. In the log, the session
+linux-desktop: five screens and its rollout log. In the log, the session
 metadata, the developer instructions, the global AGENTS.md text and the
 contents of a file Codex read are replaced with placeholders. The tests cover:
 - the question parse for a command approval, an edit approval, and the update
@@ -34,7 +34,7 @@ The existing tests pass unchanged. That includes the 15 question-parse tests
 and the stream tests, which exercise the Claude Code paths (R9).
 
 **Real window:**
-- **Fork (Mac window), chat on a Codex terminal on njv-cachyos:**
+- **Fork (Mac window), chat on a Codex terminal on linux-desktop:**
   - A command approval and an edit approval each showed only Codex's block.
   - The finished turns matched the terminal's rows, in order.
 - **Released 0.1.18 (the fork's sandbox):** a command approval showed the same
@@ -72,7 +72,7 @@ The spec's Progress lists what was not tested.
   - The other new patterns are anchored or linear.
 - **Secrets:** the fixtures were checked for credentials and instruction text
   before they were committed (a pattern scan, then the long values replaced).
-  They hold paths under `/tmp` and `/home/nverenin`, and an `hc` sender id.
+  They hold paths under `/tmp` and `/home/user`, and an `hc` sender id.
 
 ## Phase 5.5: Release safety
 

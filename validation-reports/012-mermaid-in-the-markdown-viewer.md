@@ -8,9 +8,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 249 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` | 250 pass, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` | 263 tests: 245 pass, 0 fail, 18 skipped |
+| macOS (mac-laptop) | `npm test` | 249 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` | 250 pass, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` | 263 tests: 245 pass, 0 fail, 18 skipped |
 
 `tests/mermaid.test.js` (7 tests) covers:
 - block splitting: tilde and long fences, a mermaid fence nested in another fence,
@@ -27,7 +27,7 @@ mocked.
 
 Real window:
 - **Diagrams drawn:** the operator's `home-network.md` (two diagrams), dark theme,
-  on njv-cachyos (21:21) and on the Mac (21:39, screenshot), the same cache names on
+  on linux-desktop (21:21) and on the Mac (21:39, screenshot), the same cache names on
   both.
 - **Confirmed by the operator:** a click opens a diagram zoomable; the broken sample
   diagram shows its code and Mermaid's error.
@@ -54,7 +54,7 @@ Not seen in the window:
 ## Phase 5: Security
 
 - **Dependency scan:** the repository has no npm dependencies, so there is nothing
-  to scan. `mermaid-cli` 12.2.0 is a system package: pacman on njv-cachyos,
+  to scan. `mermaid-cli` 12.2.0 is a system package: pacman on linux-desktop,
   Homebrew on the Mac, plus Puppeteer's `chrome-headless-shell` 156.0.8078.47 in
   `~/.cache/puppeteer`, fetched with the operator's approval of the install.
 - **Input handling:** the diagram source reaches `mmdc` as a positional argument

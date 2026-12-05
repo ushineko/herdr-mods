@@ -20,7 +20,7 @@ in `viewer` (001 R14) and `nav` (002 R12).
 panes and drives it with `ya emit-to`; it guesses, and it only works while a
 yazi terminal exists. Opening a file in Zettlr is asked for in conversation
 and done by hand (`open -a Zettlr <file>` on the Mac, `zettlr <file>` on
-njv-cachyos, pinned at 4.8.0 there).
+linux-desktop, pinned at 4.8.0 there).
 
 Herdr's mod commands (`herdr-app do <mod>.<command>`) take no arguments, so a
 CLI cannot pass a path to a mod directly. `tab.new {mod, props}` can open a
@@ -42,17 +42,17 @@ request came from.
   (`open` | `edit` | `external` | `diff` | `nav` | `reveal` | `worktree` | `follow`), `path` (absolute, resolved
   by the CLI), `line` (optional), `terminal` (`HC_TERMINAL_ID`, optional).
 - R2 **One reader per window**, in `dock-follow` (always in the
-  `terminals-dock` layout, on both machines and both njv-cachyos windows).
+  `terminals-dock` layout, on both machines and both linux-desktop windows).
   It watches its own machine's inbox for its own session (`watchFolder`), and
   polls every 2 s, while the window is visible, the inbox of each connected
   machine for the sessions that window has added as machines
-  (`njv-cachyos-default` → `default`, `njv-cachyos-work` → `work`), through
+  (`linux-desktop-default` → `default`, `linux-desktop-work` → `work`), through
   `exec(..., { on })`.
-- R2a **The window in use claims first** (found 2026-11-24: njv-cachyos runs its own
+- R2a **The window in use claims first** (found 2026-11-24: linux-desktop runs its own
   windows, which watch their inbox and would otherwise always win). An active
   (focused) window claims at once; a window not in use claims only requests at
   least 2 s old (`GRACE`, by file time), and polls its own inbox every 2 s for
-  them. So a request from an agent on njv-cachyos opens where the person works,
+  them. So a request from an agent on linux-desktop opens where the person works,
   and still opens somewhere when no window is in use.
 - R3 **Claimed once.** A reader claims a request by renaming it into
   `…/claimed/` (atomic on one filesystem); a reader that loses the rename
@@ -60,7 +60,7 @@ request came from.
   than 60 s are deleted unhandled (a window that was closed must not replay
   them later).
 - R4 **Where it lands.** The request's `terminal` (prefixed with the machine
-  for a remote inbox: `njv-cachyos-default/t2k`) is looked up in
+  for a remote inbox: `linux-desktop-default/t2k`) is looked up in
   `terminals()`/`panes()` to find its space and tab. `open`/`diff`/`external`
   act in that space; `nav`/`reveal` act on the `nav` copy in the dock of the
   window showing that space. With no `terminal`, or one not found, the shown
@@ -121,7 +121,7 @@ request came from.
   built-in default: Markdown → Zettlr, everything else → the system opener.
   The repo ships `config/external.example.json`.
 - R10 **Runs where the file is**: an external open of a file on
-  `njv-cachyos-default` runs there (`exec(argv, { on })`), so the app opens on
+  `linux-desktop-default` runs there (`exec(argv, { on })`), so the app opens on
   that machine's display; the toast names the machine. The platform is the
   file's machine's (`window().platform` locally; `uname` once per remote
   machine, cached).
@@ -141,7 +141,7 @@ request came from.
   locks it while the agent works.
 - R14 **Retire yazi-here**: the `yazi-here` skill and script are removed from
   `~/.claude/skills`, `~/.local/bin` and dotfiles (`hosts/*/.claude/skills/yazi-here`,
-  `hosts/*/.local/bin/yazi-here`) on njv-mbp-m1 and njv-cachyos once 004 has
+  `hosts/*/.local/bin/yazi-here`) on mac-laptop and linux-desktop once 004 has
   removed yazi from the dock; other hosts' copies are left (no herdr-app there).
 
 ### Install
@@ -168,11 +168,11 @@ request came from.
       (follow light out, README selected).
 - [ ] `herdr-open --external README.md` opens Zettlr (the viewer's and nav's
       buttons were checked by the operator; the CLI path not yet).
-- [x] Remote agent: a Claude session on njv-cachyos (viewed from the Mac app)
+- [x] Remote agent: a Claude session on linux-desktop (viewed from the Mac app)
       runs `herdr-open <file>`; the viewer tab opens in that session's space
-      in the Mac window, reading the file from njv-cachyos (simulated as t7,
+      in the Mac window, reading the file from linux-desktop (simulated as t7,
       2026-11-24; the tab opened in that space without switching the view).
-- [ ] Two windows on njv-cachyos (default, work): a request from a work
+- [ ] Two windows on linux-desktop (default, work): a request from a work
       terminal is handled by the work window only.
 - [ ] A request written while no window is running is not replayed when one
       starts more than 60 s later.
@@ -197,7 +197,7 @@ Remote inboxes are read through herdr's own machine connection.
   fallback applies.
 - 2 s polling of remote inboxes costs one `exec` per machine per 2 s while the
   window is visible; acceptable, and stopped when hidden.
-- A Zettlr window opened on njv-cachyos for a remote file appears on that
+- A Zettlr window opened on linux-desktop for a remote file appears on that
   machine's display, not the Mac's. That is R10's choice; copying the file to
   the Mac would edit a copy. Confirmed by the operator on 2026-11-24: an external app
   opens on the desktop of the file's machine, and is checked at that desk.

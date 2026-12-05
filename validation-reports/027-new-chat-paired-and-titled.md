@@ -8,9 +8,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 398 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` on a copy of this tree | 399 pass, 0 fail |
-| Windows (win11-kvm) | the `test-windows.sh` file list on the installed copy | 392 pass, 0 fail |
+| macOS (mac-laptop) | `npm test` | 398 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` on a copy of this tree | 399 pass, 0 fail |
+| Windows (win-vm) | the `test-windows.sh` file list on the installed copy | 392 pass, 0 fail |
 
 `tools/test-windows.sh` sends only pushed work, and this change isn't pushed yet,
 so on Windows the same test files ran from the copy installed there.
@@ -19,11 +19,11 @@ There are no new unit tests. The change is a sequence of host commands
 (`terminal.keep`, labels, `tab.settle`, `tab.rename`), which this project checks
 in a real window rather than by mocking the host.
 
-`herdr-app check` passes for nested-tabs and ushi-naruse on the Mac, njv-cachyos
-and win11-kvm (win11-kvm through a desktop-session task). The Mac's
+`herdr-app check` passes for nested-tabs and ushi-naruse on the Mac, linux-desktop
+and win-vm (win-vm through a desktop-session task). The Mac's
 `herdr-app status` shows no errors.
 
-**Real windows:** two of the fork's sandboxes on njv-cachyos, using the
+**Real windows:** two of the fork's sandboxes on linux-desktop, using the
 operator's terminals-dock layout.
 - **Fork build (native stacks):**
   - New chat puts the agent in the chat's stack, and the strip shows the split
@@ -44,7 +44,7 @@ Not tried:
 - New chat in another machine's space on a fork window (it takes the
   partner-tab path, which the released app exercised);
 - clicking through the real windows;
-- gamerson-w11.
+- win-pc.
 
 ## Phase 4: Code quality
 
@@ -81,7 +81,7 @@ ends the agent as before.
   - New unit tests cover `tabEntry` (a stack-paired chat, the name fallback) and
     `quickFind` (a tab's own name).
 - **Checks:** spaces-bar is installed, and `herdr-app check` passes, on the Mac,
-  njv-cachyos, win11-kvm and gamerson-w11.
+  linux-desktop, win-vm and win-pc.
 - **Real window (Mac):** `spaces-bar.find-items` now titles a paired chat in the
   work core "2026 review infographic PDF", where it said "ushi-naruse" before.
 - **Security:** no new inputs. Tab names come from the app's own `spaces()` and
@@ -101,7 +101,7 @@ ends the agent as before.
     this change it would have left "Old title".
 - **Tests:** macOS 401, Linux 402 (on a copy) and Windows 395 (the installed
   copy) pass. ushi-naruse is installed, and `herdr-app check` passes, on the
-  Mac, njv-cachyos, win11-kvm and gamerson-w11.
+  Mac, linux-desktop, win-vm and win-pc.
 - **Security:** the label value is the log's title, capped at 40 characters and
   passed to `hc` as one argument. Nothing goes through a shell.
 - **Rollback:** revert the commit and run `./install.sh ushi-naruse`. A leftover

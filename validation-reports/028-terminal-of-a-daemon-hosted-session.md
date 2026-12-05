@@ -9,11 +9,11 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 411 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` on a clone with this change | 334 pass, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` (origin/main at 7bf7f75) | 398 pass, 0 fail, 27 skipped |
+| macOS (mac-laptop) | `npm test` | 411 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` on a clone with this change | 334 pass, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` (origin/main at 7bf7f75) | 398 pass, 0 fail, 27 skipped |
 
-The njv-cachyos clone was made from that machine's checkout, which is 53
+The linux-desktop clone was made from that machine's checkout, which is 53
 commits behind origin, so it runs fewer tests. On Windows the bash-driven tests
 skip, as they did before this change.
 
@@ -40,7 +40,7 @@ from inside Claude Code doesn't go looking for a terminal.
 `shellcheck` is clean on `bin/herdr-terminal`, `bin/herdr-request`,
 `bin/herdr-open` and the hook.
 
-**E2E (njv-cachyos, live cores, the new scripts staged in a scratch folder):**
+**E2E (linux-desktop, live cores, the new scripts staged in a scratch folder):**
 - Run with t7's daemon-hosted environment (no `HC_*`,
   `CLAUDE_CODE_SESSION_KIND=bg`, its conversation id, working folder
   platform-backend), `herdr-terminal` printed `work t7`.
@@ -92,7 +92,7 @@ session start overwrites.
 
 ## Not done
 
-- njv-cachyos runs `bin/` and `skills/` from its shared checkout, which is 53
+- linux-desktop runs `bin/` and `skills/` from its shared checkout, which is 53
   behind origin and has another session's uncommitted work. The fix reaches
   that machine once that checkout is synced (operator's call). The hook comes
   in with dotfiles.

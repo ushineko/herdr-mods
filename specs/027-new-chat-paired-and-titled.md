@@ -59,7 +59,7 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
 
 - [x] AC1 Fork window (sandbox): New chat gives a chat tab whose strip shows the
       split chip; picking the terminal half shows the agent; the chat is shown
-      first. (njv-cachyos sandbox, fork build: the chip "Claude Code chat | >_",
+      first. (linux-desktop sandbox, fork build: the chip "Claude Code chat | >_",
       the chat shown; `nested-tabs.next`/`prev` switch members in the one tab.)
 - [x] AC2 Released app (sandbox, `HERDR_APP_BIN`): New chat gives the chat tab
       and a settled partner tab; the strip lists both. (0.1.18: the tab bar shows
@@ -87,13 +87,13 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
 - 2026-11-29: `Chat.openIn` pairs the agent (`partner`); `openChat` returns the
   chat's panes() entry; naruse's `nameTab`. Tests: macOS 398, Linux 399, Windows
   392 pass; `herdr-app check` passes for nested-tabs and ushi-naruse on the Mac,
-  njv-cachyos and win11-kvm. Not tried: a fork window's New chat in another
+  linux-desktop and win-vm. Not tried: a fork window's New chat in another
   machine's space (it takes the partner-tab path, as the released app does);
-  the real windows (installed on the Mac, njv-cachyos and win11-kvm, not
-  clicked); gamerson-w11 (its checkout installs from origin).
+  the real windows (installed on the Mac, linux-desktop and win-vm, not
+  clicked); win-pc (its checkout installs from origin).
 - 2026-11-29: R3 (the operator asked whether the switchers follow). Tests: macOS
   401, Linux 402, Windows 395 pass; spaces-bar installed and `herdr-app check`
-  passes on the Mac, njv-cachyos, win11-kvm and gamerson-w11. A chat opened
+  passes on the Mac, linux-desktop, win-vm and win-pc. A chat opened
   before this spec's naruse change has no `tabName` and keeps its tab's name.
 - 2026-11-29: the last title is kept as the agent's `ushi.tab-title` label (the
   operator: "store the chat's title so it survives restarts"). Tests: macOS 401,
@@ -101,6 +101,6 @@ Not in scope: the dock's new chat (dock-tabs) and naruse's own New chat form
 
 ## E2E
 
-- In the fork's sandbox on njv-cachyos: `nested-tabs.chat`, then `sandbox shot`;
+- In the fork's sandbox on linux-desktop: `nested-tabs.chat`, then `sandbox shot`;
   pick the terminal half; send a first message and wait for the title; close the
   chat. The same with the released binary.

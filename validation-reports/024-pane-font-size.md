@@ -10,22 +10,22 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 351 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` on an export of main with this change | 352 pass, 0 fail |
+| macOS (mac-laptop) | `npm test` | 351 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` on an export of main with this change | 352 pass, 0 fail |
 
 No new unit tests: the change is drawing and a command call (`fontTools`), which
 needs the host API; it was checked in windows instead (no mocking of the host).
 
-`herdr-app check` passed for nested-tabs on the Mac and njv-cachyos.
+`herdr-app check` passed for nested-tabs on the Mac and linux-desktop.
 
 Real windows:
-- The fork's sandbox on njv-cachyos (the operator's `terminals-dock` layout):
+- The fork's sandbox on linux-desktop (the operator's `terminals-dock` layout):
   A+ twice on a stack's shown member (17 px, bright, larger text), the other
   member keeping 15, A− on a lone pane (14), clicking the size to reset (entry
   gone from view.json), tooltips. The same window on the released 0.1.18: no
   controls, no errors.
 - After installing 0.1.18-ushineko.2: the Mac's chat header unchanged (the
-  chat's own A−/size/A+ once, no second set); the njv-cachyos window drawing
+  chat's own A−/size/A+ once, no second set); the linux-desktop window drawing
   the same; a remote pane sized from the Mac saved only in the Mac window's
   view.json.
 
@@ -49,5 +49,5 @@ machine. Sizes already set stay in each window's view.json and keep applying;
 `pane.font {pane, reset: true}` clears one, and an app without the fork patch
 ignores them.
 
-Platforms: macOS and Linux in windows; Windows (win11-kvm) installed with the
+Platforms: macOS and Linux in windows; Windows (win-vm) installed with the
 fork build, not looked at.

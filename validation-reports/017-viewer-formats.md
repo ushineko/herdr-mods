@@ -8,9 +8,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 328 tests: 314 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` | 328 tests: 315 pass, 0 fail |
-| Windows (win11-kvm) | `node --test` on the working files (`tools/test-windows.sh` sends HEAD only, so it ran before the new tests were committed) | 325 tests: 307 pass, 0 fail, 18 skipped |
+| macOS (mac-laptop) | `npm test` | 328 tests: 314 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` | 328 tests: 315 pass, 0 fail |
+| Windows (win-vm) | `node --test` on the working files (`tools/test-windows.sh` sends HEAD only, so it ran before the new tests were committed) | 325 tests: 307 pass, 0 fail, 18 skipped |
 
 New and extended tests:
 - **`tests/notebook.test.js`:** cells in order, In [n], outputs (streams, results,

@@ -24,7 +24,7 @@ test("controlAnswers: answers by request id, errors, the newest command list; CR
 });
 
 test("projectFolder: Claude Code's folder name for a Windows or POSIX path", () => {
-  assert.equal(projectFolder("C:\\Users\\nvere\\git\\sysadmin"), "C--Users-nvere-git-sysadmin");
+  assert.equal(projectFolder("C:\\Users\\user\\git\\sysadmin"), "C--Users-user-git-sysadmin");
   assert.equal(projectFolder("/home/me/git/herdr-mods"), "-home-me-git-herdr-mods");
 });
 

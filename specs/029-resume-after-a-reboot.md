@@ -6,7 +6,7 @@
 
 ## Context
 
-njv-cachyos rebooted on 2026-12-01 at 15:41. Afterwards:
+linux-desktop rebooted on 2026-12-01 at 15:41. Afterwards:
 
 - **Claude sessions stayed at a shell.** `dock-follow` (`resumeAgents`) found the
   terminals labelled `claude.session` and typed `claude-max --resume <id>` into
@@ -16,13 +16,13 @@ njv-cachyos rebooted on 2026-12-01 at 15:41. Afterwards:
   not tried because the work window was not open: it is resumed when the window
   opens, which is the intended behaviour.
 - **Remote machines needed a login.** Both cores were started at 15:41:20 by
-  njv-mbp-m1's SSH connections (`herdr-core connect`, through `systemd-run` into
+  mac-laptop's SSH connections (`herdr-core connect`, through `systemd-run` into
   `user@1000.service/app.slice`, not the desktop session). That was before the
   desktop session (15:41:23) and before the key agent loaded the key (15:41:29).
   The systemd user manager had no `SSH_AUTH_SOCK` then (it was only set in
-  `~/.zshenv`), so the core's SSH had no agent: win11-kvm and gamerson-w11 went
+  `~/.zshenv`), so the core's SSH had no agent: win-vm and win-pc went
   to `needs_login` and stayed there. `hc machine login` needs a terminal; run
-  through `hc run` (a terminal on every platform) it reconnected gamerson-w11
+  through `hc run` (a terminal on every platform) it reconnected win-pc
   without a prompt.
 - **The labels named the wrong conversation.** Typed again once the prompt was
   up, both resumes said `No conversation found`: t2h's label named `ea7cc842…`,
@@ -33,7 +33,7 @@ njv-cachyos rebooted on 2026-12-01 at 15:41. Afterwards:
   lookup, which found the chat's Claude terminal by folder, and labelled it with
   the throwaway fork. Hooks of `claude -p` see `CLAUDE_CODE_ENTRYPOINT=sdk-cli`
   (interactive: `cli`).
-- **njv-mbp-m1 cannot resume at all**: the `herdr-app-claude-tag` hook is not
+- **mac-laptop cannot resume at all**: the `herdr-app-claude-tag` hook is not
   installed there, its `date +%s%3N` does not work with BSD date, and
   `resumeCommand` would type `claude-max`, a wrapper the Mac does not have.
 
@@ -61,11 +61,11 @@ njv-cachyos rebooted on 2026-12-01 at 15:41. Afterwards:
   start, over 3 minutes; a machine still in `needs_login` after that is named in a
   warning notice with the command to run.
 - R6 **Mac hook** (dotfiles): `herdr-app-claude-tag.sh` installed and registered
-  on njv-mbp-m1, with a millisecond timestamp that works with BSD and GNU date.
+  on mac-laptop, with a millisecond timestamp that works with BSD and GNU date.
 - R8 **Programs' sessions are not labelled** (dotfiles): both hooks (`.sh`,
   `.ps1`) do nothing when `CLAUDE_CODE_ENTRYPOINT` starts with `sdk` (`claude -p`,
   the Agent SDK).
-- R7 **Agent socket** (dotfiles, njv-cachyos): `SSH_AUTH_SOCK` set in
+- R7 **Agent socket** (dotfiles, linux-desktop): `SSH_AUTH_SOCK` set in
   `~/.config/environment.d/`, so every user service, the core included, has the
   agent from boot.
 
@@ -76,16 +76,16 @@ Windows: R1–R5 are platform-neutral (`hc` only); the Windows hook is unchanged
 - [x] AC1 Unit tests: `resumeCommand` per platform and profile (R4); the pure
       helpers `shellReady`, `commandShown`, `runsClaude`, `needsLogin`.
       (`tests/resume.test.js`.)
-- [x] AC2 `npm test` (Mac), `./run-tests.sh` (njv-cachyos), `tools/test-windows.sh`;
+- [x] AC2 `npm test` (Mac), `./run-tests.sh` (linux-desktop), `tools/test-windows.sh`;
       `herdr-app check` for dock-follow on every machine. (Mac 416 pass, Linux
       416 pass, Windows 402 pass and 1 fail: hayami-ws's integration test, the
-      hayami service not answering on win11-kvm. `check` passes on the Mac,
-      njv-cachyos and win11-kvm, there in the desktop session through a one-off
+      hayami service not answering on win-vm. `check` passes on the Mac,
+      linux-desktop and win-vm, there in the desktop session through a one-off
       scheduled task.)
-- [x] AC3 Resume (njv-cachyos): a labelled terminal at a shell, palette resume →
+- [x] AC3 Resume (linux-desktop): a labelled terminal at a shell, palette resume →
       Claude Code runs there and `claude.at` is updated; a terminal whose label
       names a conversation that does not exist is not typed into twice and is
-      named in the warning. (njv-cachyos, the real t2h and t39: typed once after
+      named in the warning. (linux-desktop, the real t2h and t39: typed once after
       the prompt, not again after `No conversation found`; relabelled with their
       conversations, both run Claude with their context and `claude.at` was
       stamped. Found and fixed on the way: a stale label typed, a resume that
@@ -93,28 +93,28 @@ Windows: R1–R5 are platform-neutral (`hc` only); the Windows hook is unchanged
 - [ ] AC4 Machines: a machine in `needs_login` with working keys is connected
       again by the palette command, and no hidden terminal is left behind.
       (The mechanism by hand: `hc machine login` refuses without a terminal;
-      through `hc run --bg --no-parent` it reconnected gamerson-w11, exit 0. The
+      through `hc run --bg --no-parent` it reconnected win-pc, exit 0. The
       mod's path not yet run with a machine in `needs_login`: the next reboot.)
 - [x] AC5 Mac: a new Claude session in an app terminal gets `claude.session`,
       `claude.profile`, and a numeric `claude.at`. (A probe `claude` in a Mac app
       terminal got `claude.session` and `claude.at=…000`; an empty profile is no
       label. The hook with `CLAUDE_CODE_ENTRYPOINT=sdk-cli` left the labels alone,
-      on the Mac and, for the `.ps1`, on win11-kvm.)
-- [ ] AC6 njv-cachyos: `systemctl --user show-environment` has `SSH_AUTH_SOCK`
+      on the Mac and, for the `.ps1`, on win-vm.)
+- [ ] AC6 linux-desktop: `systemctl --user show-environment` has `SSH_AUTH_SOCK`
       from `environment.d` (verified on the next reboot: core started with it).
       (The environment.d generator prints it; the boot itself not yet.)
 
 ## Progress
 
 - 2026-12-01: dock-follow (R1–R5), hooks and environment.d (dotfiles 270a9a2,
-  5aab49b). Installed on the Mac and njv-cachyos; the hook linked and registered
-  on the Mac. The `.ps1` copied to `~/.claude/hooks/` on win11-kvm and
-  gamerson-w11 (SHA-256 matches dotfiles 5aab49b). win11-kvm's checkout and app home brought to main (its working
+  5aab49b). Installed on the Mac and linux-desktop; the hook linked and registered
+  on the Mac. The `.ps1` copied to `~/.claude/hooks/` on win-vm and
+  win-pc (SHA-256 matches dotfiles 5aab49b). win-vm's checkout and app home brought to main (its working
   tree was behind: an install from it first put older ushi-naruse and nested-tabs
   there). Left: AC4's mod path and AC6, at the next reboot.
 
 ## E2E
 
-- njv-cachyos default window: label a shell terminal with a real conversation id,
+- linux-desktop default window: label a shell terminal with a real conversation id,
   run the palette command, `hc read` the terminal and `hc get` its labels.
 - Not reproducible on demand: a real reboot. The next one is the full check.

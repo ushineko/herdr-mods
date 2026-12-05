@@ -119,12 +119,12 @@ stand-in app. 14 small `unsafe` blocks (setsid, tcflush, Win32).
 `target/release/herdr-nvim app-install --home <test home>` (what
 `herdr-app/install.sh` does), never the published installer. The test home needs
 its own personal layout so no `layout.clone` happens; nvim 0.12.6 is already on
-njv-cachyos, so no Neovim download. njv-cachyos had no herdr-nvim folders before the
+linux-desktop, so no Neovim download. linux-desktop had no herdr-nvim folders before the
 trial (2026-11-25), so the clean-up removes all four shared folders.
 
 ## Build (R2)
 
-On njv-cachyos, 2026-11-25: `cargo build --release --locked` at
+On linux-desktop, 2026-11-25: `cargo build --release --locked` at
 `2905408e1985db1a319b466ba9873f40e29f5e7a`, rustc 1.100.0, 4 min 7 s (run as a
 systemd user unit: `hc exec` ends what it starts after 60 s). `herdr-nvim` 39.5 MB
 (sha256 `658f29c3…59e7`), `herdr-nvim-launch` 440 KB (`b6be6557…99fd`).
@@ -139,7 +139,7 @@ systemd user unit: `hc exec` ends what it starts after 60 s). `herdr-nvim` 39.5 
 
 ## Trial (R3, R4)
 
-A third app home, `~/.config/herdr-app-nvimtest` on njv-cachyos, on its own core
+A third app home, `~/.config/herdr-app-nvimtest` on linux-desktop, on its own core
 session (`HC_SESSION=nvimtest`): the person's settings and keys copied, the
 `terminals-dock` layout (personal, so no `layout.clone`) without the usage strip,
 our mods installed, a scratch git repo as the only space. `herdr-nvim app-install
@@ -183,7 +183,7 @@ the test home, `~/.cache/herdr-nvim-eval` (clone, build, demo repo),
 `/run/user/1000/herdr-nvim`, `~/.local/state/herdr-core/nvimtest`; the review clone
 on the Mac. Checked afterwards: none of them exist, no herdr-nvim process runs, no
 herdr-nvim key or layout entry in the default or work home. `cargo-audit` (pacman)
-stays installed on njv-cachyos.
+stays installed on linux-desktop.
 
 ## Acceptance Criteria
 

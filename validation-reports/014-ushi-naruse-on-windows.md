@@ -10,9 +10,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 274 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` | 275 pass, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` | 288 tests: 270 pass, 0 fail, 18 skipped |
+| macOS (mac-laptop) | `npm test` | 274 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` | 275 pass, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` | 288 tests: 270 pass, 0 fail, 18 skipped |
 
 New and changed tests:
 - `tests/chat-entries.test.js`: `platformFrom` (uname for macOS and Linux,
@@ -29,7 +29,7 @@ New and changed tests:
 
 The tests take and return plain data. Herdr's API is not mocked.
 
-Run directly on win11-kvm, outside the app, against the local Claude Code: the
+Run directly on win-vm, outside the app, against the local Claude Code: the
 session lookup's script, the sessions list (the `sysadmin` logs and their title
 lines), the bridge's `initialize` (Claude's command list came back), the log's
 size and a read from an offset, `Get-Content -Tail`. Two bugs found and fixed this
@@ -44,7 +44,7 @@ Real window (Windows app, operator, 2026-11-26):
   write decoded by PowerShell, then cached at full size (398,662 bytes, as on the
   Mac).
 - **B (the agent on Windows):** a chat with Claude Code in `sysadmin` on
-  win11-kvm: the conversation from its log (591,690 bytes), a Mermaid diagram
+  win-vm: the conversation from its log (591,690 bytes), a Mermaid diagram
   (`mermaid-40186f75….png`, mermaid-cli from npm), live replies, the / menu, the
   model picker, `/btw`.
 
@@ -53,7 +53,7 @@ Windows run in the desktop session: in an SSH session it can't open its window).
 
 Not covered:
 - **Codex on Windows:** its bridge isn't ported, and the chat isn't offered for
-  it (Codex isn't installed on win11-kvm).
+  it (Codex isn't installed on win-vm).
 
 ## Phase 4: Code quality
 

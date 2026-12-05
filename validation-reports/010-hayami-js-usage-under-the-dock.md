@@ -7,15 +7,15 @@
 
 ## Phase 3: Tests
 
-- `./run-tests.sh` (njv-cachyos): 237 tests, 224 pass, 0 fail, 13 skipped.
-- `npm test` (njv-mbp-m1): 237 tests, 223 pass, 0 fail, 14 skipped.
-- `tools/test-windows.sh` (win11-kvm): 237 tests, 220 pass, 0 fail, 17 skipped.
+- `./run-tests.sh` (linux-desktop): 237 tests, 224 pass, 0 fail, 13 skipped.
+- `npm test` (mac-laptop): 237 tests, 223 pass, 0 fail, 14 skipped.
+- `tools/test-windows.sh` (win-vm): 237 tests, 220 pass, 0 fail, 17 skipped.
   The live hayami case skips there by design (no Unix socket on Windows).
 - New: `tests/hayami.test.js`, 16 cases. 15 unit cases on invented data (request
   per platform, path allow-list, parse of 200 / error envelope / no service / no
   curl / not JSON / Windows output, readings, usageRows, until, pollEvery) and one
   integration case that runs the real curl command against the running service on
-  the machine running the tests (ran on njv-cachyos and on the Mac).
+  the machine running the tests (ran on linux-desktop and on the Mac).
 - Contracts encoded are behavioural: what command reaches the machine, how an
   answer is classified, what rows the block draws. No herdr host API is mocked;
   the mod was checked in the real windows (spec, "E2E results").

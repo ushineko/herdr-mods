@@ -4,7 +4,7 @@
 // Since spec 004 (herdr-mods) the dock shows the native nav and git panels, which
 // follow the focused terminal themselves; this mod no longer drives yazi or lazygit.
 // What it does:
-//   - sets the window title, so the two njv-cachyos windows (default, work) differ;
+//   - sets the window title, so the two linux-desktop windows (default, work) differ;
 //   - resumes Claude conversations a herdr-core restart ended (see resumeAgents),
 //     and logs in again the machines it left waiting for a login (spec 029);
 //   - reads the agent request inbox (inbox.js, spec 005).
@@ -124,7 +124,7 @@ export default class DockFollow extends View {
   }
 
   // Machines left in needs_login: a core started before the SSH key agent had the
-  // key (njv-cachyos: the Mac's connection starts it at boot). `hc machine login`
+  // key (linux-desktop: the Mac's connection starts it at boot). `hc machine login`
   // needs a terminal, so it runs in a hidden one, killed after 60 s if it waits
   // for a password. Two tries per machine over 3 minutes (spec 029).
   async reloginMachines(cx) {

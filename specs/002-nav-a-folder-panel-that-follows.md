@@ -106,7 +106,7 @@ and marks git status; it is the starting point for the reading code
 - [x] Real window (Mac): focusing two terminals in different folders moves nav
       between them; `cd` in a terminal moves it; clicking into a folder turns
       the light off and stops following; clicking the light re-locks.
-- [ ] Real window: a remote space (njv-cachyos) shows that machine's folder and
+- [ ] Real window: a remote space (linux-desktop) shows that machine's folder and
       git marks.
 - [x] Real window: keyboard walk — focus nav, `j j l` enters a folder, `h`
       leaves, `/` filters, Enter on a file opens a viewer tab.

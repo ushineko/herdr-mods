@@ -49,7 +49,7 @@ test("stripGroups: a chat and its agent's member first, the rest in order", () =
 
 test("nativeHere: this machine's panes, or panes already in a native stack", () => {
   assert.equal(nativeHere({ pane: "p1", stack: null }), true);
-  assert.equal(nativeHere({ pane: "njv-mbp-m1/p1", stack: null }), false, "another machine's pane: label-based");
-  assert.equal(nativeHere({ pane: "njv-mbp-m1/p1", stack: { id: "st", index: 0, shown: true } }), true, "already native: drawn natively");
+  assert.equal(nativeHere({ pane: "mac-laptop/p1", stack: null }), false, "another machine's pane: label-based");
+  assert.equal(nativeHere({ pane: "mac-laptop/p1", stack: { id: "st", index: 0, shown: true } }), true, "already native: drawn natively");
   assert.equal(nativeHere({ pane: "p1" }), false, "a released window");
 });

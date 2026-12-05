@@ -36,7 +36,7 @@ function entries() {
 /**
  * Records the shown tab at the front of this window's order when it changed, drops
  * tabs that have closed (the other windows read this order as it is), and
- * stamps it again when this window gets the focus: across windows (njv-cachyos's
+ * stamps it again when this window gets the focus: across windows (linux-desktop's
  * default and work), going back to a window counts as using its tab, so the merged
  * order follows what was used, not only what was switched to.
  */

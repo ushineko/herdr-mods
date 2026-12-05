@@ -228,7 +228,7 @@ export default class Chat extends View {
     const p = props() ?? {};
     this.dialog = Boolean(p.overlay);
     this.term = this.dialog ? null : p.terminal ?? null;
-    // ushi-naruse: an address is the opening window's ("njv-cachyos-default/t39" from the
+    // ushi-naruse: an address is the opening window's ("linux-desktop-default/t39" from the
     // Mac, "t39" on that machine's own window), so a chat shown in another window lost
     // its agent. herdr-mods labels the agent ushi.id=<id> and passes { id }: each window
     // finds the terminal by that label and uses its own address for it.
@@ -462,7 +462,7 @@ export default class Chat extends View {
 
   // herdr-mods (spec 031): a chat without an id whose address isn't one of this
   // window's terminals was opened in another window, which names machines its own way
-  // ("njv-cachyos-default/t48" from the Mac is "t48" in njv-cachyos's window). Each
+  // ("linux-desktop-default/t48" from the Mac is "t48" in linux-desktop's window). Each
   // machine this window knows is tried as that window, mapped by core ids
   // (findAddress); the chat moves to the one agent terminal that fits. Asked at most
   // once a minute, and only while the terminal is unknown.
@@ -2713,7 +2713,7 @@ export default class Chat extends View {
           await adopt(this.term, space, own.tab);
           for (let i = 0; i < 100 && !here(); i++) await cx.sleep(100);
           // Never close the chat before the terminal has a pane here: the chat may be the
-          // tab's last pane, and closing that tab would end the session (#12, njv-cachyos).
+          // tab's last pane, and closing that tab would end the session (#12, linux-desktop).
           if (!here()) throw new Error(`its terminal (${this.term}) has no pane in this tab yet; the chat stays open so the session is kept. Try again, or Show terminal`);
         }
         if (own.zoomed) await herdr("pane.zoom", { pane: own.pane }).catch(() => {});

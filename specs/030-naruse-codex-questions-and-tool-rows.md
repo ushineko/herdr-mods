@@ -6,7 +6,7 @@
 
 ## Context
 
-The ushi-naruse chat on a Codex terminal (njv-cachyos, Codex 0.172.0; the Mac has
+The ushi-naruse chat on a Codex terminal (linux-desktop, Codex 0.172.0; the Mac has
 no Codex) shows wrong text when Codex asks something, and less than the terminal
 shows of what Codex did. A probe session on 2026-12-02 (`/tmp/naruse-codex-probe`,
 `codex -a on-request -s read-only`) and an audit of every path from the log and
@@ -117,10 +117,10 @@ B11 (an assistant message without array content would throw in `feed`).
 - [x] AC8 — `live` on a screen whose reply starts "• Added gamma…" gives text, not
   a run card (R7).
 - [x] AC9 — All existing unit tests pass unchanged (R9): `npm test` on the Mac,
-  `./run-tests.sh` on njv-cachyos, `tools/test-windows.sh` on win11-kvm.
+  `./run-tests.sh` on linux-desktop, `tools/test-windows.sh` on win-vm.
 - [x] AC10 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows no
   errors.
-- [x] AC11 — Real window, njv-cachyos, released app and fork: a Codex command
+- [x] AC11 — Real window, linux-desktop, released app and fork: a Codex command
   approval shows only its block as the question and is answered from the chat; a
   finished turn shows the same rows as the terminal's Ran/Explored, in order.
 
@@ -135,9 +135,9 @@ B11 (an assistant message without array content would throw in `feed`).
   shows the `hc` message with its sender and "3 tool calls · Read, Ran", "4 tool
   calls · Ran, List, Read" in the terminal's order.
 
-- 2026-12-02, real window, njv-cachyos's Codex 0.172.0 (`/tmp/naruse-codex-probe`,
+- 2026-12-02, real window, linux-desktop's Codex 0.172.0 (`/tmp/naruse-codex-probe`,
   `-a on-request -s read-only`):
-  - Fork (0.1.18-ushineko, the Mac window, chat on `njv-cachyos-default/t48`): a
+  - Fork (0.1.18-ushineko, the Mac window, chat on `linux-desktop-default/t48`): a
     command approval showed only "Would you like to run the following command?",
     Environment, Reason, the command and three options; answered, the turn showed
     "Ran · printf '%s\n' delta >> notes.txt" as the terminal's Ran. An edit approval
@@ -153,7 +153,7 @@ B11 (an assistant message without array content would throw in `feed`).
     `herdr-app status` `errors: []`.
   - The Mac answer was given twice at once (keys and a click in the chat); one
     approval ran. The click path is the sandbox's.
-- AC9 at d170757: `npm test` 448 pass, `./run-tests.sh` 448 pass, win11-kvm 448
+- AC9 at d170757: `npm test` 448 pass, `./run-tests.sh` 448 pass, win-vm 448
   run, 421 pass, 27 skipped, 0 fail. AC10: `herdr-app check` passed on both
   machines; `errors: []` on both.
 - Not tested: E2E 2 (Codex put the 80 lines in a tool row, so the history did not
@@ -167,7 +167,7 @@ B11 (an assistant message without array content would throw in `feed`).
 
 ## E2E
 
-On njv-cachyos (the only machine with Codex), with a throwaway Codex in
+On linux-desktop (the only machine with Codex), with a throwaway Codex in
 `/tmp/naruse-codex-probe` (`codex -a on-request -s read-only`), a chat tab on it
 from the Mac window, closed afterwards:
 

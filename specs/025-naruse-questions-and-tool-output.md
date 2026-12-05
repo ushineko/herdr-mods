@@ -124,7 +124,7 @@ What the session log has (checked 2026-11-27 in a Claude Code log):
 
 ## E2E
 
-On the Mac and njv-cachyos: ask Claude (in a chat) a question with a diagram
+On the Mac and linux-desktop: ask Claude (in a chat) a question with a diagram
 and previews; run a command it must ask about (`rm -rf` on a scratch folder);
 make an edit; run `git diff` and a failing command. Look at each with
 `herdr-app shot`.

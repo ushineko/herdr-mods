@@ -101,7 +101,7 @@ changes and which agents are where (003 R5a).
 
 ## Notes (2026-11-25)
 
-- Verified by the operator on platform-backend (njv-cachyos-work): one worktree,
+- Verified by the operator on platform-backend (linux-desktop-work): one worktree,
   `AP-22748-release-2026.20`, removed after the prompt; its branch remains
   (log: `clean-up: removed feature/AP-22748-…`).
 - Bugs found on the way: (1) the check hung — a task spawned from a finished

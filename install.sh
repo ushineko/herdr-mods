@@ -17,7 +17,7 @@
 # Usage: install.sh [--home DIR]... [--link DIR]... [--bin DIR] [--skills DIR] [--no-agent] [MOD...]
 #   --home DIR    app home to copy into (repeatable; default ~/.config/herdr-app)
 #   --link DIR    app home that gets symlinks to the first --home's copies
-#                 (njv-cachyos' work home shares the default home's mods)
+#                 (linux-desktop' work home shares the default home's mods)
 #   --bin DIR     where bin/* is linked (default ~/.local/bin)
 #   --skills DIR  where skills/* is linked (default ~/.claude/skills)
 #   --no-agent    skip bin and skills

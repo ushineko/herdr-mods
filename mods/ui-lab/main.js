@@ -2,7 +2,7 @@
 // this panel renders it; clicks and form submits go back to Claude via `hc send`.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
-import { exec, hc, home, theme, settings, readTextFile, watchFolder, checking, notify, window, props, openOverlay, closeOverlay, nextCommand } from "herdr";
+import { exec, hc, home, theme, settings, readTextFile, watchFolder, checking, notify, window, props, openOverlay, closeOverlay, nextCommand, machines } from "herdr";
 
 const HISTORY = 40;
 
@@ -68,11 +68,13 @@ export default class UiLab extends View {
     });
   }
 
-  // hayami's `readings` JSON, from this Mac and from njv-cachyos (machine name as herdr knows it).
+  // hayami's `readings` JSON, from this computer and from each other machine this
+  // window has (machine names as herdr knows them).
   pullUsage(cx) {
     cx.spawn(async (cx) => {
       const rows = [];
-      for (const [label, on] of [["this Mac", null], ["njv-cachyos", "njv-cachyos-default"]]) {
+      const others = machines().filter((m) => m.name && m.layout === "ready").map((m) => [m.name, m.name]);
+      for (const [label, on] of [["this computer", null], ...others]) {
         try {
           const r = await exec("hayami-tui", ["readings", "--sections", "usage"], { on, timeout: 20000 });
           for (const d of JSON.parse(r.stdout).usage?.data ?? []) rows.push({ ...d, host: label });

@@ -44,7 +44,7 @@ later, on the same client.
   the discussion of jira-viewer's spec 026. None reaches another machine as
   `exec`'s `on` does, and none opens the service's Unix socket, so the
   transport stands. Tested the same day with a probe mod shown in the app on
-  njv-cachyos: `fetch` and `net.connect` to a loopback TCP server worked with
+  linux-desktop: `fetch` and `net.connect` to a loopback TCP server worked with
   no grant; the service's socket path given to `net.connect` as the host,
   bare or as `unix:`/`unix://`, failed as a host-name lookup ("failed to lookup
   address information"), and `http+unix://`, `unix:` and `unix://` URLs failed
@@ -145,11 +145,11 @@ later, on the same client.
       when no socket is there.
 - [x] `herdr-app check ~/.config/herdr-app/mods/hayami-usage` passes;
       `herdr-app status` shows no errors.
-- [x] Real window (njv-cachyos): the block under nav and git shows this
+- [x] Real window (linux-desktop): the block under nav and git shows this
       machine's usage; the lower dock is gone; a shot is read back.
-- [x] Real window: focusing a terminal in an njv-mbp-m1 space switches the block
+- [x] Real window: focusing a terminal in an mac-laptop space switches the block
       to the Mac's usage (or its "service not running" line), and back.
-- [x] Real window (njv-mbp-m1): the same, seen from the Mac's window.
+- [x] Real window (mac-laptop): the same, seen from the Mac's window.
 - [x] Moving the dock to the right (`dock-right`) shows the block under git.
 - [x] `dock-follow` no longer starts a `usage` terminal; nothing else it does
       changed (title, resume, inbox).
@@ -168,11 +168,11 @@ later, on the same client.
   `dock-bottom-navgit` inside the `dock-bottom-panels` column), and the migration
   check also looks for the usage block. A layout edited by hand and a layout
   dock-tabs writes are the same tree.
-- Layouts edited: `terminals-dock.json` in both njv-cachyos app homes (the
+- Layouts edited: `terminals-dock.json` in both linux-desktop app homes (the
   layout both windows use). `main-bottom.json` (not in use) still has the old
   `usage-dock` block.
-- Verified on njv-cachyos: the block under nav|git with this machine's five
-  usage windows; an njv-mbp-m1 space switches it to the Mac's usage (one
+- Verified on linux-desktop: the block under nav|git with this machine's five
+  usage windows; an mac-laptop space switches it to the Mac's usage (one
   account); with `hayami-api.socket` stopped it says "this machine: hayami
   service not running" at the same height, and recovers on the next read once
   the socket is back; the right dock shows it under git; the work window shows
@@ -188,18 +188,18 @@ window with a span is full (`leadWindow`). The other windows are figures beside
 it, amounts where given and days left when they reset later (`otherFigures`), in
 a block wide enough for them (620 px); a narrower one, such as the right dock,
 keeps the meter and drops the figures. The block is 100 px (header and three
-accounts) instead of 144. Checked in the bottom and right docks on njv-cachyos.
+accounts) instead of 144. Checked in the bottom and right docks on linux-desktop.
 
 ## E2E results (2026-11-25)
 
-- Step 1: njv-cachyos default window, local terminal: five usage windows, same
+- Step 1: linux-desktop default window, local terminal: five usage windows, same
   figures as `hayami-tui api get readings?sections=usage`. Pass.
-- Step 2: an njv-mbp-m1 space: header "njv-mbp-m1", the Mac's one account. Pass.
+- Step 2: an mac-laptop space: header "mac-laptop", the Mac's one account. Pass.
 - Step 3: `hayami-api.socket` stopped: "this machine: hayami service not
   running", same height; figures back after the socket was started. Pass.
-- Step 4: the Mac's window: its own usage in its right dock, and njv-cachyos's
-  five windows with an njv-cachyos-default space shown. Pass.
-- Step 5: the right dock on njv-cachyos shows the block under git. Pass.
+- Step 4: the Mac's window: its own usage in its right dock, and linux-desktop's
+  five windows with an linux-desktop-default space shown. Pass.
+- Step 5: the right dock on linux-desktop shows the block under git. Pass.
 - Step 6: the old `usage` terminals (t6 here, t16 on the Mac) were ended; none came
   back with the new dock-follow loaded (checked minutes later; an app restart was
   not done). Pass, with that note.
@@ -226,19 +226,19 @@ accounts) instead of 144. Checked in the bottom and right docks on njv-cachyos.
 
 ## E2E Test Plan
 
-Environment: the default app home on njv-cachyos and on njv-mbp-m1, after
+Environment: the default app home on linux-desktop and on mac-laptop, after
 `./install.sh` and the layout edit.
 
-1. njv-cachyos window, a local terminal focused: the block under nav and git
+1. linux-desktop window, a local terminal focused: the block under nav and git
    shows the accounts `hayami-tui api get readings?sections=usage` lists, same
-   percentages. (AC: real window njv-cachyos)
-2. Focus a terminal in an njv-mbp-m1 space: the header names that machine and
+   percentages. (AC: real window linux-desktop)
+2. Focus a terminal in an mac-laptop space: the header names that machine and
    the figures change to its usage or its "not running" line within a read.
    Focus back. (AC: follows remote)
 3. `systemctl --user stop hayami-api.socket hayami-api.service` here: the block
    says the service is not running, same height; start the socket again: it
    comes back on the next read. (R6)
-4. The same from the Mac's window. (AC: njv-mbp-m1)
+4. The same from the Mac's window. (AC: mac-laptop)
 5. Move the dock to the right; the block is under git. (AC: dock-right)
 6. Reboot-equivalent: quit and start the app; no `usage` terminal appears in
    `hc terminal list`. (AC: dock-follow)

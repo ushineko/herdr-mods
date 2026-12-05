@@ -7,7 +7,7 @@
 ## Executive Summary
 
 The right and bottom docks show `nav` (002) and `git` (003) as their two tabs,
-on both machines and in both njv-cachyos windows. yazi and lazygit leave the
+on both machines and in both linux-desktop windows. yazi and lazygit leave the
 dock entirely: their terminals, restart loops, per-machine copies and
 `dock-follow`'s driving code are removed. `nested-tabs`' per-tab panel and
 `term-menu` follow suit.
@@ -16,7 +16,7 @@ dock entirely: their terminals, restart loops, per-machine copies and
 
 Each dock is a `dock-tabs` strip over a layout `stack` of terminal blocks:
 `dock-yazi[-mbp]` and `dock-lazygit[-mbp]` here, plus one pair per remote
-machine (`njv-cachyos-default/dock-yazi-mbp`, …), because yazi and lazygit must
+machine (`linux-desktop-default/dock-yazi-mbp`, …), because yazi and lazygit must
 run where the files are. `dock-follow` moves them (`ya emit-to`, lazygit's
 Recent repositories menu, restarts through `data/dock/*.target`). Native panels
 read any machine through herdr, so one block each is enough and following is
@@ -24,7 +24,7 @@ theirs.
 
 ## Requirements
 
-- R1 **Layouts**: in `terminals-dock.json` (Mac; njv-cachyos default and work),
+- R1 **Layouts**: in `terminals-dock.json` (Mac; linux-desktop default and work),
   each dock stack holds exactly two blocks, `{ mod: "nav" }` and
   `{ mod: "git" }`, ids `<dock>-nav` / `<dock>-git`. `nav` is active.
 - R2 **dock-tabs**: its default subtabs are nav and git (icons: folder,
@@ -60,7 +60,7 @@ theirs.
 
 - [ ] Both docks on the Mac show nav and git, following the focused terminal
       in a local and a remote space.
-- [ ] Both njv-cachyos windows (default, work) show the same after install +
+- [ ] Both linux-desktop windows (default, work) show the same after install +
       work-window restart. (Their layouts migrated without a restart: both
       stacks are nav, git; not yet seen on that screen.)
 - [ ] `+` → New shell still adds a terminal tab to a dock.
@@ -73,12 +73,12 @@ theirs.
 ## Notes (2026-11-24)
 
 - No layout file was edited by hand: `dock-tabs` migrates a stack when its dock
-  is shown, and all three windows (Mac; njv-cachyos default and work) did so on
+  is shown, and all three windows (Mac; linux-desktop default and work) did so on
   install. The work window, whose mods are symlinks to the default home's,
   picked up the change without a restart.
-- Ended: the Mac's `dock-*-mbp` terminals (here and on njv-cachyos), njv-cachyos's
+- Ended: the Mac's `dock-*-mbp` terminals (here and on linux-desktop), linux-desktop's
   `dock-yazi`/`dock-lazygit` (both cores) and its remote pair on the Mac (`t5`,
-  `t6`; njv-cachyos has the Mac and win11-kvm added as machines). Target files
+  `t6`; linux-desktop has the Mac and win-vm added as machines). Target files
   (`data/dock/`, `~/.cache/herdr-dock/`) removed on both machines. The Mac's
   `dock.json` (name suffix) retired with them.
 - dotfiles: `c2403e9` (backup/restore scripts missed from `7f5cbed`), `050f583`
@@ -97,7 +97,7 @@ None: removes code that typed into terminals.
 ## Risks & Assumptions
 
 - `dock-tabs` is the largest custom mod and shared by both machines; the
-  change is done on the Mac, then installed on njv-cachyos and checked there
+  change is done on the Mac, then installed on linux-desktop and checked there
   before the terminals are retired.
 - Anything else that types into `dock-yazi` (the `yazi-here` skill, the
   herdr-panel-toggle script) breaks; R7 finds and updates them.

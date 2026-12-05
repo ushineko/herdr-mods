@@ -2,3 +2,6 @@
 *.d.ts
 jsconfig.json
 .DS_Store
+
+# This operator's machine names and environment (the repo uses placeholders)
+.claude/CLAUDE.local.md

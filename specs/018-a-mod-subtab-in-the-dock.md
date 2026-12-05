@@ -48,7 +48,7 @@ how to hold a mod in a subtab and how to offer one.
       titled dock entry, in name order, with a safe icon name; `modNamesFrom`
       takes only names under the mods folder.
 - [x] `herdr-app check` passes for dock-tabs.
-- [x] Real window (njv-cachyos, the work home): `dock-tabs.mod-jira-viewer`
+- [x] Real window (linux-desktop, the work home): `dock-tabs.mod-jira-viewer`
       adds the subtab as an icon in both docks; it survives a reinstall of
       the mod; nav + git stays first; the bottom dock and the right dock
       each show the mod's block (shots in jira-viewer `assets/`).
@@ -70,7 +70,7 @@ how to hold a mod in a subtab and how to offer one.
 
 ## E2E Test Plan
 
-Done 2026-11-27 on njv-cachyos's work window: the jira-viewer subtab added
+Done 2026-11-27 on linux-desktop's work window: the jira-viewer subtab added
 by command, shown in both docks, shots read back (jira-viewer spec 026 E2E).
 
 ### Prod visibility

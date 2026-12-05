@@ -1,11 +1,11 @@
-// The other windows on this computer (njv-cachyos runs two: default and work, each
+// The other windows on this computer (linux-desktop runs two: default and work, each
 // its own herdr-core session): reading their agents for the inbox, and showing
 // something in one of them. Shared by the inbox and the Ctrl+Tab switcher.
 import { spaces, exec, shared, window as win } from "herdr";
 import * as fs from "fs/promises";
 
 // The other windows on this computer (another herdr-core session with its window
-// open: njv-cachyos's default and work) and their agents, for the inbox: its own and
+// open: linux-desktop's default and work) and their agents, for the inbox: its own and
 // those on the machines its core has added (so a window whose core has none still
 // hears of them). One JSON line per window: { session, home, agents: [hc get, ...] },
 // agents that aren't idle only. A session is asked only when its core's socket and its window's are there:

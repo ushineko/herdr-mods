@@ -8,7 +8,7 @@
 
 The chat (ushi-naruse, spec 008) ran only on macOS and Linux: upstream
 (naruse/herdr-chat) drove everything through `sh -c` and `python3`, and our fork
-hid the chat on Windows. With the Herdr app on win11-kvm (spec 013), the chat
+hid the chat on Windows. With the Herdr app on win-vm (spec 013), the chat
 works there in two steps: A, in a Windows window for agents on any other machine;
 B, for agents running on Windows itself, with PowerShell for what ran in sh and
 Python (operator's choice, 2026-11-26).
@@ -63,7 +63,7 @@ Python (operator's choice, 2026-11-26).
   JPEG, three WebP kinds), `MERMAID_WINDOWS` the same as the viewer's command.
   Then also seen (operator, 2026-11-26): copying a reply, Ctrl+V of a screenshot,
   the + picker, Show/Hide terminal.
-- [x] R3: a chat with Claude Code running on win11-kvm: the conversation, live
+- [x] R3: a chat with Claude Code running on win-vm: the conversation, live
   replies, the command menu and models, a side question. (Codex on Windows: its
   bridge isn't ported, and the chat isn't offered for it; Codex isn't installed
   there.)
@@ -78,7 +78,7 @@ Python (operator's choice, 2026-11-26).
     model picker, `/btw`.
 - [x] R4: `npm test` on macOS (274 pass), `./run-tests.sh` on Linux (275 pass),
   `tools/test-windows.sh` (288 tests: 270 pass, 18 skipped, 0 fail); chats on the Mac
-  and on njv-cachyos still work (this work was driven through them).
+  and on linux-desktop still work (this work was driven through them).
 
 ## Test approach
 

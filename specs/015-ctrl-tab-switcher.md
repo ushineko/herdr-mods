@@ -44,7 +44,7 @@ does (spec 015 builds on the inbox's other-window support, #48).
   too.)
 - [x] R3: rows show the title, space, project and machine; a remote tab's tag in
   its machine's colour (operator).
-- [x] R4: on njv-cachyos, the default window's switcher lists the work window's
+- [x] R4: on linux-desktop, the default window's switcher lists the work window's
   tabs, and choosing one raises the work window on it (operator). Raising needed
   KWin: under Wayland a second launch of the session didn't take the focus; a KWin
   script (loaded over D-Bus) activates the window by its title. The other windows'
@@ -52,7 +52,7 @@ does (spec 015 builds on the inbox's other-window support, #48).
   cursor in its message box (ushi-naruse: when its pane is focused in the active
   window), in both directions between the windows.
 - [x] R5: works on macOS, Linux and Windows (operator); keys added to each
-  machine's keys.json (njv-cachyos's two homes too) and its dotfiles snapshot
+  machine's keys.json (linux-desktop's two homes too) and its dotfiles snapshot
   (dotfiles 553843f).
 - [x] `herdr-app check` passes on every machine; tests pass: macOS 298, Linux 299,
   Windows 294 of 312 (18 skipped), no failures.
@@ -60,4 +60,4 @@ does (spec 015 builds on the inbox's other-window support, #48).
 ## Test approach
 
 Unit (node --test, plain data): the order (lib/tab-order.js). The keys, the popup
-and the switch in the real window on each machine; the other window on njv-cachyos.
+and the switch in the real window on each machine; the other window on linux-desktop.

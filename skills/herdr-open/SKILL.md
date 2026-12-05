@@ -50,8 +50,8 @@ hosts has the daemon's environment; the command looks its terminal up itself.)
 ## Notes
 
 - The file is opened from the machine this session runs on. If you run on
-  njv-cachyos and the person looks from the Mac, the viewer still reads it from
-  njv-cachyos; `--external` opens the app on njv-cachyos's own desktop (the person
+  linux-desktop and the person looks from the Mac, the viewer still reads it from
+  linux-desktop; `--external` opens the app on linux-desktop's own desktop (the person
   knows to check that machine).
 - External apps come from `~/.config/herdr-mods/external.json` on the file's machine
   (default: Markdown → Zettlr, else the system's default app).

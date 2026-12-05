@@ -9,9 +9,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` | 298 pass, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` | 299 pass, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` | 312 tests: 294 pass, 0 fail, 18 skipped |
+| macOS (mac-laptop) | `npm test` | 298 pass, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` | 299 pass, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` | 312 tests: 294 pass, 0 fail, 18 skipped |
 
 `tests/tab-order.test.js` (5 tests) covers:
 - **A row's details:** a chat's tab is titled after its agent's conversation, with
@@ -24,7 +24,7 @@
   included, by when it was last shown.
 
 Real window (operator, 2026-11-26), on all three systems: hold and release, a quick
-tap, Esc, a click, and Ctrl+click on macOS. On njv-cachyos, the other window's tabs
+tap, Esc, a click, and Ctrl+click on macOS. On linux-desktop, the other window's tabs
 are listed and raised.
 
 Found and fixed on the way:

@@ -49,11 +49,11 @@ test("runsClaude: by agent or program", () => {
 
 test("needsLogin: the names of machines waiting for a login", () => {
   const ls = { machines: [
-    { name: "win11-kvm", state: "needs_login" },
-    { name: "njv-mbp-m1", state: "connected" },
-    { name: "gamerson-w11", state: "needs_login" },
+    { name: "win-vm", state: "needs_login" },
+    { name: "mac-laptop", state: "connected" },
+    { name: "win-pc", state: "needs_login" },
   ] };
-  assert.deepEqual(needsLogin(ls), ["win11-kvm", "gamerson-w11"]);
+  assert.deepEqual(needsLogin(ls), ["win-vm", "win-pc"]);
   assert.deepEqual(needsLogin({}), []);
   assert.deepEqual(needsLogin(null), []);
 });

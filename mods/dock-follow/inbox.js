@@ -15,7 +15,7 @@ const MACHINES_TTL = 60000;
 // Claims every request in the session's inbox at least $2 seconds old: renamed aside (so
 // another window cannot take it too), printed, removed. Requests are separated by U+001E.
 // The window the person is using claims at once; others wait (GRACE), so a request from
-// an agent on njv-cachyos opens on the Mac while the person works there, and still opens
+// an agent on linux-desktop opens on the Mac while the person works there, and still opens
 // somewhere when no window is in use.
 const CLAIM_SH = `d="$HOME/.cache/herdr-mods/inbox/$1"
 [ -d "$d" ] || exit 0

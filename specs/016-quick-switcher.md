@@ -44,7 +44,7 @@ this computer (as the inbox and the Ctrl+Tab switcher reach them, #48, spec 015)
 - [x] R3: in the window: Ctrl+Space, type, Enter switches; Up/Down; Esc (operator,
   2026-11-26). A chat landed on takes the keyboard (both switchers post
   `ushi-naruse.focus-request` once their dialog has closed).
-- [x] R4: on njv-cachyos, a work-window tab found from the default window, and
+- [x] R4: on linux-desktop, a work-window tab found from the default window, and
   switched to there (operator). Each window publishes its items (24 and 17 when
   first checked); one cached read of the other windows (others.js) now serves both
   switchers.
@@ -56,4 +56,4 @@ this computer (as the inbox and the Ctrl+Tab switcher reach them, #48, spec 015)
 ## Test approach
 
 Unit (node --test, plain data): lib/quick-find.js. The dialog, the keys and the
-switch in the real window on each machine; the other window on njv-cachyos.
+switch in the real window on each machine; the other window on linux-desktop.

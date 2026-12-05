@@ -9,9 +9,9 @@
 
 | Platform | Command | Result |
 |---|---|---|
-| macOS (njv-mbp-m1) | `npm test` at b648f36 | 471 tests, 456 pass, 15 skipped, 0 fail |
-| Linux (njv-cachyos) | `./run-tests.sh` at b648f36 | 471 tests, 456 pass, 15 skipped, 0 fail |
-| Windows (win11-kvm) | `tools/test-windows.sh` at b648f36 | 471 tests, 440 pass, 31 skipped, 0 fail |
+| macOS (mac-laptop) | `npm test` at b648f36 | 471 tests, 456 pass, 15 skipped, 0 fail |
+| Linux (linux-desktop) | `./run-tests.sh` at b648f36 | 471 tests, 456 pass, 15 skipped, 0 fail |
+| Windows (win-vm) | `tools/test-windows.sh` at b648f36 | 471 tests, 440 pass, 31 skipped, 0 fail |
 
 The Windows skips are the 27 from before, plus the 4 POSIX locate tests. The
 Windows locate test (AC2) ran and passed there.
@@ -34,7 +34,7 @@ New tests:
   - string `content` doesn't throw.
 
 **Real window:**
-- **njv-cachyos's Codex 0.172, from the Mac window**, in a scratch folder that
+- **linux-desktop's Codex 0.172, from the Mac window**, in a scratch folder that
   already held another session's log:
   - The new Codex's chat showed "Codex needs an answer before it starts:" and
     its update menu as a question.
@@ -82,5 +82,5 @@ Rollback: revert this commit, b648f36, 9cbe7d4 and ebb3ece, then run
 `install.sh` on each machine. Nothing is stored: mod props and logs are
 unchanged.
 
-Windows: the locate script is tested on win11-kvm. Codex chats aren't offered
+Windows: the locate script is tested on win-vm. Codex chats aren't offered
 in a Windows window (`sdk.js`), so it hasn't been tried in one.
