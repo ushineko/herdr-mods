@@ -10,6 +10,7 @@
     "mermaid.js",
     "notebook.js",
     "html-print.js",
-    "fods.js"
+    "fods.js",
+    "machine-ids.js"
   ]
 }

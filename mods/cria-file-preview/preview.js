@@ -1,11 +1,13 @@
 // The preview part: one file, shown by the viewer for its kind (viewers/), opened
-// by files-extended in a tab or a split. props: { file: absolute path, on: machine or null }.
+// by files-extended in a tab or a split. props: { file: absolute path, on: machine or null,
+// core: that machine's herdr-core id (herdr-mods; `on` is the opening window's name for it,
+// and other windows showing the space name it differently, or call it this computer) }.
 // A local file reloads when it changes on disk, keeping the viewer's Raw or zoom.
 // The header: Back (after following a link), the name and folder (a click copies
 // the name or the full path) and its size, the viewer's own controls, and the ⋯ menu.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, theme, notify, watchFolder, shared, setShared, exec, window } from "herdr";
+import { props, theme, notify, watchFolder, shared, setShared, exec, window, hc } from "herdr";
 import { viewerFor, basename } from "./kinds.js";
 import { dirname, native, localPath, samePath, changedFile } from "./paths.js";
 import { VIEWERS } from "./viewers/index.js";
@@ -17,14 +19,26 @@ import { programs } from "./programs.js";
 import { systemOf } from "./platform.js";
 import { externalRule, openExternal } from "./external-open.js"; // herdr-mods
 import { editFile } from "./lib/edit-open.js"; // herdr-mods
+import { loadCoreMap, resolveOn } from "./lib/machine-ids.js"; // herdr-mods
 
 export class Preview {
   init(_props, cx) {
-    const { file, on = null } = props() ?? {};
-    this.on = on;
-    this.system = systemOf(window()?.platform, on);
+    const { file, on = null, core = null } = props() ?? {};
     this.history = [];
     this.size = { width: 900, height: 700 };
+    // herdr-mods: with a core id, this window's own name for the file's machine.
+    if (core) cx.spawn(async (cx) => {
+      const here = resolveOn(await loadCoreMap(hc), { on, core });
+      if (here === undefined) this.error = `${file} is on another computer, and this window has no machine for it (Settings → Machines)`;
+      else this.start(file, here, cx);
+      cx.notify();
+    });
+    else this.start(file, on, cx);
+  }
+
+  start(file, on, cx) {
+    this.on = on;
+    this.system = systemOf(window()?.platform, on);
     this.show(file && localPath(file, this.system), cx);
     // herdr-mods: the external app for this file ("Open in Zettlr"), looked up once.
     if (file) cx.spawn(async (cx) => { this.external = await externalRule(file, on); cx.notify(); });

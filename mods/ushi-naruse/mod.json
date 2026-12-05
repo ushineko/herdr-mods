@@ -53,6 +53,7 @@
     "md-html.js",
     "html-pdf.js",
     "open.js",
+    "machine-ids.js",
     "filetype.js",
     "codex-locate.js"
   ]

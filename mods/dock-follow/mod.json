@@ -11,6 +11,7 @@
   "lib": [
     "requests.js",
     "open.js",
+    "machine-ids.js",
     "filetype.js",
     "external.js",
     "external-open.js",

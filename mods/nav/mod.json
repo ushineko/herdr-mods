@@ -7,6 +7,7 @@
     "external.js",
     "external-open.js",
     "open.js",
+    "machine-ids.js",
     "location.js",
     "space-locks.js",
     "editor.js",
