@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Launch a Herdr desktop app window for one herdr-core session (e.g. default,
+# work) from its own copy of the app binary. Linux only; see INSTALL.md, "Two
+# windows on one Linux machine", and herdr-app-session.desktop.example beside it.
+#
+# Why a copy: Plasma's task manager matches a window to a .desktop file by
+# PROCESS NAME before app_id, and every Herdr window has the hard-coded app_id
+# "herdr-app". Run as /…/herdr-app, both sessions collapse onto one launcher
+# (and one icon) on the next ksycoca rebuild. A differently named binary gives
+# each session its own process name, matched by its launcher's StartupWMClass.
+# Symlinks do not work (KWin resolves /proc/<pid>/exe).
+#
+# Each copy lives in its own folder: the app's built-in updater replaces the
+# folder its binary runs from, so it must never share one with anything else.
+# The copy is refreshed whenever the installed app is newer (the app updates
+# itself; there is no pacman hook to do it).
+#
+# The session's environment (HERDR_APP_HOME, HC_SESSION, and optionally a Claude
+# credential store) comes from the .desktop Exec line, not from here.
+set -euo pipefail
+
+session="${1:?usage: herdr-app-session <session>}"
+[[ $session =~ ^[A-Za-z0-9_-]+$ ]] || { echo "herdr-app-session: bad session name '$session'" >&2; exit 2; }
+
+src="$HOME/.local/share/herdr-app/herdr-app"
+dir="$HOME/.local/libexec/herdr-app-sessions/$session"
+bin="$dir/herdr-app-$session"
+
+mkdir -p "$dir"
+if [[ ! -x "$bin" || "$src" -nt "$bin" ]]; then
+  cp -f "$src" "$bin.new"
+  chmod 755 "$bin.new"
+  mv -f "$bin.new" "$bin"
+fi
+
+# The installer rewrites its own launcher on every update; keep it out of the
+# menu (the session launchers replace it).
+entry="$HOME/.local/share/applications/herdr-app.desktop"
+if [[ -f "$entry" ]] && ! grep -q '^NoDisplay=true' "$entry"; then
+  printf 'NoDisplay=true\n' >>"$entry"
+fi
+
+exec "$bin"

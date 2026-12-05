@@ -176,7 +176,8 @@ them. Windows' commands go through PowerShell, which Windows always has.
 
 | Program | Used by | macOS | Linux (CachyOS/Arch) | Windows |
 |---|---|---|---|---|
-| node | `install.sh`, the tests | `brew install node` | `pacman -S nodejs` | `winget install OpenJS.NodeJS.LTS` |
+| node (22 or later for the tests) | `install.sh`, the tests | `brew install node` | `pacman -S nodejs` (Debian/Ubuntu ship older: use nodejs.org's build) | `winget install OpenJS.NodeJS.LTS` |
+| file | the viewer: what a file is (Linux; macOS has it) | built in | `pacman -S file` (often there already) | not needed: PowerShell |
 | bash, coreutils | `install.sh` | built in | built in | Git for Windows (Git Bash; run `install.sh --no-agent` there) |
 | git | `git`, `nav` (marks), the chat's @-mention list | built in (Xcode tools) | `pacman -S git` | Git for Windows |
 | python3 | the chat, on the agent's machine (side chat, info cards, resume list) | built in | `pacman -S python` | not needed: PowerShell |

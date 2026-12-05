@@ -1,0 +1,17 @@
+# One launcher per session: copy to ~/.local/share/applications/herdr-app-<session>.desktop,
+# replace <session> and <home> (.desktop files don't expand ~ or $HOME), delete these
+# comment lines, then run kbuildsycoca6 (KDE) or update-desktop-database.
+# The env -u list keeps a launch from inside a Herdr or Claude terminal from passing
+# that terminal's variables on. The two CLAUDE_* variables are optional: a separate
+# Claude Code login for this window (see INSTALL.md); drop them to share one login.
+[Desktop Entry]
+Type=Application
+Name=Herdr (<session>)
+GenericName=Terminal Workspace
+Comment=Herdr desktop app on its own "<session>" herdr-core session
+Exec=/usr/bin/env -u CLAUDECODE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET -u HC_SCOPE -u ANTHROPIC_API_KEY HERDR_APP_HOME=<home>/.config/herdr-app-<session> HC_SESSION=<session> CLAUDE_SECURESTORAGE_CONFIG_DIR=<home>/.claude-credentials/<session> CLAUDE_PROFILE=<session> <home>/.local/bin/herdr-app-session <session>
+Icon=herdr-app
+Terminal=false
+StartupNotify=true
+StartupWMClass=herdr-app-<session>
+Categories=Development;
