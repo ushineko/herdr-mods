@@ -17,7 +17,7 @@ Claude Code 2.1.330 can host a session in its `claude daemon`
 (`CLAUDE_CODE_SESSION_KIND=bg`): the `claude` in the terminal is a front end, and
 the session's Bash tool and hooks run in a process the daemon started earlier,
 with the **daemon's** environment. Seen 2026-11-30 on linux-desktop (work window,
-platform-backend, t7): the daemon, started 2026-11-21 in a herdr 0.9.5 TUI pane,
+acme-backend, t7): the daemon, started 2026-11-21 in a herdr 0.9.5 TUI pane,
 gave the session no `HC_TERMINAL_ID` and stale `HERDR_*` variables.
 `herdr-request` exited 2; the agent invented `HC_TERMINAL_ID` and
 `HC_SESSION=default`, and the request opened in the default window. The hook
@@ -69,8 +69,8 @@ trusted.
 - [x] AC5 The hook follows R4 (run by hand on linux-desktop with a daemon-like
   environment against the live work core: labels t7, then clears it on end).
 - [x] AC6 E2E on linux-desktop: `herdr-open` run with t7's daemon-hosted
-  environment (no `HC_*`, `CLAUDE_CODE_SESSION_KIND=bg`, cwd platform-backend)
-  opens the file in the **work** window's platform-backend space.
+  environment (no `HC_*`, `CLAUDE_CODE_SESSION_KIND=bg`, cwd acme-backend)
+  opens the file in the **work** window's acme-backend space.
 - [x] AC7 Normal path unchanged: `herdr-open` from this Mac terminal still opens
   a viewer tab in its space; `npm test` on the Mac and `./run-tests.sh` on
   linux-desktop pass; `tools/test-windows.sh` passes.

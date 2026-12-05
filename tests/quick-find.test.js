@@ -4,17 +4,17 @@ import { findItems, wordScore, quickFind, nestedPane } from "../lib/quick-find.j
 
 const spaces = [
   { id: "sp1", name: "herdr-mods", machine: null, tabs: [{ id: "tbA", name: "1" }, { id: "tbS", name: "2", settled: true }] },
-  { id: "w/sp2", name: "platform-backend", machine: "linux-desktop-work", tabs: [{ id: "w/tbB", name: "1" }] },
+  { id: "w/sp2", name: "acme-backend", machine: "linux-desktop-work", tabs: [{ id: "w/tbB", name: "1" }] },
   { id: "w/sp3", name: "jira-viewer", machine: "linux-desktop-work", tabs: [{ id: "w/tbC", name: "1" }] },
 ];
 const panes = [
   { tab: "tbA", pane: "p1", terminal: "t1", title: "zsh", focused: true },
-  { tab: "w/tbB", pane: "w/p2", terminal: "w/t7", title: "ap-25565 upstream mr status" },
+  { tab: "w/tbB", pane: "w/p2", terminal: "w/t7", title: "proj-105 upstream mr status" },
   { tab: "w/tbC", pane: "w/p3", terminal: "w/t9", title: "jira gate fields" },
 ];
 const terms = [
   { address: "t1", title: "~/git/herdr-mods", cwd: "/u/git/herdr-mods", program: { name: "zsh" } },
-  { address: "w/t7", title: "ap-25565 upstream mr status", cwd: "/h/git/platform-backend", program: { name: "Claude Code" } },
+  { address: "w/t7", title: "proj-105 upstream mr status", cwd: "/h/git/acme-backend", program: { name: "Claude Code" } },
   { address: "w/t9", title: "jira gate fields", cwd: "/h/git/jira-viewer", program: { name: "Claude Code" } },
   { address: "t4", parent: "t1", state: "live", title: "mr-status.sh", cwd: "/u/git/hayami", labels: { "nt.stack": "t1", "nt.title": "mr-status.sh" }, program: { name: "zsh" } },
 ];
@@ -31,11 +31,11 @@ test("findItems: tabs (settled ones out), spaces, machines, nested tabs, with th
 });
 
 test("wordScore: start, word start, anywhere, letters in order, no match", () => {
-  assert.equal(wordScore("plat", "platform-backend").score, 100);
-  assert.equal(wordScore("back", "platform-backend").score, 80);
-  assert.equal(wordScore("form", "platform-backend").score, 60);
-  assert.ok(wordScore("pfb", "platform-backend").score <= 30);
-  assert.equal(wordScore("xyz", "platform-backend"), null);
+  assert.equal(wordScore("acm", "acme-backend").score, 100);
+  assert.equal(wordScore("back", "acme-backend").score, 80);
+  assert.equal(wordScore("cme", "acme-backend").score, 60);
+  assert.ok(wordScore("abd", "acme-backend").score <= 30);
+  assert.equal(wordScore("xyz", "acme-backend"), null);
 });
 
 test("quickFind: every word must match; the title ranks first; ties by use; empty: recent tabs first", () => {
@@ -47,7 +47,7 @@ test("quickFind: every word must match; the title ranks first; ties by use; empt
   assert.deepEqual(quickFind(items, "jira gate").map((x) => x.key), ["tab:w/tbC"]);
   assert.equal(quickFind(items, "zzz").length, 0);
   assert.deepEqual(quickFind(items, "").slice(0, 3).map((x) => x.key), ["tab:w/tbC", "tab:w/tbB", "tab:tbA"]);
-  assert.equal(quickFind(items, "space plat")[0].key, "space:w/sp2");
+  assert.equal(quickFind(items, "space acm")[0].key, "space:w/sp2");
 });
 
 test("nestedPane: the pane showing a nested tab's parent, whatever its label names (#53)", () => {

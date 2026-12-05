@@ -106,10 +106,10 @@ a GitHub issue and a spec (`specs/NNN-…md`) when work starts.
 - `tools/gallery.sh` on Linux (run only on the Mac so far).
 
 Confirmed in use but not yet ticked: 002 remote space follows; 003 remote repository
-(platform-backend) shows changes; 003 R8b–R8d (Recent expand, authors, Load more:
+(acme-backend) shows changes; 003 R8b–R8d (Recent expand, authors, Load more:
 operator, 2026-11-25); 004 both docks on the Mac and both linux-desktop windows, `+` →
 New shell; 005 yazi-here retired, skills on both machines; 007 right-click plans one
-worktree, clean-up of all of platform-backend including Fix ownership and Really remove.
+worktree, clean-up of all of acme-backend including Fix ownership and Really remove.
 
 ## Housekeeping
 
@@ -121,12 +121,12 @@ worktree, clean-up of all of platform-backend including Fix ownership and Really
   `C:\Windows\Minidump` would name the driver (the SR-IOV Intel graphics driver is
   the first suspect).
 
-- linux-desktop `/home/user/git/platform-backend.worktrees/` still holds folders git no
+- linux-desktop `/home/user/git/acme-backend.worktrees/` still holds folders git no
   longer knows as worktrees (only the main worktree is registered now):
   - four left half-removed by the first clean-up, before the ownership check existed
-    (only root-owned `__pycache__` remain; branches kept): `AP-24889-release-2026.23`,
-    `feature-AP-22692-risk-first-edr-sweep`, `feature-AP-22700-discovery-untick-reconciliation`,
-    `feature-AP-22700-schedule-beat-cleanup`. To finish: `sudo rm -rf --` them (operator).
+    (only root-owned `__pycache__` remain; branches kept): `PROJ-103-release-2026.23`,
+    `feature-PROJ-104-first-sweep`, `feature-PROJ-102-reconciliation`,
+    `feature-PROJ-102-cleanup`. To finish: `sudo rm -rf --` them (operator).
   - `feature/`: not created by the clean-up; left alone.
   - Possible feature: the clean-up could list such orphan folders too.
 - Mac: Claude Code's trusted-folder list keeps entries for the removed demo folders

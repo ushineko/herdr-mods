@@ -43,9 +43,9 @@ from inside Claude Code doesn't go looking for a terminal.
 **E2E (linux-desktop, live cores, the new scripts staged in a scratch folder):**
 - Run with t7's daemon-hosted environment (no `HC_*`,
   `CLAUDE_CODE_SESSION_KIND=bg`, its conversation id, working folder
-  platform-backend), `herdr-terminal` printed `work t7`.
-- `herdr-open specs/firedrill-asset/004-…md` opened that file in a viewer tab
-  in the **work** window's platform-backend space. Before the fix, the agent's
+  acme-backend), `herdr-terminal` printed `work t7`.
+- `herdr-open specs/acme-assets/004-…md` opened that file in a viewer tab
+  in the **work** window's acme-backend space. Before the fix, the agent's
   workaround sent it to the default window.
 - The hook, run with the daemon's environment:
   - `start` changed t7's labels from the stale `claude.session=c57a4ed0…` to

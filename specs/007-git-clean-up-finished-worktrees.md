@@ -16,7 +16,7 @@ parent folder first. Branches are kept.
 
 ## Context
 
-Repositories collect worktrees: platform-backend has 80. Removing one by hand
+Repositories collect worktrees: acme-backend has 80. Removing one by hand
 means checking it has nothing unpushed, finding any shell still sitting in it,
 and running `git worktree remove`. The panel already knows the worktrees, their
 changes and which agents are where (003 R5a).
@@ -101,9 +101,9 @@ changes and which agents are where (003 R5a).
 
 ## Notes (2026-11-25)
 
-- Verified by the operator on platform-backend (linux-desktop-work): one worktree,
-  `AP-22748-release-2026.20`, removed after the prompt; its branch remains
-  (log: `clean-up: removed feature/AP-22748-…`).
+- Verified by the operator on acme-backend (linux-desktop-work): one worktree,
+  `PROJ-101-release-2026.20`, removed after the prompt; its branch remains
+  (log: `clean-up: removed feature/PROJ-101-…`).
 - Bugs found on the way: (1) the check hung — a task spawned from a finished
   task's context left host calls unsettled; menu actions now start from a timer;
   (2) the dialog's list had no height inside a content-sized dialog; it now gets a

@@ -37,14 +37,14 @@ test("sessionOfHome and homeOfSession: this setup's naming", () => {
 });
 
 test("parseSiblings: another window's agents as rows; idle ones and bad lines left out", () => {
-  const get = (address, state, extra = {}) => ({ address, status: { app: "claude-code", state, msg: extra.msg }, title: extra.title, cwd: "/home/me/git/platform-backend", where: "platform-backend / 2" });
+  const get = (address, state, extra = {}) => ({ address, status: { app: "claude-code", state, msg: extra.msg }, title: extra.title, cwd: "/home/me/git/acme-backend", where: "acme-backend / 2" });
   const text = [
-    JSON.stringify({ session: "work", home: "/home/me/.config/herdr-app-work", agents: [get("t7", "blocked", { title: "ap-25565 mr status", msg: "Allow Bash?" }), get("t9", "idle")] }),
+    JSON.stringify({ session: "work", home: "/home/me/.config/herdr-app-work", agents: [get("t7", "blocked", { title: "proj-105 mr status", msg: "Allow Bash?" }), get("t9", "idle")] }),
     "noise",
   ].join("\n");
   assert.deepEqual(parseSiblings(text), [{
     session: "work", home: "/home/me/.config/herdr-app-work", title: "Work window",
-    agents: [{ address: "t7", status: "blocked", where: "platform-backend / 2", steps: [["agent.focus", { terminal: "t7" }]], machine: null, title: "ap-25565 mr status", project: "platform-backend", doing: "Allow Bash?" }],
+    agents: [{ address: "t7", status: "blocked", where: "acme-backend / 2", steps: [["agent.focus", { terminal: "t7" }]], machine: null, title: "proj-105 mr status", project: "acme-backend", doing: "Allow Bash?" }],
   }]);
 });
 

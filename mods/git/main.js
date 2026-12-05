@@ -218,7 +218,7 @@ export default class Git extends View {
         if (!this.root) { this.error = null; this.worktrees = []; this.status = null; return; }
         const wt = await this.git([...READ, "-C", this.root, "worktree", "list", "--porcelain"]);
         this.worktrees = wt.code === 0 ? parseWorktrees(wt.stdout) : [{ path: this.root, main: true }];
-        // Indexed once: repositories with many worktrees (80 in platform-backend) are
+        // Indexed once: repositories with many worktrees (80 in acme-backend) are
         // looked up on every render.
         this.index = indexWorktrees(this.worktrees);
         const here = this.index.lookup(loc.cwd);
@@ -631,7 +631,7 @@ export default class Git extends View {
         const mine = terminals().filter((t) => (String(t.address).includes("/") ? t.address.split("/")[0] : null) === on && t.state === "live");
         const agentAddrs = new Set(Object.values(placed).flat().map((a) => a.address));
         // Status, latest commit and (detached) remote branch for every target: one sh
-        // round trip (platform-backend: 79 worktrees); one git per worktree on Windows.
+        // round trip (acme-backend: 79 worktrees); one git per worktree on Windows.
         let scan = {};
         if (!on && window()?.platform === "windows") {
           for (const w of targets) {
