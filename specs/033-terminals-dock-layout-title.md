@@ -2,7 +2,7 @@
 
 **Issue**: #70
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -40,14 +40,24 @@ changes, the choices were: square panes with blur, rounded panes through
 
 ## Acceptance criteria
 
-- [ ] AC1 Both files parse (`jq`) and differ from before by the title only.
-- [ ] AC2 Real window (the Mac; a throwaway window with its own app home, or the
+- [x] AC1 Both files parse (`jq`) and differ from before by the title only.
+- [x] AC2 Real window (the Mac; a throwaway window with its own app home, or the
   operator's after copying the file in): Settings › Look shows "Terminals + dock"
   for the active layout; `herdr-app status` shows `"layout": "terminals-dock"`
   and no errors; `herdr-app do layout.switch --name terminals-dock` still works.
-- [ ] AC3 The operator's own copies (`~/.config/herdr-app/layouts/terminals-dock.json`
+- [x] AC3 The operator's own copies (`~/.config/herdr-app/layouts/terminals-dock.json`
   on both machines) get the title too, by hand or with their OK; those files are
   theirs (dotfiles snapshot them), not this repository's.
+
+## Progress
+
+- 2026-12-05: R1 and R2 done; both files parse and gain one line each (AC1). In
+  a throwaway window on the Mac (own app home, the fork's build), Settings ›
+  Look shows "Terminals + dock" as the layout in use; `herdr-app status` shows
+  `"layout": "terminals-dock"` (AC2). The operator's copies on the Mac and in
+  both linux-desktop homes have the title (backups beside them on
+  linux-desktop, `.terminals-dock.json.bak-20261205`), and the three windows
+  load `terminals-dock` with no errors (AC3).
 
 ## Out of scope
 

@@ -1,5 +1,6 @@
 {
   "id": "root",
+  "title": "Terminals + dock",
   "cloned_from": {
     "name": "terminals",
     "version": "0.1.18"

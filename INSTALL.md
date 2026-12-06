@@ -223,6 +223,10 @@ The layout also sets the window's translucency (root keys `terminal_opacity`,
 `window_blur`). Blur itself comes from the compositor; on KDE Plasma `window_blur`
 is ignored and a force-blur effect has to name the window class `herdr-app`.
 
+Its root `title`, "Terminals + dock", is the name Settings › Look shows; the
+palette, the macOS Layout menu, `layout.switch --name` and the layout keys still
+use the file name, `terminals-dock`.
+
 Pick the layout in the window with the layout key (`ctrl-shift-l`; `cmd-shift-l` on
 macOS) if it isn't shown. The keys file binds:
 
