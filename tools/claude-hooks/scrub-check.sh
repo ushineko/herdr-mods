@@ -52,6 +52,14 @@ case $tool in
     cmd=$(field .tool_input.command)
     # A machine named in `hc exec --on <name>` only routes the command; it isn't published.
     scan=$(sed -E 's/--on[ =][^ ]+//g' <<<"$cmd")
+    # Nor is a local path in it: Claude's own folders (the home folder spelled with
+    # dashes, as in its project and task paths) and arguments naming files that exist.
+    enc=${HOME//\//-}
+    scan=${scan//"$enc"/}
+    while IFS= read -r tok; do
+      p=${tok/#\~/$HOME}
+      [[ -e $p ]] && scan=${scan//"$tok"/}
+    done < <(grep -oE "(~|$HOME)/[^ \"';|&)]*" <<<"$scan" | sort -u)
     if grep -qE '(^|[^[:alnum:]_-])gh +(issue|pr|release|api)([^[:alnum:]_-]|$)' <<<"$scan"; then
       check "$scan" "This GitHub command"
       bf=$(grep -oE -- '(--body-file|-F) +[^ ;|&]+' <<<"$cmd" | awk '{print $2}' | head -1)
