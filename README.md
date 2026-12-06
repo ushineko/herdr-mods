@@ -195,7 +195,7 @@ A missing program shows as a note where it's needed ("Mermaid isn't installed
 
 Every mod works on the released Herdr app. The operator's fork of the app,
 [ushineko/herdr-app](https://github.com/ushineko/herdr-app) (branch
-`ushineko/nested-tabs`, versions `0.1.18-ushineko.N`; its spec
+`ushineko/nested-tabs`, versions `<upstream>-ushineko.N`; its spec
 `ushineko/specs/001-native-nested-tabs.md`), adds native nested tabs, and
 nested-tabs uses them where it can (spec 023):
 
@@ -215,7 +215,7 @@ Install a CI build of the fork (Linux and macOS; Windows: `install-build.ps1`):
 
 ```sh
 ~/git/herdr-app/ushineko/install-build                    # latest build of ushineko/nested-tabs
-~/git/herdr-app/ushineko/install-build 0.1.18-ushineko.1  # a version
+~/git/herdr-app/ushineko/install-build 0.1.20-ushineko.2  # a version
 ```
 
 On Linux it goes where the release installer puts the binary

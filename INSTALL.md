@@ -56,9 +56,9 @@ flowchart LR
 
 Every mod works on the released app. The operator's fork,
 [ushineko/herdr-app](https://github.com/ushineko/herdr-app) (branch
-`ushineko/nested-tabs`, versions `0.1.18-ushineko.N`), adds native nested tabs
-(fork spec `ushineko/specs/001-native-nested-tabs.md`) and per-pane font size (spec
-002). `nested-tabs` uses the native tabs when `panes()` entries carry a `stack` key,
+`ushineko/nested-tabs`, versions `<upstream>-ushineko.N`), adds native nested tabs
+(fork spec `ushineko/specs/001-native-nested-tabs.md`), per-pane font size (spec
+002) and simple (non-native) fullscreen on macOS (spec 003). `nested-tabs` uses the native tabs when `panes()` entries carry a `stack` key,
 and emulates them otherwise (herdr-mods spec 023). On the released app, switching
 nested tabs can flash the first tab. **Install the fork unless the person says
 otherwise.**
@@ -81,10 +81,11 @@ folder of the running binary.
 
 ### Then the fork: a CI build
 
-Compare versions first: the fork is built on an older upstream release, so the
-release installer can be newer than the fork's latest build (on 2026-12-04: release
-0.1.20, fork 0.1.18-ushineko.4). Installing the fork over a newer release goes back
-to the fork's upstream version. Tell the person when that happens.
+Compare versions first: the fork's version names the upstream release it is built
+on (`0.1.20-ushineko.2` is 0.1.20 plus the fork's changes). When upstream releases
+again, the release installer can be newer than the fork's latest build, and
+installing the fork then goes back to the fork's upstream version. Tell the person
+when that happens.
 
 CI (`.github/workflows/ushineko-builds.yml` in the fork) builds every push to
 `ushineko/*` and every `fork-v*` tag. Downloads are public.
@@ -92,7 +93,7 @@ CI (`.github/workflows/ushineko-builds.yml` in the fork) builds every push to
 ```sh
 git clone https://github.com/ushineko/herdr-app.git ~/git/herdr-app
 ~/git/herdr-app/ushineko/install-build                    # latest build of ushineko/nested-tabs
-~/git/herdr-app/ushineko/install-build 0.1.18-ushineko.1  # or a fixed version
+~/git/herdr-app/ushineko/install-build 0.1.20-ushineko.2  # or a fixed version
 ```
 
 | Platform | Where it goes |
@@ -114,7 +115,7 @@ Tools are enough (no Xcode); install the result with the fork's
 ### Check
 
 ```sh
-herdr-app --version     # 0.1.18-ushineko.N for the fork
+herdr-app --version     # <upstream>-ushineko.N for the fork
 hc server status --json # herdr-core answers; "core.id" names this machine's core
 ```
 
@@ -234,6 +235,7 @@ macOS) if it isn't shown. The keys file binds:
 | `ctrl-shift-l` | `cmd-shift-l` | Cycle layouts |
 | `ctrl-tab` / `ctrl-shift-tab` | same | Recent-tabs switcher |
 | `ctrl-space` | same | Quick switcher (on macOS, the input-source shortcut takes it first when there are several input sources) |
+| | `cmd-enter` | Simple fullscreen (fork 0.1.20-ushineko.2 or later; the released app doesn't know the command) |
 
 ### Check
 

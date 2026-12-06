@@ -42,7 +42,7 @@ below.
 
 - **The app fork.** Both machines run the operator's fork of the desktop app,
   `ushineko/herdr-app` (cloned at `~/git/herdr-app`,
-  branch `ushineko/nested-tabs`, versions `0.1.18-ushineko.N`), for native
+  branch `ushineko/nested-tabs`, versions `<upstream>-ushineko.N`), for native
   nested tabs (its spec `ushineko/specs/001-native-nested-tabs.md`; here, spec
   023). Its own `ushineko/` folder holds its specs and `install-build`; CI
   (`.github/workflows/ushineko-builds.yml`) builds every push and every
