@@ -2,7 +2,7 @@
 
 **Issue**: #71
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -67,7 +67,7 @@ right end: the dock buttons (spec 020). This button follows their pattern.
 
 ## Acceptance criteria
 
-- [ ] AC1 `node --test tests/priority.test.js` covers the following, and passes on
+- [x] AC1 `node --test tests/priority.test.js` covers the following, and passes on
   linux-desktop (`./run-tests.sh`), mac-laptop (`npm test`) and win-vm
   (`tools/test-windows.sh`):
   - `commandsFor`: missing config, malformed config, a missing platform, and
@@ -87,7 +87,7 @@ right end: the dock buttons (spec 020). This button follows their pattern.
     command's own `status`, not only the button.
 - [x] AC4 A failing `status` command (for example, a missing binary) gives a dim
   button with the warning tooltip. The bar keeps working.
-- [ ] AC5 mac-laptop with no config: the bar is unchanged. Windows is a
+- [x] AC5 mac-laptop with no config: the bar is unchanged. Windows is a
   compatibility target, covered by the unit tests only (as with spec 013).
 
 ## Risks & Assumptions
@@ -125,7 +125,7 @@ right end: the dock buttons (spec 020). This button follows their pattern.
     - On the first try, "Unlock for 30m" did nothing. The popup read its config itself and, until that finished, had only some rows and no commands. Fixed: the bar passes its last reading into the popup (`props.prio`), so the full menu is there from the first frame.
   - AC4: `status` pointed at a missing binary gives a dim button while the machine was actually unlocked. The bar keeps working, and `herdr-app status` shows no errors.
 - 2026-12-06, win-vm: `REF=HEAD tools/test-windows.sh` gives 489 tests, 0 failures from this change. The priority tests pass. The one failure is the hayami integration test ("the port does not answer", no hayami service on the VM), which fails the same way on origin/main without this change.
-- Pending: AC1 on mac-laptop (`npm test`), and AC5 on mac-laptop.
+- 2026-12-06, mac-laptop: `npm test` gives 489 tests, 0 failures. An earlier run had one flaky failure in an image-cache cleanup test, unrelated to this change, which passed on the rerun. Installed; `herdr-app check` passes. With no config the bar shows the dock buttons and ⌘ with no gauge, and there are no app errors (AC1, AC5).
 
 ## Out of scope
 
