@@ -66,9 +66,17 @@ case $tool in
       [[ -n $bf && -f $bf ]] && check "$(cat "$bf")" "The body file $bf"
     fi
     if grep -qE '(^|[^[:alnum:]_-])git( +-C +[^ ]+)? +commit([^[:alnum:]_-]|$)' <<<"$scan"; then
-      check "$scan" "This commit command"
+      # Only this repository's commits: the folder is `git -C <dir>`, else the last
+      # `cd <dir>` before the commit, else the session's cwd. Other repositories
+      # (private ones named after real hosts) are their own business.
       cwd=$(field .cwd)
-      if [[ $(git -C "${cwd:-$root}" rev-parse --show-toplevel 2>/dev/null) == "$root" ]]; then
+      dir=$(grep -oE 'git +-C +[^ ;|&]+ +commit' <<<"$cmd" | tail -1 | awk '{print $3}')
+      [[ -n $dir ]] || dir=$(sed -E 's/git( +-C +[^ ]+)? +commit.*//' <<<"$cmd" | grep -oE "(^|[;&|'\"(] *)cd +[^ ;|&'\"]+" | tail -1 | awk '{print $NF}')
+      dir=${dir/#\~/$HOME}
+      [[ -n $dir ]] || dir=${cwd:-$root}
+      [[ $dir == /* ]] || dir=${cwd:-$root}/$dir
+      if [[ $(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) == "$root" ]]; then
+        check "$scan" "This commit command"
         added=$(git -C "$root" diff --cached -U0 | grep -E '^\+[^+]')
         # `git commit -a` also takes unstaged changes to tracked files.
         grep -qE 'commit[^;|&]* (-a|--all|-[a-zA-Z]*a[a-zA-Z]*)( |$)' <<<"$scan" &&
