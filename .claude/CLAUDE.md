@@ -19,6 +19,12 @@ below.
   credentials of any kind. The real names and this operator's environment are in
   `.claude/CLAUDE.local.md` (gitignored; copy it into each checkout by hand):
   @CLAUDE.local.md
+  A PreToolUse hook (`tools/claude-hooks/scrub-check.sh`, registered in
+  `.claude/settings.json`) enforces this: it denies writing a real name into a
+  tracked file, a commit or GitHub text (`gh issue`/`pr`/`release`/`api`). Its
+  patterns are in `.claude/scrub-patterns`, gitignored, copied by hand like
+  `CLAUDE.local.md`; without that file the hook does nothing. When it denies,
+  write the placeholder; don't work around it.
 - **Runtime**: Herdr's gpui-kit shell (QuickJS). No DOM, HTML, CSS, Node APIs or
   `setTimeout`. The API is the app's own files, rewritten on every app start:
   `~/.config/herdr-app/AGENTS.md`, `herdr.d.ts`, `gpui-kit.d.ts`. Read them

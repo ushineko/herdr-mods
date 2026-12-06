@@ -5,3 +5,6 @@ jsconfig.json
 
 # This operator's machine names and environment (the repo uses placeholders)
 .claude/CLAUDE.local.md
+
+# Real names the scrub hook blocks (tools/claude-hooks/scrub-check.sh)
+.claude/scrub-patterns
