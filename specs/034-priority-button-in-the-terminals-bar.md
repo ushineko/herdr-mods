@@ -124,7 +124,8 @@ right end: the dock buttons (spec 020). This button follows their pattern.
     - The menu's "Unlock for 30m", "Unlock (no limit)" and "Lock" each ran their command, confirmed against `status`.
     - On the first try, "Unlock for 30m" did nothing. The popup read its config itself and, until that finished, had only some rows and no commands. Fixed: the bar passes its last reading into the popup (`props.prio`), so the full menu is there from the first frame.
   - AC4: `status` pointed at a missing binary gives a dim button while the machine was actually unlocked. The bar keeps working, and `herdr-app status` shows no errors.
-- Pending: AC1 on mac-laptop and win-vm, and AC5 on mac-laptop.
+- 2026-12-06, win-vm: `REF=HEAD tools/test-windows.sh` gives 489 tests, 0 failures from this change. The priority tests pass. The one failure is the hayami integration test ("the port does not answer", no hayami service on the VM), which fails the same way on origin/main without this change.
+- Pending: AC1 on mac-laptop (`npm test`), and AC5 on mac-laptop.
 
 ## Out of scope
 
