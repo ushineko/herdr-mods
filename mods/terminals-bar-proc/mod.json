@@ -5,7 +5,8 @@
     "chat-stack.js",
     "key-names.js",
     "location.js",
-    "machine-color.js"
+    "machine-color.js",
+    "priority.js"
   ],
   "title": "Terminals tabs",
   "cloned_from": {

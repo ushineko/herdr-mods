@@ -1,0 +1,14 @@
+{
+  "default_duration": "2h",
+  "durations": ["30m", "2h", "8h"],
+  "linux": {
+    "status": ["my-priority", "status", "--json"],
+    "lock": ["my-priority", "lock"],
+    "unlock": ["my-priority", "unlock", "{duration}"]
+  },
+  "macos": {
+    "status": ["my-priority", "status", "--json"],
+    "lock": ["my-priority", "lock"],
+    "unlock": ["my-priority", "unlock", "{duration}"]
+  }
+}

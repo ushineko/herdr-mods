@@ -1,13 +1,14 @@
 // Terminals layout's draggable top bar: tabs (process name, nested-aware status dot) and window controls.
 
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, terminals, run, theme, openOverlay, layout, keys, nextCommand, checking, window as win } from "herdr";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { spaces, panes, terminals, run, theme, openOverlay, closeOverlay, layout, keys, nextCommand, checking, window as win, exec, readTextFile, home, notify, props, shared, setShared } from "herdr";
 import { machineColor } from "./lib/machine-color.js";
 import { keyFor, dockTooltip } from "./lib/key-names.js";
 import { closeTab, followShown, openTab, moveShown } from "./keep.js";
 import { chatPairs } from "./lib/chat-stack.js";
 import { spaceFolder } from "./lib/location.js";
+import { parseConfig, commandsFor, unlockArgv, parseStatus, failure, isLit, clickAction, tooltip, menuRows } from "./lib/priority.js";
 
 const C = {
   tray: "#1d1f22",
@@ -162,14 +163,89 @@ function dockButton(dock) {
     .child(svg(`mods/terminals-bar-proc/${DOCK_ICON[dock]}.svg`).size(16));
 }
 
+// ---- priority button (spec 034) -------------------------------------------
+// Runs the commands the user configured in ~/.config/herdr-mods/priority.json and
+// shows what `status` reports. No config for this platform: no button.
+
+const PRIO_BUMP = "terminals-bar-proc.priority-bump";
+
+// The platform's commands and the current status, read fresh each time (an edit to
+// the config applies without a reinstall).
+async function readPriority() {
+  const text = await readTextFile(`${home()}/.config/herdr-mods/priority.json`).catch(() => null);
+  const cmds = commandsFor(parseConfig(text).config, win()?.platform);
+  if (!cmds) return { cmds: null, status: null };
+  try {
+    const r = await exec(cmds.status[0], cmds.status.slice(1), { timeout: 5000 });
+    return { cmds, status: r.code === 0 ? parseStatus(r.stdout) : { error: failure(r) } };
+  } catch (e) {
+    return { cmds, status: { error: String(e?.message ?? e).split("\n")[0] } };
+  }
+}
+
+// Lock or unlock, then tell the bar to read the status again.
+async function runPriority(cmds, action) {
+  const argv = action.kind === "lock" ? cmds.lock : unlockArgv(cmds.unlock, action.duration);
+  try {
+    const r = await exec(argv[0], argv.slice(1), { timeout: 15000 });
+    if (r.code !== 0) notify({ title: "Priority: command failed", body: failure(r), level: "warning" });
+  } catch (e) {
+    notify({ title: "Priority: command failed", body: String(e?.message ?? e).split("\n")[0], level: "warning" });
+  }
+  setShared(PRIO_BUMP, Date.now());
+}
+
+// The bar's button: lit while unlocked (D2), click toggles (D3), right-click menu (D4).
+function priorityButton(prio) {
+  const { cmds, status } = prio;
+  const lit = isLit(status);
+  const rows = menuRows(status, cmds.durations);
+  return own(div())
+    .id("tm-priority")
+    .flex_none()
+    .p(5)
+    .rounded(7)
+    .text_color(lit ? C.text : C.dim)
+    .when(lit, (el) => el.bg(C.chip))
+    .cursor_pointer()
+    .hover((el) => el.bg(C.hover).text_color(C.text))
+    .tooltip(tooltip(status, cmds.defaultDuration))
+    .on_click((_e, cx) => {
+      const act = clickAction(status, cmds.defaultDuration);
+      if (act) cx.spawn(async () => runPriority(cmds, act));
+    })
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      openOverlay({ mod: "terminals-bar-proc", kind: "popup", width: 240, height: 12 + 26 + (rows.length - 1) * 31, props: { menu: "priority", prio } });
+    })
+    .child(svg("mods/terminals-bar-proc/gauge.svg").size(16));
+}
+
 export default class TerminalsBar extends View {
   init(_props, cx) {
+    if (props()?.menu === "priority") return this.initPriorityMenu(cx);
+    this.prio = { cmds: null, status: null };
     this.scroll = ScrollHandle.new();
     this.revealed = null;
     this.wheel = 0;
     // Closing the shown tab goes back to the one shown before it (keep.js).
     cx.timer.every(300, () => followShown());
     if (checking()) return;
+    // The priority button: read now, every 10 s, and right after an action (D6).
+    const poll = () => {
+      if (this.polling) return;
+      this.polling = true;
+      cx.spawn(async (cx) => {
+        try { this.prio = await readPriority(); } finally { this.polling = false; }
+        cx.notify();
+      });
+    };
+    poll();
+    let tick = 0;
+    cx.timer.every(1000, () => {
+      const bump = shared(PRIO_BUMP);
+      if (bump !== this.seenBump || ++tick % 10 === 0) { this.seenBump = bump; poll(); }
+    });
     // The palette's Tab: move left / right (keep.js moveShown).
     cx.spawn(async () => {
       for (;;) {
@@ -177,6 +253,70 @@ export default class TerminalsBar extends View {
         if (c === "move-left" || c === "move-right") moveShown(c === "move-left" ? -1 : 1);
       }
     });
+  }
+
+  // ---- the priority menu (a popup copy of this mod) -------------------------
+
+  initPriorityMenu(cx) {
+    // The bar's last reading, so the whole menu is there from the first frame (a
+    // menu still reading its config showed only some rows, and clicks did nothing).
+    this.menu = props()?.prio ?? { cmds: null, status: null };
+    this.at = 1;
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    cx.spawn(async (cx) => { this.menu = await readPriority(); cx.notify(); });
+  }
+
+  // Run the row, then close: closing the popup cancels its pending calls.
+  choosePriority(row, cx) {
+    if (!row?.action || !this.menu.cmds || this.busy) return;
+    this.busy = true;
+    const overlay = props()?.overlay;
+    cx.spawn(async () => {
+      try { await runPriority(this.menu.cmds, row.action); }
+      finally { closeOverlay(overlay); }
+    });
+  }
+
+  renderPriorityMenu() {
+    const t = theme();
+    const rows = menuRows(this.menu.status, this.menu.cmds?.durations ?? []);
+    const real = rows.map((r, k) => (r.action ? k : -1)).filter((k) => k >= 0);
+    if (!real.includes(this.at)) this.at = real[0];
+    return v_flex()
+      .id("tm-prio-menu")
+      .track_focus(this.handle)
+      .w_full()
+      .min_h(0)
+      .p(5)
+      .bg(t.popover)
+      .text_size(12.8)
+      .on_key_down((e, cx) => {
+        const pos = real.indexOf(this.at);
+        if (e.key === "down") this.at = real[(pos + 1) % real.length];
+        else if (e.key === "up") this.at = real[(pos - 1 + real.length) % real.length];
+        else if (e.key === "enter") this.choosePriority(rows[this.at], cx);
+        else if (e.key === "escape") closeOverlay(props().overlay);
+        else return;
+        cx.notify();
+      })
+      .children(rows.map((r, k) =>
+        r.note
+          ? div().h(26).px(8).flex().items_center().text_size(11.5).text_color(t.dim).truncate().child(r.note)
+          : h_flex()
+              .id(`tm-prio-${k}`)
+              .h(31)
+              .px(8)
+              .gap(9)
+              .rounded(7)
+              .items_center()
+              .text_color(t.foreground)
+              .when(k === this.at, (el) => el.bg(t.selected))
+              .hover((s) => s.bg(t.hover))
+              .on_click((_e, cx) => this.choosePriority(r, cx))
+              .child(svg(`mods/terminals-bar-proc/${r.icon}.svg`).size(14).flex_none().text_color(t.muted))
+              .child(div().flex_1().truncate().child(r.label)),
+      ));
   }
 
   // The wheel over the strip moves along it a tab at a time.
@@ -190,6 +330,7 @@ export default class TerminalsBar extends View {
   }
 
   render() {
+    if (props()?.menu === "priority") return this.renderPriorityMenu();
     const t = theme();
     const space = spaces().find((p) => p.active);
     // A remote space's machine colour (lib/machine-color.js), as on its spaces-bar chip.
@@ -348,6 +489,7 @@ export default class TerminalsBar extends View {
           .on_scroll_wheel((e) => this.onWheel(e, shownTabs.length))
           .children(shownTabs.map(tab)),
       )
+      .when(Boolean(this.prio?.cmds), (el) => el.child(priorityButton(this.prio)))
       .children(DOCKS.map(dockButton))
       .child(iconButton("tm-keys", "command", () => run("app.palette")))
       .when(Boolean(w.buttons), (el) =>
