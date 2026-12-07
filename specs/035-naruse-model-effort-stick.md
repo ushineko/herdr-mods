@@ -2,7 +2,7 @@
 
 **Issue**: #72
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -42,6 +42,16 @@ chat tab):
   `/effort high` as a message and answers "Effort is set to high". The fork clears
   these variables at start (memory of 2026-11-28); nothing to do here.
 
+- **`/model` can ask first.** In a conversation with history, Claude asks
+  "Switch model? Your next response will be slower and use more tokens" (the
+  history is re-read for the new model), with "Yes, switch to <model>" and "No,
+  go back". Claude takes no other input until it is answered, so whatever is
+  sent after `/model` is lost (or, with Enter, answers it). The chat already
+  shows the question (spec 030), for the person to answer. Found while testing
+  (2026-12-06).
+- Claude's `/model` output names the model in Markdown: "Set model to `Opus 5.5`
+  and saved …".
+
 Codex switches with one command (`/model <m> --reasoning=<e>`) and logs its
 model and effort in `turn_context` already; it isn't affected.
 
@@ -65,6 +75,11 @@ model and effort in `turn_context` already; it isn't affected.
   error naming the command, and the menu shows what the log says. The fixed
   1.2 s waits go. `~/.claude/settings.json` is still put back afterwards, once
   both commands are confirmed or have failed.
+- **R3a. Claude's question.** While the agent asks something (the "Switch
+  model?" question) or works, the switch waits, however long; it doesn't count
+  as a try. Answered "No", the switch ends without an error and `/effort` isn't
+  sent; the menu shows what the log says. A command sent again goes only to an
+  idle agent (`hc send --if idle`), never into the question.
 - **R4. Claude's own model list.** The model menu and the New chat form list the
   models Claude reports (`this.models`: id, name, supported efforts) when the
   chat has them; `CLAUDE_MODELS` stays only as the fallback before that list
@@ -74,27 +89,52 @@ model and effort in `turn_context` already; it isn't affected.
 
 ## Acceptance criteria
 
-- [ ] AC1 Unit (`tests/chat-transcript.test.js`): a Claude log whose assistant
+- [x] AC1 Unit (`tests/chat-transcript.test.js`): a Claude log whose assistant
   records carry `effort` gives the transcript that model and effort; a later
   `/effort` local-command result changes the effort before any reply; a "Set
   model to <display name>" result gives the model's id; a log without `effort`
   leaves it null.
-- [ ] AC2 Unit: the confirmation check (a pure helper) tells a confirmed command
+- [x] AC2 Unit: the confirmation check (a pure helper) tells a confirmed command
   from one still pending, for `/model` and `/effort`, from parsed entries.
-- [ ] AC3 Real window, a throwaway Claude in a chat tab (as in the probe
+- [x] AC3 Real window, a throwaway Claude in a chat tab (as in the probe
   memory): pick Sonnet and low together; the next reply's log record says
   `claude-sonnet-5-5` and `low`, and the menu shows "Sonnet 5.5 · low".
-- [ ] AC4 Real window: after AC3, reload the mod (reinstall it) and reopen the
+- [x] AC4 Real window: after AC3, reload the mod (reinstall it) and reopen the
   chat; the menu still shows "Sonnet 5.5 · low".
-- [ ] AC5 Real window: an effort-only pick, and a model change typed in the
+- [x] AC5 Real window: an effort-only pick, and a model change typed in the
   terminal itself, both show in the menu.
-- [ ] AC6 `~/.claude/settings.json` is the same before and after AC3–AC5 (its
+- [x] AC6 `~/.claude/settings.json` is the same before and after AC3–AC5 (its
   `model` and `modelSettings` untouched).
-- [ ] AC7 A Codex chat still switches model and effort (the menu and the next
+- [x] AC7 A Codex chat still switches model and effort (the menu and the next
   turn's `turn_context`).
-- [ ] AC8 `npm test` (Mac), `./run-tests.sh` (linux-desktop),
+- [x] AC8 `npm test` (Mac), `./run-tests.sh` (linux-desktop),
   `tools/test-windows.sh` (win-vm); `herdr-app check` on ushi-naruse; `herdr-app
   status` clean.
+
+## Progress
+
+- 2026-12-06: R1–R5 and R3a done (`lib/model-pick.js`, `parse.js`, `models.js`,
+  `main.js`). Unit tests `tests/model-pick.test.js` and the spec 035 cases in
+  `tests/chat-transcript.test.js` (AC1, AC2). On the Mac, a throwaway Claude
+  (2.1.326) in a chat tab: the operator picked Sonnet 5.5 in the menu (it was
+  on Opus), answered Claude's "Switch model?" in the chat, then picked low; the
+  terminal shows `/model sonnet`, the effort sent again after it (it took), then
+  `/effort low`, and the next reply's log record says `claude-sonnet-5-5`,
+  `low`; the menu "Sonnet 5.5 low" (AC3). After two mod reloads and a reopened
+  chat tab it still shows "Sonnet 5.5 low" (AC4). "low" alone was an
+  effort-only pick; `/model opus` typed in the terminal showed as "Opus 5.5" in
+  the menu before any reply (AC5). The chat's switches left
+  `~/.claude/settings.json` as it was; the only change in it came from the
+  `/model opus` typed in the terminal by hand, which the chat never saw (put
+  back) (AC6). `npm test` on the Mac (485 pass), `./run-tests.sh` on
+  linux-desktop (485 pass), `tools/test-windows.sh` on win-vm (469 pass, 31
+  skipped), each 0 fail; `herdr-app check` passes, `herdr-app status` no errors
+  (AC8).
+- AC7: a throwaway Codex (codex-cli 0.174.0) on linux-desktop, in a chat tab on
+  the Mac: the operator picked another model, then medium, in the menu; Codex
+  printed "Model changed to gpt-6.1-sol high", then "… medium", "for this
+  session only"; the next turn's `turn_context` says `gpt-6.1-sol`, `medium`,
+  and the menu "GPT-6.1-Sol medium".
 
 ## E2E
 

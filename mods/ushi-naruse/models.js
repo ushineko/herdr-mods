@@ -2,13 +2,16 @@
 // how to start an agent with them, and how to switch a running one.
 import { hc } from "herdr";
 import { onAgent } from "./source.js";
+import { sameModel, switchMark, switchDone } from "./lib/model-pick.js";
 
+// Until a chat has the list Claude reports (commands.js; spec 035 R4), and for the
+// New chat form.
 export const CLAUDE_MODELS = [
   { id: "claude-opus-5-5", name: "Opus 5.5", alias: "opus" },
   { id: "claude-sonnet-5-5", name: "Sonnet 5.5", alias: "sonnet" },
-  { id: "claude-fable-5-1", name: "Fable 5.1", alias: "fable" },
+  { id: "claude-fable-5-2", name: "Fable 5.2", alias: "fable" },
   { id: "claude-haiku-5-5", name: "Haiku 5.5", alias: "haiku" },
-];
+].map((m) => ({ ...m, resolved: m.id }));
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // A file under the agent machine's home; "" when there's none. Windows: PowerShell
@@ -40,7 +43,8 @@ export async function catalog(kind, on) {
 }
 
 export const modelName = (models, id) =>
-  models?.find((m) => m.id === id)?.name ?? CLAUDE_MODELS.find((m) => m.id === id || id?.startsWith(m.id))?.name ?? id ?? "";
+  models?.find((m) => m.id === id)?.name ?? models?.find((m) => sameModel(id, m.resolved ?? m.id))?.name
+    ?? CLAUDE_MODELS.find((m) => sameModel(id, m.id))?.name ?? id ?? "";
 
 export function launchArgv(kind, model, effort, task) {
   const argv = kind === "codex"
@@ -50,16 +54,46 @@ export function launchArgv(kind, model, effort, task) {
   return argv;
 }
 
+// A Claude command sent until its log says it took ("Set model to …"); true when
+// it did. One sent within about 2 s of /model is dropped (spec 035), so it is
+// sent again, up to three times, each watched for about 4 s (a remote log is
+// read every 1.5 s). While the agent works or asks something the watch waits:
+// Claude asks before a switch that re-reads the conversation ("Switch model?"),
+// and the person answers that in the chat; "No" ends the switch (false). A
+// command sent again only goes to an idle agent, never into its question.
+async function sendSeen(term, text, log, what, value, sleep, busy) {
+  const mark = switchMark(log());
+  let asked = false;
+  for (let i = 0; i < 3; i++) {
+    await hc(["send", ...(i ? ["--if", "idle"] : []), term, text]);
+    for (let w = 0; w < 16; w++) {
+      await sleep(250);
+      if (switchDone(log(), mark, what, value)) return true;
+      const b = busy();
+      if (b) { if (b === "asking") asked = true; w = -1; }
+    }
+    if (asked) return false;
+  }
+  throw new Error(`${text} didn't take; pick again`);
+}
+
 // Codex switches for the session only. Claude's /model and /effort also save
 // themselves as the default for new sessions, so its settings file is put back.
-export async function switchModel(term, kind, model, effort, on, sleep) {
-  if (kind === "codex") return hc(["send", term, `/model ${model}${effort ? ` --reasoning=${effort}` : ""}`]);
+// `log()` gives the chat's transcript of the session, as it is read; `busy()`
+// "asking", "working" or null. False when the person turned the switch down.
+export async function switchModel(term, kind, model, effort, on, sleep, log, busy) {
+  if (kind === "codex") { await hc(["send", term, `/model ${model}${effort ? ` --reasoning=${effort}` : ""}`]); return true; }
   const f = '"$HOME/.claude/settings.json"';
   const settings = "$f = Join-Path $env:USERPROFILE '.claude\\settings.json'; ";
   await onAgent(on, `cp ${f} ${f}.chat-bak`, settings + "Copy-Item -LiteralPath $f -Destination ($f + '.chat-bak') -Force", []);
   try {
-    if (model) { await hc(["send", term, `/model ${model}`]); await sleep(1200); }
-    if (effort) { await hc(["send", term, `/effort ${effort}`]); await sleep(1200); }
+    if (model) {
+      if (!(await sendSeen(term, `/model ${model}`, log, "model", null, sleep, busy))) return false;
+      // Past the moment it drops a command, so /effort usually takes at once.
+      if (effort) await sleep(2000);
+    }
+    if (effort && !(await sendSeen(term, `/effort ${effort}`, log, "effort", effort, sleep, busy))) return false;
+    return true;
   } finally {
     await onAgent(on, `cp ${f}.chat-bak ${f} && rm -f ${f}.chat-bak`,
       settings + "Copy-Item -LiteralPath ($f + '.chat-bak') -Destination $f -Force; Remove-Item -LiteralPath ($f + '.chat-bak') -Force", []);

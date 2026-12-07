@@ -25,6 +25,7 @@ import { parseDiff } from "./lib/diff.js";
 import { plainText, quote, commandOf, menuFor, keepLineBreaks, joinLines, sentHistory, recallStep, panelLinks, linkBareUrls, literalMarkdown, plainSpaces } from "./lib/chat-text.js";
 import { Tail, TAIL_BYTES, locate, agentKind, machineOf, subagentLog, onAgent } from "./source.js";
 import { catalog, launchArgv, modelName, switchModel } from "./models.js";
+import { pickable, findModel } from "./lib/model-pick.js";
 import { emojify, PICKER, emojiMatches } from "./emoji.js";
 import { parsePrompt, choose, menuAtBottom, withCall } from "./prompt.js";
 import { loadCommands, matchCommands } from "./commands.js";
@@ -245,8 +246,8 @@ export default class Chat extends View {
     this.hideAtStart = Boolean(p.hide);
     // ... and hides it when herdr-mods asks (its × on the terminal): requests from now on.
     this.seenHide = Date.now();
-    // What the New chat form launched with; Claude doesn't log its effort.
-    if (p.model || p.effort) this.chosen = { model: p.model, effort: p.effort, logged: null };
+    // What the New chat form launched with, until the log says (spec 035).
+    if (p.model || p.effort) this.chosen = { model: p.model, effort: p.effort, seq: 0 };
     if (shared("chat.bind")) setShared("chat.bind", null); // left by an earlier version
     this.gen = 0;
     this.t = null;
@@ -2351,15 +2352,22 @@ export default class Chat extends View {
     if (!kind || this.switching) return;
     const cur = this.current();
     this.switching = true;
+    // Shown while it switches; then whatever the log says since (current()).
+    this.chosen = { model: model ?? cur.model, effort: effort ?? cur.effort, seq: this.t?.seq ?? 0 };
     cx.spawn(async (cx) => {
       try {
-        // Claude resets effort to the new model's default; send it too.
+        // Claude takes each model's own saved effort; send the effort too.
         const m = model && model !== cur.model ? model : kind === "codex" ? cur.model : null;
         const e = effort ?? cur.effort;
-        await switchModel(this.term, kind, m, e, machineOf(this.term), (ms) => sleep(cx, ms));
-        this.chosen = { model: model ?? cur.model, effort: e ?? cur.effort, logged: this.t?.model };
+        const busy = () => {
+          const status = this.terminal()?.status;
+          return status === "blocked" || this.idleAsk ? "asking" : status === "working" ? "working" : null;
+        };
+        const took = await switchModel(this.term, kind, m, e, machineOf(this.term), (ms) => sleep(cx, ms), () => this.t, busy);
+        if (!took) this.chosen = null; // turned down in Claude's question: as the log says
       } catch (err) {
         this.error = String(err?.message ?? err);
+        if (kind === "claude") this.chosen = null; // the menu shows what the log says
       }
       this.switching = false;
       cx.notify();
@@ -2375,15 +2383,19 @@ export default class Chat extends View {
 
   current() {
     const kind = this.t?.kind ?? agentKind(this.terminal());
-    const cat = kind ? this.loadCatalogCached(kind, machineOf(this.term)) : null;
-    // A model change in the terminal itself shows up in the log and wins.
-    if (this.chosen?.logged !== undefined && this.t?.model && this.chosen.logged !== this.t.model
-      && !this.t.model.startsWith(this.chosen.model)) this.chosen = null;
-    const logged = this.t?.model ? cat?.models.find((m) => this.t.model.startsWith(m.id))?.id ?? this.t.model : null;
+    const t = this.t;
+    let cat = kind ? this.loadCatalogCached(kind, machineOf(this.term)) : null;
+    // The models Claude reports, once the chat has them (spec 035 R4).
+    if (cat && kind === "claude" && this.models?.length) cat = { ...cat, models: pickable(this.models, t?.model) };
+    const entry = (q) => findModel(cat?.models, q)?.id;
+    // What the log says (spec 035 R1): the reply's model, or /model's output since.
+    const logged = t?.modelName ? entry({ name: t.modelName }) ?? t.modelName : t?.model ? entry({ id: t.model }) ?? t.model : null;
+    // A pick holds while it switches, and until the log says anything newer.
+    const pick = (k) => this.chosen && (this.switching || !t || t[`${k}Seq`] <= this.chosen.seq) ? this.chosen[k] : null;
     return {
       kind, cat,
-      model: this.chosen?.model ?? logged ?? cat?.model,
-      effort: this.chosen?.effort ?? this.t?.effort ?? cat?.effort,
+      model: pick("model") ?? logged ?? (cat?.model ? entry({ id: cat.model }) ?? cat.model : undefined),
+      effort: pick("effort") ?? t?.effort ?? cat?.effort,
       // A pick here holds until the log reports a mode of its own.
       mode: (this.mode && this.mode.logged === this.t?.mode ? this.mode.id : null) ?? this.t?.mode ?? (kind === "claude" ? "default" : null),
     };

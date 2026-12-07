@@ -4,6 +4,7 @@
 import { unwrapPastes } from "./lib/chat-text.js";
 import { launchOf, stoppedBy, parseNotification, ended } from "./lib/chat-tasks.js";
 import { patchText, createdText } from "./lib/diff.js";
+import { parseSet } from "./lib/model-pick.js";
 
 const MAX_RESULT = 6000;
 
@@ -139,9 +140,19 @@ export class Transcript {
     this.queue = [];
     // Codex's waits on a running exec cell (spec 030): their call ids, not rows.
     this.waits = new Set();
-    // What the log says the session runs on (Claude doesn't log its effort).
+    // What the log says the session runs on: the model's id, its effort, and the
+    // line each was last read on (spec 035). Claude Code logs both on each reply
+    // (older versions logged no effort); after /model, until the next reply, the
+    // model is known only by the display name its output gives (`modelName`).
     this.model = null;
+    this.modelName = null;
     this.effort = null;
+    this.modelSeq = 0;
+    this.effortSeq = 0;
+    // Lines read, and the last "Set model to" / "Set effort level to" of each
+    // (`{ value, seq }`): how a switch is seen to take (lib/model-pick.js).
+    this.seq = 0;
+    this.sets = {};
     // Tokens the session used, per model, from its replies (each counted once).
     this.tokens = {};
     this.counted = new Set();
@@ -213,6 +224,12 @@ export class Transcript {
     const out = /<local-command-(?:stdout|stderr)>([\s\S]*?)<\/local-command-(?:stdout|stderr)>/.exec(text);
     if (out) {
       const o = stripAnsi(out[1]).trim();
+      const set = parseSet(o);
+      if (set) {
+        this.sets[set.what] = { value: set.value, seq: this.seq };
+        if (set.what === "model") { this.modelName = set.value; this.modelSeq = this.seq; }
+        else { this.effort = set.value; this.effortSeq = this.seq; }
+      }
       if (/^Compacted\b/.test(o) && this.entries.some((e) => e.compact)) return;
       if (o) this.push({ kind: "output", text: o });
       return;
@@ -329,6 +346,7 @@ export class Transcript {
     const id = d.uuid ?? d.timestamp ?? null;
     this.lineKey = id == null ? null : String(id).replace(/[^\w-]/g, "_");
     this.lineN = 0;
+    this.seq++;
     if (this.kind === "codex") this.codex(d);
     else this.claude(d);
   }
@@ -397,7 +415,12 @@ export class Transcript {
       }
       if (texts.length || images.length) this.user(texts.join("\n"), images);
     } else if (d.type === "assistant") {
-      if (d.message?.model && !d.message.model.startsWith("<")) this.model = d.message.model;
+      if (d.message?.model && !d.message.model.startsWith("<")) {
+        this.model = d.message.model;
+        this.modelName = null;
+        this.modelSeq = this.seq;
+        if (typeof d.effort === "string" && d.effort) { this.effort = d.effort; this.effortSeq = this.seq; }
+      }
       const u = d.message?.usage, id = d.message?.id;
       // How full the context is: what the latest reply was sent and wrote.
       if (u && !d.message.model?.startsWith("<")) {
@@ -437,8 +460,9 @@ export class Transcript {
     const p = d.payload ?? {};
     if (d.type === "compacted") return this.note("Conversation compacted");
     if (d.type === "turn_context") {
-      this.model = p.model ?? this.model;
-      this.effort = p.effort ?? p.collaboration_mode?.settings?.reasoning_effort ?? this.effort;
+      if (p.model) { this.model = p.model; this.modelSeq = this.seq; }
+      const effort = p.effort ?? p.collaboration_mode?.settings?.reasoning_effort;
+      if (effort) { this.effort = effort; this.effortSeq = this.seq; }
       // Which of /permissions' presets this turn ran with.
       const box = p.sandbox_policy?.type;
       if (box) this.mode = box === "read-only" ? "read" : box === "danger-full-access" ? "full" : p.approvals_reviewer === "auto_review" ? "auto" : "ask";

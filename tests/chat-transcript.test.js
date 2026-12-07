@@ -68,3 +68,49 @@ test("Transcript: a plain message has no sender; other tag-wrapped injections st
   assert.equal(read([line("u-7", "user", "hello")]).find((e) => e.kind === "user").from, undefined);
   assert.equal(read([line("u-6", "user", "<task-notification>x</task-notification>")]).filter((e) => e.kind === "user").length, 0);
 });
+
+// Spec 035: the model and effort the session runs, as Claude Code logs them.
+const reply = (uuid, model, effort) => JSON.stringify({ uuid, type: "assistant", timestamp: "2026-12-06T12:00:00.000Z",
+  ...(effort ? { effort, perTurnEffort: effort } : {}), message: { id: `m-${uuid}`, role: "assistant", model, content: [{ type: "text", text: "ok" }] } });
+const localOut = (uuid, out) => line(uuid, "user", `<local-command-stdout>${out}</local-command-stdout>`);
+const transcript = (lines) => { const t = new Transcript("claude"); for (const l of lines) t.feed(l); return t; };
+
+test("Transcript: each reply's model and effort", () => {
+  const t = transcript([reply("a-1", "claude-opus-5-5", "medium"), reply("a-2", "claude-sonnet-5-5", "high")]);
+  assert.equal(t.model, "claude-sonnet-5-5");
+  assert.equal(t.effort, "high");
+  assert.equal(t.modelName, null);
+});
+
+test("Transcript: /effort's and /model's output count before the next reply", () => {
+  const t = transcript([
+    reply("a-1", "claude-opus-5-5", "medium"),
+    localOut("u-1", "Set effort level to low (saved as your default for new sessions): Quick"),
+    localOut("u-2", "Set model to `Sonnet 5.5` and saved as your default for new sessions"),
+  ]);
+  assert.equal(t.effort, "low");
+  assert.equal(t.modelName, "Sonnet 5.5");
+  assert.deepEqual(t.sets.effort, { value: "low", seq: 2 });
+  assert.deepEqual(t.sets.model, { value: "Sonnet 5.5", seq: 3 });
+  assert.ok(t.effortSeq === 2 && t.modelSeq === 3);
+  // The output is still shown in the chat.
+  assert.ok(t.entries.some((e) => e.kind === "output" && /^Set effort level to low/.test(e.text)));
+  // The next reply names the model by its id again.
+  t.feed(reply("a-2", "claude-sonnet-5-5", "low"));
+  assert.equal(t.model, "claude-sonnet-5-5");
+  assert.equal(t.modelName, null);
+});
+
+test("Transcript: a log without efforts (older Claude) leaves the effort unknown", () => {
+  const t = transcript([reply("a-1", "claude-opus-5-5")]);
+  assert.equal(t.model, "claude-opus-5-5");
+  assert.equal(t.effort, null);
+  assert.equal(t.effortSeq, 0);
+});
+
+test("Transcript: a model's answer that only says it set the effort changes nothing", () => {
+  const t = transcript([reply("a-1", "claude-opus-5-5", "medium"),
+    JSON.stringify({ uuid: "a-2", type: "assistant", effort: "medium", message: { id: "m-2", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: "Set effort level to high" }] } })]);
+  assert.equal(t.effort, "medium");
+  assert.equal(t.sets.effort, undefined);
+});

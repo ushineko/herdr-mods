@@ -55,6 +55,7 @@
     "open.js",
     "machine-ids.js",
     "filetype.js",
-    "codex-locate.js"
+    "codex-locate.js",
+    "model-pick.js"
   ]
 }
