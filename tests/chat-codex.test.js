@@ -7,7 +7,7 @@ import { readFileSync, mkdtempSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parsePrompt, menuAtBottom } from "../mods/ushi-naruse/prompt.js";
+import { parsePrompt, menuAtBottom, queuedView, queueStep, queueAnswer, numberedRow, fullAccessYes } from "../mods/ushi-naruse/prompt.js";
 import { live, runMatches } from "../mods/ushi-naruse/stream.js";
 
 const dir = mkdtempSync(join(tmpdir(), "naruse-codex-"));
@@ -285,4 +285,75 @@ test("032 R3: another status header ending in (… esc to interrupt) is status, 
   const r = live(screen, "codex");
   assert.equal(r.kind, "run");
   assert.equal(r.title, "Ran pwd");
+});
+
+// ---- Spec 036: Full Access from the chat, answering queued questions ---------------
+
+test("036 AC1 R1: Full Access is row 3 of /permissions, and its dialog's Yes is 1", () => {
+  assert.equal(numberedRow(fixture("permissions.txt"), /^Full Access\b/), "3");
+  assert.equal(numberedRow(fixture("permissions.txt"), /^Read Only\b/), "4");
+  assert.equal(fullAccessYes(fixture("full-access.txt")), "1");
+  // No dialog on screen: nothing to press.
+  assert.equal(fullAccessYes(fixture("permissions.txt")), null);
+});
+
+const QUEUED = fixture("queued-rollout.jsonl").trim().split("\n");
+const COLOR = "What’s your favorite color?", FRUIT = "What’s your favorite fruit?", SEASON = "What’s your favorite season?";
+
+test("036 AC2 R2 R3: queued questions keep their options, answers come from the log", () => {
+  const t = parse(QUEUED);
+  const asks = t.entries.filter((e) => e.asks);
+  assert.equal(asks.length, 1);
+  const a = asks[0].asks;
+  assert.deepEqual(a.questions.map((q) => [q.title, q.options, q.answer]), [
+    [COLOR, ["Red", "Blue"], null],
+    [FRUIT, ["Apple", "Pear"], "mango"],
+    [SEASON, ["Summer", "Winter"], "late autumn"],
+  ]);
+  // Codex writes the questions into its text too: not repeated above them.
+  assert.equal(a.intro, "");
+  // The turn ended: what's unanswered can't be answered any more.
+  assert.equal(a.open, false);
+  // The replies are no messages of their own.
+  const users = t.entries.filter((e) => e.kind === "user");
+  assert.equal(users.length, 1);
+  assert.ok(!users.some((e) => /send_user_message_question_reply/.test(e.text)));
+});
+
+test("036 AC2: the questions stay open until the turn ends", () => {
+  const t = parse(QUEUED.slice(0, QUEUED.findIndex((l) => l.includes('"task_complete"'))));
+  assert.equal(t.entries.find((e) => e.asks).asks.open, true);
+});
+
+test("036 AC3 R2: the keys to reach and answer each queued question", () => {
+  const queued = fixture("queued.txt"), first = fixture("answer-first.txt"), second = fixture("answer-second.txt"), last = fixture("answer-last.txt");
+  // Closed: open it.
+  assert.equal(queuedView(queued).open, false);
+  for (const title of [COLOR, FRUIT, SEASON]) assert.deepEqual(queueStep(queued, title), { keys: ["shift+left"], back: false });
+  // Open on the first: answer it there, or go on to the next.
+  const v = queueStep(first, COLOR).view;
+  assert.deepEqual(v.options, ["Red", "Blue", "Other"]);
+  assert.deepEqual(queueAnswer(v, "Blue"), { keys: ["2"], text: null });
+  assert.deepEqual(queueAnswer(v, null, "green"), { keys: ["3"], text: "green" });
+  assert.equal(queueAnswer(v, "Purple"), null);
+  assert.deepEqual(queueStep(first, FRUIT), { keys: ["shift+left"], back: false });
+  // On the second: forward to the third, back to the first once going back.
+  assert.ok(queueStep(second, FRUIT).view);
+  assert.deepEqual(queueStep(second, SEASON), { keys: ["shift+left"], back: false });
+  assert.deepEqual(queueStep(second, COLOR, true), { keys: ["shift+right"], back: true });
+  // The only one left: nothing else to reach.
+  assert.ok(queueStep(last, COLOR).view);
+  assert.equal(queueStep(last, FRUIT), null);
+  // No queue on screen.
+  assert.equal(queueStep(fixture("done.txt"), COLOR), null);
+});
+
+test("036 AC4 R4: the queue is neither reply text nor a terminal question", () => {
+  for (const f of ["queued.txt", "answer-first.txt", "answer-second.txt", "answer-last.txt"]) {
+    const s = fixture(f);
+    const l = live(s, "codex");
+    assert.ok(!/Queued|\d+ questions?\b|shift\+|favorite|enter submit/.test(l?.text ?? ""), `${f}: ${l?.text}`);
+    assert.equal(parsePrompt(s, "codex"), null, f);
+  }
+  assert.ok(parsePrompt(fixture("approval.txt"), "codex"));
 });

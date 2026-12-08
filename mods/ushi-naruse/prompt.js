@@ -89,6 +89,9 @@ const CELL = /^\S/;
 const CODEX_TITLE = /^\s{2}(Would you like to |Do you want to approve |Approve app tool call\?|\S.* needs your approval\.)/;
 export function parsePrompt(screen, kind = null) {
   const codex = kind === "codex";
+  // Codex's queued questions (spec 036 R4) are answered from their own entry, not as
+  // a question on the terminal.
+  if (codex && queuedView(screen)) return null;
   // A ✔ marks the current choice; read it as an indent, so its line lines up.
   const current = new Set();
   const lines = (screen ?? "").split("\n").map((l, i) => {
@@ -284,4 +287,60 @@ export function reflow(lines) {
 export function choose(from, to) {
   const keys = Array(Math.abs(to - from)).fill(to > from ? "down" : "up");
   return [...keys, "enter"];
+}
+
+// Codex's questions asked during a turn (request_user_input_async, spec 036): the
+// "• Queued follow-up inputs" block above its message box. Closed, it says
+// "? N questions" and "shift+← to answer"; open, it shows one question at a time,
+// its options numbered, "Other" last. Null when the screen has no such block.
+export const QUEUED = /^• Queued follow-up inputs\b/;
+export function queuedView(screen) {
+  const lines = (screen ?? "").split("\n");
+  const at = lines.findLastIndex((l) => QUEUED.test(l));
+  if (at < 0) return null;
+  const block = [];
+  for (let i = at + 1; i < lines.length && (!lines[i].trim() || /^\s/.test(lines[i])); i++) block.push(lines[i]);
+  if (block.some((l) => /shift\+← to answer/.test(l))) return { open: false };
+  const hint = block.find((l) => /\benter submit\b/.test(l));
+  const first = block.findIndex((l) => /^\s*(?:›\s*)?\d+\.\s/.test(l));
+  if (!hint || first < 0) return null;
+  const options = block.map((l) => /^\s*(?:›\s*)?\d+\.\s+(.*?)\s*$/.exec(l)?.[1]).filter((o) => o !== undefined);
+  const title = block.slice(0, first).map((l) => l.trim()).filter((l) => l && !/^\d+ of \d+$/.test(l)).join(" ");
+  return { open: true, title, options, next: /shift\+← next question/.test(hint), prev: /shift\+→ prev question/.test(hint) };
+}
+
+// One step towards the queued question titled `title`: the keys to press and the
+// screen read again ({ keys, back }), or the open view on it ({ view }); null when it
+// can't be reached. Questions are passed going left (next), then right (back) once
+// the last is reached, so a step never undoes the one before.
+export function queueStep(screen, title, back = false) {
+  const v = queuedView(screen);
+  if (!v) return null;
+  if (!v.open) return { keys: ["shift+left"], back };
+  if (flatTitle(v.title) === flatTitle(title)) return { view: v };
+  if (!back && v.next) return { keys: ["shift+left"], back };
+  if (v.prev) return { keys: ["shift+right"], back: true };
+  return null;
+}
+const flatTitle = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+
+// The keys that answer the open queued question: an option's number, or Other's
+// (the last) with `text` to type after it ({ keys, text }). Null if the option isn't
+// offered.
+export function queueAnswer(view, option, text = null) {
+  const n = text != null ? view.options.length : view.options.findIndex((o) => flatTitle(o) === flatTitle(option)) + 1;
+  return n > 0 ? { keys: [String(n)], text } : null;
+}
+
+// The number of a Codex menu's row whose label `match` matches ("› 3. Full Access"),
+// as the key that picks it; null if no row does.
+export function numberedRow(screen, match) {
+  const row = (screen ?? "").split("\n").map((l) => /^\s*(?:›\s*)?(\d)\.\s+(.*)$/.exec(l)).find((m) => m && match.test(m[2]));
+  return row ? row[1] : null;
+}
+
+// Codex's "Enable full access?" dialog after Full Access is picked in /permissions
+// (spec 036 R1): the key for its "Yes, continue anyway", or null while it isn't shown.
+export function fullAccessYes(screen) {
+  return /Enable full access\?/.test(screen ?? "") ? numberedRow(screen, /^Yes, continue\b/) : null;
 }

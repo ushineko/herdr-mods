@@ -27,7 +27,7 @@ import { Tail, TAIL_BYTES, locate, agentKind, machineOf, subagentLog, onAgent } 
 import { catalog, launchArgv, modelName, switchModel } from "./models.js";
 import { pickable, findModel } from "./lib/model-pick.js";
 import { emojify, PICKER, emojiMatches } from "./emoji.js";
-import { parsePrompt, choose, menuAtBottom, withCall } from "./prompt.js";
+import { parsePrompt, choose, menuAtBottom, withCall, queueStep, queueAnswer, queuedView, numberedRow, fullAccessYes } from "./prompt.js";
 import { loadCommands, matchCommands } from "./commands.js";
 import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls } from "./sdk.js";
 import { copyText, pasteImage, openFile, pickFiles, imageSize } from "./platform.js";
@@ -309,6 +309,13 @@ export default class Chat extends View {
     // moves the terminal's selection there and types it, Esc goes back to the choices.
     this.ownAnswer = InputState.new({ placeholder: "Type your answer · Enter to send · Esc to go back" });
     this.ownAnswer.on("submit", (_e, cx) => this.sendOwn(cx));
+    // The Other answer to a question Codex queued (spec 036 R2), for the one open.
+    this.queueOther = InputState.new({ placeholder: "Your answer · Enter to send" });
+    this.queueOther.on("submit", (_e, cx) => {
+      const text = this.queueOther.value().trim(), at = /^(.*)-q(\d+)$/.exec(this.queueTyping ?? "");
+      const e = at && (this.t?.entries ?? []).find((x) => x.key === at[1] && x.asks);
+      if (text && e) this.answerQueued(e, Number(at[2]), null, text, cx);
+    });
     this.search = InputState.new({ placeholder: "Search this conversation" });
     this.search.on("change", (_e, cx) => { this.off = 0; cx.notify(); });
     this.sideInput = TextareaState.new({ placeholder: "Ask about this conversation…" });
@@ -1174,19 +1181,34 @@ export default class Chat extends View {
 
   // Claude Code switches permission mode with shift+tab, in a cycle: press it
   // until the terminal's footer shows the mode picked. Codex picks one from its
-  // /permissions list, by the number in front of it.
-  setMode(mode, cx) {
+  // /permissions list, by the number in front of it. Its Full Access asks again
+  // ("Enable full access?", spec 036 R1): the chat asks first (`confirmed`), then
+  // answers Codex's dialog itself.
+  setMode(mode, cx, confirmed = false) {
     const kind = this.current().kind;
+    if (kind === "codex" && mode.id === "full" && !confirmed) {
+      this.confirmFull = mode;
+      this.showModes = true;
+      return cx.notify();
+    }
     this.mode = { id: mode.id, logged: this.t?.mode };
     cx.spawn(async (cx) => {
       const sleep = (s) => cx.sleep(s * 1000);
       if (kind === "codex") {
-        await hc(["send", this.term, "/permissions"]);
+        const term = this.term;
+        await hc(["send", term, "/permissions"]);
         for (let i = 0; i < 15; i++) {
           await sleep(0.3);
-          const lines = (await hc(["read", this.term])).stdout.split("\n");
-          const row = lines.map((l) => /^\s*(?:›\s*)?(\d)\.\s+(.*)$/.exec(l)).find((m) => m && mode.match.test(m[2]));
-          if (row) { await hc(["keys", this.term, row[1]]); return cx.notify(); }
+          const row = numberedRow((await hc(["read", term])).stdout, mode.match);
+          if (!row) continue;
+          await hc(["keys", term, row]);
+          // Its own confirmation, if this Codex asks one; none means it's applied.
+          if (mode.id === "full") for (let j = 0; j < 10; j++) {
+            await sleep(0.3);
+            const yes = fullAccessYes((await hc(["read", term])).stdout);
+            if (yes) { await hc(["keys", term, yes]); break; }
+          }
+          return cx.notify();
         }
         await hc(["keys", this.term, "esc"]);
         this.mode = null;
@@ -2935,7 +2957,8 @@ export default class Chat extends View {
       // ushi-naruse: Copy and the rest are in its right-click menu (R14).
       return v_flex().id(`row-${e.key}`).w_full().pb(10)
         .on_mouse_down("right", (ev, cx) => this.openMenu(ev, { kind: "assistant", text: e.text }, cx))
-        .child(this.reply(e, t));
+        .when(!e.asks, (el) => el.child(this.reply(e, t)))
+        .when(Boolean(e.asks), (el) => el.child(this.queuedQuestions(e, t)));
     }
     // ushi-naruse: Claude's thinking that the terminal shows as a reply: dimmed.
     if (e.kind === "thinking") {
@@ -3319,12 +3342,20 @@ export default class Chat extends View {
       .when(!busy, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.showModes = false; this.setMode(m, cx); cx.notify(); }))
       .child(div().w(12).flex_none().text_color(t.accent).child(m.id === mode ? "✓" : ""))
       .child(v_flex().flex_1().min_w(0).child(div().child(m.label)).child(div().text_size(tsz(11)).text_color(t.dim).child(m.desc)));
-    const menu = v_flex().w(300).p(4).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+    // Full Access in a Codex chat: asked here first, in Codex's words (spec 036 R1).
+    const full = this.confirmFull;
+    const confirm = () => v_flex().w(300).p(12).gap(8).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+      .child(div().font_semibold().text_size(tsz(12.5)).text_color(t.blocked).child("Enable full access?"))
+      .child(div().text_size(tsz(11.5)).text_color(t.muted).child("With full access, Codex can edit any file on this computer and run commands with network, without asking. This raises the risk of data loss, leaks or unexpected behavior."))
+      .child(h_flex().gap(6).justify_end()
+        .child(this.button("full-no", "Cancel", (_e, cx) => { this.confirmFull = null; this.showModes = false; cx.notify(); }, t))
+        .child(this.button("full-yes", "Enable full access", (_e, cx) => { this.confirmFull = null; this.showModes = false; this.setMode(full, cx, true); cx.notify(); }, t, true)));
+    const menu = full ? confirm() : v_flex().w(300).p(4).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg()
       .child(div().px(10).pt(8).pb(4).text_size(tsz(11)).font_semibold().text_color(t.dim).child("Permissions"))
       .children(modes.map(item))
       .when(busy, (el) => el.child(div().px(10).py(6).text_size(tsz(11)).text_color(t.dim).child("Codex can switch once it stops working.")));
     return Popover.new("mode-menu").anchor("bottom_right").open(Boolean(this.showModes))
-      .on_open_change((open, cx) => { this.showModes = open; if (open) this.readMode(cx); cx.notify(); })
+      .on_open_change((open, cx) => { this.showModes = open; if (!open) this.confirmFull = null; if (open) this.readMode(cx); cx.notify(); })
       .trigger(div().id("mode").flex_none().h(30).px(10).flex().items_center().gap(5).rounded_full().cursor_pointer().text_size(tsz(12.5))
         .when(Boolean(this.showModes), (el) => el.bg(t.hover))
         .text_color(risky ? t.blocked : this.showModes ? t.foreground : t.muted)
@@ -3563,6 +3594,75 @@ export default class Chat extends View {
     return v_flex().w_full().min_w(0).gap(6).px(12).py(10).rounded(8).bg(t.surface)
       .child(div().text_size(tsz(11.5)).font_semibold().text_color(t.muted).child(c.title || c.name))
       .child(div().w_full().min_w(0).text_size(tsz(12.5)).child(this.markdown(`${id}-call`, body)));
+  }
+
+  // Questions Codex asked during its turn (spec 036 R2, R3): what it said, then each
+  // question with its answer, or, while the turn runs, its options as buttons and an
+  // Other field.
+  queuedQuestions(e, t) {
+    const live = e.asks.open && this.current().kind === "codex" && Boolean(this.term);
+    const one = (q, qi) => {
+      const id = `${e.key}-q${qi}`, busy = this.queueBusy === id;
+      const typing = this.queueTyping === id;
+      const head = div().font_semibold().text_size(tsz(12.5)).child(q.title);
+      if (q.answer != null || q.sent != null) {
+        return v_flex().gap(4).child(head).child(div().text_size(tsz(12.5)).text_color(t.muted).child(`↪ ${q.answer ?? q.sent}`));
+      }
+      if (!live) {
+        return v_flex().gap(4).child(head)
+          .child(div().text_size(tsz(12)).text_color(t.dim).child(q.options.join(" · ")))
+          .child(div().text_size(tsz(11)).text_color(t.dim).child("Not answered"));
+      }
+      return v_flex().gap(6).child(head)
+        .child(h_flex().gap(6).flex_wrap().when(busy, (el) => el.opacity(0.5))
+          .children(q.options.map((o, oi) => this.button(`${id}-o${oi}`, o, (_e, cx) => this.answerQueued(e, qi, o, null, cx), t)))
+          .child(this.button(`${id}-other`, "Other…", (_e, cx) => {
+            this.queueTyping = typing ? null : id;
+            this.queueOther.set_value("");
+            if (!typing) cx.timer.after(1, () => this.queueOther.focus());
+            cx.notify();
+          }, t)))
+        .when(typing, (el) => el.child(div().w_full().child(Input.new(this.queueOther).text_size(tsz(12.5)))));
+    };
+    return v_flex().w_full().gap(12)
+      .when(Boolean(e.asks.intro), (el) => el.child(this.reply({ key: e.key, text: e.asks.intro }, t)))
+      .children(e.asks.questions.map(one));
+  }
+
+  // Answers a question Codex queued during its turn (spec 036 R2): opens its answer
+  // view (shift+←), moves to the question by its title, presses the option's number
+  // (Other's, then types `text`), and goes back to Codex's message box. Says so, and
+  // sends nothing more, when the terminal no longer offers the question.
+  answerQueued(e, qi, option, text, cx) {
+    const q = e.asks.questions[qi], term = this.term;
+    if (!term || this.queueBusy) return;
+    this.queueBusy = `${e.key}-q${qi}`;
+    this.queueTyping = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const read = async () => (await hc(["read", term]).catch(() => null))?.stdout ?? "";
+      const press = async (keys) => { await hc(["keys", term, ...keys]).catch(() => null); await cx.sleep(300); };
+      let back = false, sent = false;
+      for (let i = 0; i < 2 * e.asks.questions.length + 3; i++) {
+        const step = queueStep(await read(), q.title, back);
+        if (!step) break;
+        if (!step.view) { back = step.back; await press(step.keys); continue; }
+        const a = queueAnswer(step.view, option, text);
+        if (a) {
+          await press(a.keys);
+          if (a.text) { await hc(["send", "--force", term, a.text]).catch(() => null); await cx.sleep(300); }
+          sent = true;
+        }
+        break;
+      }
+      // Other questions still open in the view: back to the message box, so what the
+      // chat sends next isn't typed into an answer.
+      for (let i = 0; i <= e.asks.questions.length && queuedView(await read())?.open; i++) await press(["shift+right"]);
+      if (sent) q.sent = text ?? option;
+      else notify({ title: "Codex doesn't offer this question now", body: "Its turn may have ended; answer it in the terminal if it still asks", level: "warning", timeout: 5000 });
+      this.queueBusy = null;
+      cx.notify();
+    });
   }
 
   // The typed answer for "Type something.": the selection moved to that choice, then

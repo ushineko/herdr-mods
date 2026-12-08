@@ -1,0 +1,119 @@
+
+  >_ OpenAI Codex (v0.174.0)
+     /tmp/naruse-codex-probe
+
+
+› Ask me three multiple-choice questions with your question tool without waiting for the answers (favorite color: red/blue; favorite fruit: apple/pear; favorite season: summer/winter), and meanwhile
+  run sleep 90 in the shell, then tell me my answers.
+
+
+• I’ll ask all three questions together and start sleep 90 in the shell while you answer.
+
+? What’s your favorite color?
+
+  • Red
+  • Blue
+
+? What’s your favorite fruit?
+
+  • Apple
+  • Pear
+
+? What’s your favorite season?
+
+  • Summer
+  • Winter
+    ▸ 4 tool calls · Ran pwd
+
+
+↪ Re: What’s your favorite fruit?
+
+  mango
+
+↪ Re: What’s your favorite season?
+
+  late autumn
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (28s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+• Queued follow-up inputs
+
+
+  What’s your favorite color?
+
+  › 1. Red
+    2. Blue
+    3. Other
+
+  enter submit   ^] skip   shift+→ main prompt

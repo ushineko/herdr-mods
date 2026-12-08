@@ -140,6 +140,8 @@ export class Transcript {
     this.queue = [];
     // Codex's waits on a running exec cell (spec 030): their call ids, not rows.
     this.waits = new Set();
+    // Codex's async question entries by call id (spec 036), for their answers.
+    this.asked = new Map();
     // What the log says the session runs on: the model's id, its effort, and the
     // line each was last read on (spec 035). Claude Code logs both on each reply
     // (older versions logged no effort); after /model, until the next reply, the
@@ -267,6 +269,34 @@ export class Transcript {
     const prev = this.last();
     if (prev?.kind === "output") { Object.keys(prev).forEach((k) => k !== "key" && delete prev[k]); Object.assign(prev, card); }
     else this.push(card);
+  }
+
+  // An async question (spec 032 R4, 036 R2): the agent saying it, as its own entry
+  // that keeps each question to be answered from the chat until the turn ends.
+  asks(it) {
+    const text = asyncQuestion(it);
+    if (!text) return;
+    const questions = it.questions.map((q) => ({ title: String(q?.title ?? "").trim(), options: (q?.options ?? []).map(String), answer: null }));
+    // What it says besides the questions: Codex 0.174 writes them out there too
+    // (each title, then "- option" lines), which the questions below would repeat.
+    const listed = new Set(questions.flatMap((q) => [q.title, ...q.options.map((o) => `- ${o}`)]));
+    const intro = toText((it.content ?? []).filter((c) => typeof c?.text === "string")).split("\n")
+      .filter((l) => !listed.has(l.trim())).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    const e = this.push({ kind: "assistant", text, asks: { call: it.id ?? null, open: true, intro, questions } });
+    if (it.id) this.asked.set(it.id, e);
+  }
+
+  // Answers to queued questions (spec 036 R3), as Codex logs them: a JSON list of
+  // { answer, questionItemId: '["request_user_input_async", <call id>, <index>]' }.
+  answered(json) {
+    let list;
+    try { list = JSON.parse(json); } catch { return; }
+    for (const a of Array.isArray(list) ? list : []) {
+      let id;
+      try { id = JSON.parse(a?.questionItemId ?? ""); } catch { continue; }
+      const q = Array.isArray(id) ? this.asked.get(id[1])?.asks.questions[id[2]] : null;
+      if (q) q.answer = String(a.answer ?? "");
+    }
   }
 
   assistant(text) {
@@ -468,6 +498,8 @@ export class Transcript {
       if (box) this.mode = box === "read-only" ? "read" : box === "danger-full-access" ? "full" : p.approvals_reviewer === "auto_review" ? "auto" : "ask";
       return;
     }
+    // Questions still unanswered when the turn ends can't be answered any more (spec 036).
+    if (d.type === "event_msg" && (p.type === "task_complete" || p.type === "turn_aborted")) for (const e of this.asked.values()) e.asks.open = false;
     if (d.type === "event_msg" && p.type === "turn_aborted") return this.note("Interrupted");
     // Codex's running totals: tokens, how full the context is, and its limits.
     if (d.type === "event_msg" && p.type === "token_count") {
@@ -482,7 +514,8 @@ export class Transcript {
     if (d.type === "event_msg" && p.type === "item_completed") {
       // An async question (request_user_input_async, spec 032 R4): only here.
       const it = p.item;
-      if (it?.type === "AgentMessage" && it.delivery === "async" && Array.isArray(it.questions)) return this.assistant(asyncQuestion(it));
+      // Its own entry, with the questions to answer from the chat (spec 036 R2).
+      if (it?.type === "AgentMessage" && it.delivery === "async" && Array.isArray(it.questions)) return this.asks(it);
       return this.execCells && !this.execCalls ? this.codexItem(it) : undefined;
     }
     if (d.type !== "response_item") return;
@@ -495,6 +528,9 @@ export class Transcript {
       for (const c of parts) {
         if (c.type === "input_image") { const img = fromDataUrl(c.image_url); if (img) images.push(img); continue; }
         let t = (c.text ?? "").trim();
+        // An answer to a queued question: on the question, not a message (spec 036 R3).
+        const reply = /^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/.exec(t);
+        if (reply) { this.answered(reply[1]); continue; }
         // A message from another agent (`<hc from=…>`) goes on to user(), as Claude's does (spec 030 R6).
         if (!t || /^<\/?image\b/.test(t) || (/^<([a-z_-]+)[^>]*>[\s\S]*<\/\1>$/.test(t) && !/^<hc[\s>]/.test(t)) || /^# AGENTS\.md/.test(t)) continue;
         // The desktop app lists attachments, then "## My request:".

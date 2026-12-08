@@ -1,0 +1,120 @@
+
+  >_ OpenAI Codex (v0.174.0)
+     /tmp/naruse-codex-probe
+
+
+› Ask me three multiple-choice questions with your question tool without waiting for the answers (favorite color: red/blue; favorite fruit: apple/pear; favorite season: summer/winter), and meanwhile
+  run sleep 90 in the shell, then tell me my answers.
+
+
+• I’ll ask all three questions together and start sleep 90 in the shell while you answer.
+
+? What’s your favorite color?
+
+  • Red
+  • Blue
+
+? What’s your favorite fruit?
+
+  • Apple
+  • Pear
+
+? What’s your favorite season?
+
+  • Summer
+  • Winter
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (3s • esc to interrupt)
+
+• Queued follow-up inputs
+  ? 3 questions
+    shift+← to answer
+
+
+› Ask Codex to do anything
+
+  GPT-6.2-Astra high fast · /tmp/naruse-codex-probe · Ask me three multiple-choice questions with your question t…
+  ← for agents · ? for shortcuts

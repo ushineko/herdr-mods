@@ -2,6 +2,8 @@
 // writing, or the command or tool it's running and its output so far. The
 // terminal draws both as they happen; the log only gets them once done.
 
+import { QUEUED } from "./prompt.js";
+
 // Claude Code: a reply is a "⏺ " line and the lines indented under it. One
 // whose first words name a tool ("⏺ Bash(…)") is a tool call, its output
 // under "⎿"; a "! " line is a shell command typed into it. Codex: the same
@@ -82,7 +84,13 @@ export function live(screen, kind) {
   const lines = (screen ?? "").split("\n").filter((l) => !l.startsWith("[hc]"));
   // The message box at the bottom: its rule line (Claude) or its prompt (Codex).
   let end = lines.length;
-  if (kind === "codex") { for (let i = lines.length - 1; i >= 0; i--) if (/^› /.test(lines[i])) { end = i; break; } }
+  if (kind === "codex") {
+    // Codex's queued questions (spec 036 R4) sit above the message box, or in its
+    // place while one is open: the turn ends above them.
+    const queue = lines.findLastIndex((l) => QUEUED.test(l));
+    if (queue >= 0 && lines.slice(queue + 1).every((l) => !l.trim() || /^\s/.test(l) || /^› /.test(l))) end = queue;
+    else for (let i = lines.length - 1; i >= 0; i--) if (/^› /.test(lines[i])) { end = i; break; }
+  }
   else for (let i = lines.length - 1; i > 0; i--) if (/^─{10,}/.test(lines[i]) && /^❯/.test(lines[i + 1] ?? "")) { end = i; break; }
   if (kind !== "codex") end = beforeNotices(lines, end);
   // This turn: after the last message sent.
