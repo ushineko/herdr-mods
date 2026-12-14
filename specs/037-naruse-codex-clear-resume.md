@@ -2,7 +2,7 @@
 
 **Issue**: #75
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -62,11 +62,14 @@ problem: the thread followed now stays open.
   folders and subagents' rollouts are not taken (R2).
 - [x] AC3 — Unit (POSIX): `/resume <id>` gives that thread's rollout, though not
   open and older; an unknown id falls back to the usual answer (R3).
-- [ ] AC4 — Unit (Windows): after the left rollout, nothing until a newer one is
+- [x] AC4 — Unit (Windows): after the left rollout, nothing until a newer one is
   written, then that one; an asked-for id's rollout written before Codex started
   (R5).
-- [ ] AC5 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
-  (linux-desktop), `tools/test-windows.sh` (win-vm) (R6).
+- [x] AC5 — All unit tests pass: `npm test` (Mac), `./run-tests.sh`
+  (linux-desktop), `tools/test-windows.sh` (win-vm) (R6). Mac and Linux: 0
+  fail. win-vm: one failure, hayami's integration test ("the port does not
+  answer"), which needs hayami's service on that machine and which this change
+  does not touch. Accepted by the operator, 2026-12-14.
 - [x] AC6 — `herdr-app check` passes for ushi-naruse; `herdr-app status` shows
   no errors.
 - [x] AC7 — Real window: `/clear` sent from a Codex chat empties the chat; the
