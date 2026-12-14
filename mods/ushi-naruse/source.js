@@ -92,11 +92,15 @@ export async function subagentLog(dir, toolUseId, on) {
 }
 
 // `current`: the log the chat follows now; Codex's is kept while it is still open.
-export async function locate(term, kind, current = null) {
+// Codex only (spec 037): `left`, the log the chat left for a new thread (/clear, /new,
+// /fork), and `thread`, the id of one it asked for (/resume <id>).
+export async function locate(term, kind, current = null, { left = null, thread = null } = {}) {
   const pid = term?.foreground?.pid;
   if (!pid) return null;
   const on = machineOf(term.address);
-  const r = await onAgent(on, kind === "codex" ? CODEX_LOCATE_SH : CLAUDE, kind === "codex" ? CODEX_LOCATE_PS : CLAUDE_WINDOWS, [String(pid), term.foreground.cwd ?? "", current ?? ""]);
+  const args = [String(pid), term.foreground.cwd ?? "", current ?? ""];
+  if (kind === "codex") args.push(left ?? "", thread ?? "");
+  const r = await onAgent(on, kind === "codex" ? CODEX_LOCATE_SH : CLAUDE, kind === "codex" ? CODEX_LOCATE_PS : CLAUDE_WINDOWS, args);
   return r.stdout.trim().split("\n")[0] || null;
 }
 

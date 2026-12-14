@@ -250,6 +250,9 @@ export default class Chat extends View {
     if (p.model || p.effort) this.chosen = { model: p.model, effort: p.effort, seq: 0 };
     if (shared("chat.bind")) setShared("chat.bind", null); // left by an earlier version
     this.gen = 0;
+    // Codex (spec 037): the log the chat left for a new thread, a thread it asked for,
+    // and a count that drops a locate started before either changed.
+    this.codexLeft = null; this.codexThread = null; this.moves = 0;
     this.t = null;
     // Element ids of replies first drawn live (spec 008 R15): entry key -> "streaming-N".
     // A logged reply keeps the id its live copy had, so it isn't drawn anew; each new
@@ -1549,6 +1552,7 @@ export default class Chat extends View {
     this.file = null;
     this.t = null;
     this.chosen = null;
+    this.codexLeft = null; this.codexThread = null; this.moves++;
     this.gen++;
     this.check(cx);
     cx.notify();
@@ -1664,8 +1668,10 @@ export default class Chat extends View {
       this.locating = Date.now();
       cx.spawn(async (cx) => {
         try {
-          const file = await locate(term, kind, this.file);
+          const moves = this.moves;
+          const file = await locate(term, kind, this.file, { left: this.codexLeft, thread: this.codexThread });
           this.sig = sig;
+          if (moves !== this.moves) { this.locating = null; return; }
           if (file && file !== this.file) this.start(file, machineOf(this.term), kind, cx);
           this.missing = !file && !this.file;
         } catch (e) {
@@ -2314,7 +2320,37 @@ export default class Chat extends View {
     if (this.suggestion) { this.suggestion = null; await hc(["keys", this.term, "ctrl+u"]).catch(() => null); }
     const r = await hc(["send", this.term, message]);
     this.error = r.code === 0 ? null : r.stderr.trim() || "send failed";
+    if (r.code === 0 && !files.length) this.threadMoved(text);
     cx.notify();
+  }
+
+  // Codex (spec 037): its shared app-server keeps every thread's log open, so the chat
+  // can't see on its own that a /clear, /new or /fork moved the terminal to a new
+  // thread, or a /resume to another. It tells the log finder: the log left (only logs
+  // written after it count), or the thread asked for. A new chat starts empty.
+  threadMoved(text) {
+    if (this.agentKind() !== "codex") return;
+    const m = /^\/(clear|new|fork|resume)(?:\s+(\S+))?\s*$/.exec(text.trim());
+    if (!m) return;
+    const [, cmd, arg] = m;
+    if (cmd === "resume") {
+      if (!/^[0-9a-f]{8}-[0-9a-f-]+$/i.test(arg ?? "")) return;
+      this.codexThread = arg;
+      this.codexLeft = null;
+    } else {
+      this.codexLeft = this.file ?? this.codexLeft;
+      this.codexThread = null;
+    }
+    this.moves++;
+    this.sig = null;
+    if (cmd === "clear" || cmd === "new") {
+      this.gen++;
+      this.file = null;
+      this.t = null;
+      this.window = null;
+      this.missing = false;
+      this.stream = null; this.streamRaw = null; this.running = null;
+    }
   }
 
   // Starts the picked agent in a new space, with a chat pane over its terminal.
