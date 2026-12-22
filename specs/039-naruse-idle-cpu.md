@@ -145,12 +145,15 @@ Fork follow-ups the measurements needed:
 - [x] AC5a With no agent working on mac-laptop, ushi-naruse makes no calls: no
   `check()`, render, screen read or wake in the counted window. Counted
   2026-12-21; the numbers are in the validation report.
-- [ ] AC5b With no agent working, ushi-naruse costs at most 1 point of app CPU
+- [x] AC5b With no agent working, ushi-naruse costs at most 1 point of app CPU
   against the no-op stub. On 2026-12-21 it cost 3.8 (8.8% against 5.0%). That
   cost is the app laying out its views on frames other mods cause (validation
   report), and it waits for fork spec 006 (reuse an unchanged mod view's
   layout). Reworded from the first AC5, which assumed the cost was ushi-naruse's
-  own calls.
+  own calls. Met 2026-12-22 on the fork build with spec 006 R1: about 0.25
+  points (4.75% against 4.5%). The cost was the message box's blinking caret
+  laying the chat out again; the caret now blinks on present-only frames. The
+  numbers are in fork spec 006's validation report.
 - [ ] AC5c The app starts no processes in 60 s of idle (needs a process count
   that sees short-lived processes; `eslogger` needs Full Disk Access, `dtrace` is
   blocked by SIP).
