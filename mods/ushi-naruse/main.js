@@ -10,10 +10,14 @@ import {
   watchFolder, nextCommand, pickFolder, shared, setShared, closeOverlay, machines, openOverlay, notify,
   window as appWindow,
 } from "herdr";
+// herdr-mods spec 039: the chat follows events (herdr-app fork spec 005). A
+// namespace import, so an app without them still loads the mod and says so.
+import * as herdrApi from "herdr";
 import * as fs from "fs/promises";
 import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import { Transcript, summarize } from "./parse.js";
+import { latest } from "./lib/latest.js";
 import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-tasks.js";
 import { contextMeter } from "./lib/chat-context.js";
 import { MERMAID_SH, MERMAID_WINDOWS, mermaidTheme, mermaidFailure } from "./lib/mermaid.js";
@@ -76,6 +80,19 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
 const AGENTS = { claude: "Claude Code", codex: "Codex" };
 
 const sleep = (cx, ms) => new Promise((r) => cx.timer.after(ms, () => r()));
+
+// The fork's event API (spec 005): the chat needs it, and says so without it.
+const EVENTS = ["nextChange", "watchTerminal", "readTerminal"].every((f) => typeof herdrApi[f] === "function");
+// What wakes a chat: focus, the window, a switcher's request, the terminals (their
+// status, labels, foreground), spaces, panes and machines. Not "panes.scroll".
+const CHANGE_KEYS = ["focused", "window", "shared", "terminals", "spaces", "panes", "machines"];
+// A screen read that hasn't answered by then counts as failed (a machine gone quiet).
+const READ_DEADLINE = 10000;
+// Waits until `ms` have passed since `since`: one timer, after an event (spec 039 D2).
+const pace = (cx, since, ms) => {
+  const left = ms - (Date.now() - since);
+  return left > 0 ? new Promise((r) => cx.timer.after(left, () => r())) : Promise.resolve();
+};
 const hash = (s) => createHash("sha1").update(s).digest("hex").slice(0, 16);
 const shellEscape = (p) => p.replace(/([ \\'"()&;$`!*?[\]{}<>|#~])/g, "\\$1");
 const localId = (id) => id?.split("/").pop();
@@ -281,7 +298,6 @@ export default class Chat extends View {
     this.viewH = 0;
     this.contentH = 0;
     this.width = 600;
-    this.ticks = 0;
     this.catalogs = {};
     // One pending watchFolder per folder: a watch that loses the 15-second
     // race stays open until the folder changes, so starting a new one each
@@ -305,6 +321,8 @@ export default class Chat extends View {
       if (e !== v) this.input.set_value(e);
       this.updateEmoji(cx);
       this.updateMention(cx);
+      // Emptied: Claude's suggestion may show again.
+      if (!e.trim()) this.pokeScreen?.();
       cx.notify();
     });
     this.input.focus();
@@ -377,9 +395,98 @@ export default class Chat extends View {
       }
     });
     if (this.dialog) this.loadCatalog(this.cfg.kind, this.cfg.machine, cx);
-    this.checkTimer = cx.timer.every(2000, (cx) => this.check(cx));
-    this.check(cx);
-    cx.timer.every(300, () => this.focusInput());
+    if (EVENTS) this.listen(cx);
+  }
+
+  // herdr-mods spec 039: everything the chat follows comes from events, in one task
+  // (its cx outlives the constructor's): a change to what it has read (nextChange),
+  // its agent's output (followTerm), its log folder (start), the trace flag.
+  listen(cx) {
+    cx.spawn(async (cx) => {
+      this.ecx = cx;
+      this.pokeScreen = latest(() => this.readScreenNow(cx));
+      this.pokeTrace = latest(() => this.writeTrace(), { gap: 2000, after: (ms, fn) => cx.timer.after(ms, () => fn()) });
+      this.watchTrace(cx);
+      this.check(cx);
+      this.focusInput();
+      for (;;) {
+        await herdrApi.nextChange(CHANGE_KEYS);
+        this.focusInput();
+        this.check(cx);
+      }
+    });
+  }
+
+  // The agent's output, as it comes (watchTerminal, at most every 150 ms): its screen
+  // is read again, and whatever waits for activity (a remote log, task progress) looks.
+  // Started again when the chat moves to another terminal.
+  followTerm(cx) {
+    if (this.watchedTerm === this.term && !this.watchRetry) return;
+    this.watchRetry = false;
+    this.watchedTerm = this.term;
+    try { this.termWatch?.cancel(); } catch {}
+    const gen = (this.watchGen = (this.watchGen ?? 0) + 1);
+    const term = this.term;
+    if (!term || this.dialog) return;
+    cx.spawn(async (cx) => {
+      while (this.watchGen === gen) {
+        const w = (this.termWatch = herdrApi.watchTerminal(term));
+        try {
+          await w;
+        } catch (e) {
+          // No pane of this window holds it (yet): said in the chat; a change to the
+          // panes tries again (check). No polling meanwhile (spec 039 R4).
+          if (this.watchGen === gen) {
+            this.watchError = `This chat can't follow its terminal here: ${String(e?.message ?? e)}`;
+            this.error = this.watchError;
+            cx.notify();
+          }
+          return;
+        }
+        if (this.watchGen !== gen) return;
+        if (this.watchError) {
+          if (this.error === this.watchError) this.error = null;
+          this.watchError = null;
+          cx.notify();
+        }
+        this.pokeScreen?.();
+        this.wakeActivity();
+      }
+    });
+  }
+
+  // Waits for the next sign of activity: the agent's output or status, its log growing,
+  // a task row opened.
+  waitActivity() {
+    return new Promise((r) => (this.activity ??= []).push(r));
+  }
+
+  wakeActivity() {
+    const waiting = this.activity ?? [];
+    this.activity = [];
+    for (const r of waiting) r();
+  }
+
+  // Wakes waitActivity whenever a folder on this machine changes (a task's output),
+  // once per folder.
+  wakeOnChange(dir) {
+    if (!dir || this.dirWatches?.[dir] || !this.ecx) return;
+    (this.dirWatches ??= {})[dir] = true;
+    this.ecx.spawn(async () => {
+      try { for (;;) { await watchFolder(dir); this.wakeActivity(); } } catch {}
+      delete this.dirWatches[dir];
+    });
+  }
+
+  // The terminal's text through the core (no hc process), shaped like hc read's
+  // result; null when it fails or takes longer than READ_DEADLINE.
+  readScreen(term, lines) {
+    return new Promise((resolve) => {
+      let done = false;
+      const end = (v) => { if (!done) { done = true; resolve(v); } };
+      this.ecx?.timer.after(READ_DEADLINE, () => end(null));
+      herdrApi.readTerminal(term, lines ? { lines } : undefined).then((r) => end(r ? { stdout: r.text ?? "" } : null), () => end(null));
+    });
   }
 
   // ushi-naruse: the cursor goes to the message box when this chat becomes the one in
@@ -411,16 +518,25 @@ export default class Chat extends View {
   }
 
   // Debug trace of what the chat draws (vanishing replies, #32): on while the file
-  // data/ushi-naruse/trace-on exists; each change of the drawn rows goes to
-  // data/ushi-naruse/trace-<chat>.log (the last 4000 lines).
-  traceCheck() {
+  // data/ushi-naruse/trace-on exists (watched); each change of the drawn rows goes to
+  // data/ushi-naruse/trace-<chat>.log (the last 4000 lines), written at most every 2 s.
+  watchTrace(cx) {
     const dir = `${appHome()}/${CACHE}`;
-    (WINDOWS ? fs.exists(`${dir}/trace-on`) : exec("test", ["-e", `${dir}/trace-on`]).then((r) => r.code === 0))
-      .then((on) => { this.tracing = on; }).catch(() => {});
+    const look = () => fs.exists(`${dir}/trace-on`).then((on) => { this.tracing = on; }).catch(() => {});
+    look();
+    cx.spawn(async () => {
+      for (;;) {
+        try { await watchFolder(dir); } catch { return; }
+        look();
+      }
+    });
+  }
+
+  writeTrace() {
     if (!this.traceDirty) return;
     this.traceDirty = false;
     const name = String(this.termId ?? this.term ?? "chat").replace(/[^\w-]/g, "_");
-    fs.writeFile(`${dir}/trace-${name}.log`, this.traceLines.join("\n") + "\n").catch(() => {});
+    return fs.writeFile(`${appHome()}/${CACHE}/trace-${name}.log`, this.traceLines.join("\n") + "\n").catch(() => {});
   }
 
   trace(shown, live) {
@@ -444,6 +560,7 @@ export default class Chat extends View {
     (this.traceLines ??= []).push(`${stamp} entries=${this.t?.entries.length ?? 0} stream=${this.stream ? "yes" : "no"}`, ...lines.map((l) => `   ${l}`));
     if (this.traceLines.length > 4000) this.traceLines.splice(0, this.traceLines.length - 4000);
     this.traceDirty = true;
+    this.pokeTrace?.();
   }
 
   // ushi-naruse: keeps the agent's ushi.chat label on this chat's pane. The app can
@@ -578,70 +695,136 @@ export default class Chat extends View {
     });
   }
 
-  // While the agent works: the reply it's writing, read off its terminal a few
-  // times a second, until the log has it.
-  follow(kind, cx) {
-    const loop = (this.streamLoop = { beat: Date.now() });
-    // Nothing live yet: a reply's lines seen in parts join only within this run, not
-    // onto the last turn's.
-    if (!this.stream) this.streamRaw = null;
-    cx.spawn(async (cx) => {
-      while (this.streamLoop === loop && this.terminal()?.status === "working") {
-        loop.beat = Date.now();
-        // --lines only here: herdr-core reads a working agent's screen as is (it
-        // scrolls only an idle one, see check()).
-        const r = await hc(["read", this.term, "--lines", "80"]).catch(() => null);
-        // A read slower than 10 s gets a new loop started (check(), render): this one's
-        // screen is then stale, and the new loop owns the live reply.
-        if (this.streamLoop !== loop) break;
-        let now = r ? live(r.stdout, kind) : null;
-        // Claude Code's spinner word ("Galloping"), yours if its spinnerVerbs setting
-        // says so: drawn on the working line.
-        const verb = r && kind === "claude" ? spinnerVerb(r.stdout) : null;
-        if (verb !== this.verb && (verb || !r)) { this.verb = verb; cx.notify(); }
-        // ushi-naruse: a reply taller than the screen is seen in parts (no scrollback):
-        // the part on screen joins what the chat had; without an overlap, it keeps that,
-        // rather than show less (your message dropped back into view, R15).
-        if (now?.continued) {
-          const joined = this.streamRaw ? joinLines(this.streamRaw, now.raw) : null;
-          now = joined ? { kind: "text", text: textFromRaw(joined), raw: joined }
-            : this.stream ? { kind: "text", text: this.stream, raw: this.streamRaw } : null;
-        }
-        if (now?.raw) this.streamRaw = now.raw;
-        const text = now?.kind === "text" ? now.text : null;
-        // Between steps the screen can show nothing new, or only text the chat
-        // already has: keep the last command's card rather than drop it and
-        // bring one back (the page would jump). New reply text replaces it.
-        const fresh = text && !this.seen(text);
-        const run = now?.kind === "run" ? now : fresh ? null : this.running;
-        // ushi-naruse: a reply the log doesn't have yet stays while a command runs under
-        // it (the screen moves on before the log is written).
-        const shown = text ?? (this.stream && !this.seen(this.stream) ? this.stream : null);
-        if (shown !== this.stream || JSON.stringify(run) !== JSON.stringify(this.running)) {
-          this.streamShown(); // a reply now logged takes over its live copy's id
-          this.stream = shown; this.running = run; this.streamAt = Date.now(); cx.notify();
-        }
-        await cx.sleep(350);
-      }
-      if (this.streamLoop === loop) this.streamLoop = null;
-      // A prompt is up (blocked): the reply that led to it stays, as the log often
-      // hasn't got it yet; the running card goes, the prompt box shows the call. Once
-      // the agent works again, a new loop (started from render) takes over.
-      if (!this.streamLoop && this.terminal()?.status === "blocked") {
-        if (this.running || this.verb) { this.running = null; this.verb = null; cx.notify(); }
-        while (!this.streamLoop && this.terminal()?.status === "blocked") await cx.sleep(350);
-        if (this.streamLoop) return;
-      }
-      // ushi-naruse: the last reply stays until the log has it (a few seconds at most).
-      for (let i = 0; i < 15 && !this.streamLoop && this.stream && !this.seen(this.stream); i++) await cx.sleep(350);
-      if (this.streamLoop) return;
-      this.streamShown();
-      this.stream = null;
-      this.streamRaw = null;
-      this.running = null;
-      this.verb = null;
+  // While the agent works: the reply it's writing, read off its terminal each time it
+  // prints (readScreenNow), until the log has it.
+  async readLive(kind, cx) {
+    // --lines only here: herdr-core reads a working agent's screen as is (it
+    // scrolls only an idle one).
+    const r = await this.readScreen(this.term, 80);
+    if (this.terminal()?.status !== "working") return;
+    let now = r ? live(r.stdout, kind) : null;
+    // Claude Code's spinner word ("Galloping"), yours if its spinnerVerbs setting
+    // says so: drawn on the working line.
+    const verb = r && kind === "claude" ? spinnerVerb(r.stdout) : null;
+    if (verb !== this.verb && (verb || !r)) { this.verb = verb; cx.notify(); }
+    // ushi-naruse: a reply taller than the screen is seen in parts (no scrollback):
+    // the part on screen joins what the chat had; without an overlap, it keeps that,
+    // rather than show less (your message dropped back into view, R15).
+    if (now?.continued) {
+      const joined = this.streamRaw ? joinLines(this.streamRaw, now.raw) : null;
+      now = joined ? { kind: "text", text: textFromRaw(joined), raw: joined }
+        : this.stream ? { kind: "text", text: this.stream, raw: this.streamRaw } : null;
+    }
+    if (now?.raw) this.streamRaw = now.raw;
+    const text = now?.kind === "text" ? now.text : null;
+    // Between steps the screen can show nothing new, or only text the chat
+    // already has: keep the last command's card rather than drop it and
+    // bring one back (the page would jump). New reply text replaces it.
+    const fresh = text && !this.seen(text);
+    const run = now?.kind === "run" ? now : fresh ? null : this.running;
+    // ushi-naruse: a reply the log doesn't have yet stays while a command runs under
+    // it (the screen moves on before the log is written).
+    const shown = text ?? (this.stream && !this.seen(this.stream) ? this.stream : null);
+    if (shown !== this.stream || JSON.stringify(run) !== JSON.stringify(this.running)) {
+      this.streamShown(); // a reply now logged takes over its live copy's id
+      this.stream = shown; this.running = run; this.streamAt = Date.now(); cx.notify();
+    }
+  }
+
+  // The agent's status moved (check): the live reply starts, pauses or ends, and the
+  // screen is read for what the new state shows.
+  statusChanged(was, now, cx) {
+    this.locateDue = true;
+    if (now === "working") {
+      this.streamEnding = null;
+      // Nothing live yet: a reply's lines seen in parts join only within this turn.
+      if (!this.stream) this.streamRaw = null;
+    } else if (now === "blocked") {
+      // A prompt is up: the reply that led to it stays (the log often hasn't got it
+      // yet); the running card goes, the prompt box shows the call.
+      if (this.running || this.verb) { this.running = null; this.verb = null; cx.notify(); }
+    } else if (this.stream || this.running || this.verb) {
+      this.endStream(cx);
+    }
+    this.pokeScreen?.();
+  }
+
+  // ushi-naruse: the last reply stays until the log has it, for 5 s at most (one
+  // deadline; the log reader drops it sooner, once it's there).
+  endStream(cx) {
+    if (!this.stream || this.seen(this.stream)) return this.dropStream(cx);
+    const at = (this.streamEnding = Date.now());
+    cx.timer.after(5250, (cx) => { if (this.streamEnding === at) this.dropStream(cx); });
+  }
+
+  dropStream(cx) {
+    this.streamEnding = null;
+    this.streamShown();
+    this.stream = null;
+    this.streamRaw = null;
+    this.running = null;
+    this.verb = null;
+    cx.notify();
+  }
+
+  // One look at the screen, for what the agent's state shows: the live reply while it
+  // works; its question while it's blocked (or before it reports, trusting a folder);
+  // a menu it opened and Claude's suggestion while it waits; an open panel. Run by
+  // pokeScreen (lib/latest.js): one read at a time, and one more if output came during it.
+  async readScreenNow(cx) {
+    if (!this.term || this.dialog) return;
+    if (this.panel) return this.readPanel(this.panel, cx);
+    const term = this.terminal();
+    const kind = agentKind(term);
+    if (kind && term?.status === "working") return this.readLive(kind, cx);
+    // Questions only the terminal shows: a permission prompt, or one asked
+    // before the agent reports anything (trusting a new folder). An agent that
+    // already reports a status has started: until its log loads, its screen
+    // is the conversation, and a numbered list there isn't a question.
+    const started = ["working", "idle", "done"].includes(term?.status);
+    if (term?.status === "blocked" || (term && !this.t && term.state === "live" && !started)) {
+      this.idleAsk = null;
+      const now = this.answering ? null : await this.readAsk(this.term);
+      if (now === null || this.answering || now === this.screen) return;
+      this.screen = now;
+      this.trustFolder();
+      this.cacheShown(cx);
       cx.notify();
-    });
+      return;
+    }
+    if (!["idle", "done"].includes(term?.status)) return;
+    // A menu the agent opens on its own once a turn ends (an offer, a setup form)
+    // doesn't report "blocked": only the screen shows it. The screen only, never
+    // --lines: herdr-core reads an idle full-screen app's history by scrolling it
+    // with the wheel and holds the person's keys until it has scrolled back
+    // (stitch.rs). Claude Code's fullscreen renderer is one: typing came through in
+    // ~1 s bursts (2026-11-28).
+    const menu = Boolean(this.t) && !this.panelLive();
+    const suggest = this.suggesting(term, kind);
+    if (!menu && !suggest) return;
+    const screen = await this.readAsk(this.term);
+    if (screen === null || this.answering) return;
+    if (menu) {
+      const ask = menuAtBottom(screen);
+      if (ask || this.idleAsk) {
+        if (!ask && this.error === ASK_FIRST) this.error = null;
+        this.idleAsk = ask;
+        this.screen = ask ? screen : null;
+        cx.notify();
+      }
+    }
+    if (suggest && this.suggesting(this.terminal(), kind)) {
+      const line = screen.split("\n").reverse().find((l) => /^❯[\s\u00a0]/.test(l) || l === "❯");
+      const text = (line ?? "").replace(/^❯[\s\u00a0]*/, "").trim();
+      const next = text && !/^Try ".*"$/.test(text) ? text : null;
+      if (next !== this.suggestion) { this.suggestion = next; cx.notify(); }
+    }
+  }
+
+  // ushi-naruse: whether Claude's suggested next message is worth reading: Claude
+  // waits and the message box is empty.
+  suggesting(term, kind) {
+    return kind === "claude" && (term?.status === "idle" || term?.status === "done") && !this.dialog && !this.input.value().trim();
   }
 
   // Copies text and shows a ✓ on the button `id` for a moment.
@@ -1177,7 +1360,7 @@ export default class Chat extends View {
   readMode(cx) {
     if (this.current().kind !== "claude") return;
     cx.spawn(async (cx) => {
-      const r = await hc(["read", this.term]).catch(() => null);
+      const r = await this.readScreen(this.term);
       if (r) { this.mode = { id: modeOf(r.stdout), logged: this.t?.mode }; cx.notify(); }
     });
   }
@@ -1202,13 +1385,13 @@ export default class Chat extends View {
         await hc(["send", term, "/permissions"]);
         for (let i = 0; i < 15; i++) {
           await sleep(0.3);
-          const row = numberedRow((await hc(["read", term])).stdout, mode.match);
+          const row = numberedRow(((await this.readScreen(term))?.stdout ?? ""), mode.match);
           if (!row) continue;
           await hc(["keys", term, row]);
           // Its own confirmation, if this Codex asks one; none means it's applied.
           if (mode.id === "full") for (let j = 0; j < 10; j++) {
             await sleep(0.3);
-            const yes = fullAccessYes((await hc(["read", term])).stdout);
+            const yes = fullAccessYes(((await this.readScreen(term))?.stdout ?? ""));
             if (yes) { await hc(["keys", term, yes]); break; }
           }
           return cx.notify();
@@ -1219,7 +1402,7 @@ export default class Chat extends View {
         return cx.notify();
       }
       for (let i = 0; i < 6; i++) {
-        const screen = (await hc(["read", this.term])).stdout;
+        const screen = ((await this.readScreen(this.term))?.stdout ?? "");
         if (modeOf(screen) === mode.id) break;
         await hc(["keys", this.term, "shift+tab"]);
         await sleep(0.35);
@@ -1369,7 +1552,7 @@ export default class Chat extends View {
         return cx.notify();
       }
       if (card === "status") {
-        const screen = (await hc(["read", this.term])).stdout;
+        const screen = ((await this.readScreen(this.term))?.stdout ?? "");
         const { cat, model, effort } = this.current();
         Object.assign(e, {
           rows: [
@@ -1466,23 +1649,39 @@ export default class Chat extends View {
   openPanel(command, cx, maybe = false) {
     const panel = { command, screen: "", q: null, seen: false, gone: 0, maybe, at: Date.now() };
     this.panel = panel;
-    cx.spawn(async (cx) => {
-      while (this.panel === panel) {
-        await cx.sleep(400);
-        if (this.panel !== panel) break;
-        const r = await hc(["read", this.term]).catch(() => null);
-        const screen = r?.stdout ?? "";
-        const tail = screen.split("\n").slice(-30).join("\n");
-        const open = DIALOG.test(tail);
-        if (open) { panel.seen = true; panel.gone = 0; if (panel.closing && Date.now() - panel.closing > 1500) panel.closing = null; }
-        else panel.gone++;
-        // Closed once its hints go away, or never opened (the command just ran).
-        if ((panel.seen && panel.gone >= (panel.closing ? 1 : 2)) || (!panel.seen && Date.now() - panel.at > (maybe ? 2500 : 6000))) { this.panel = null; cx.notify(); break; }
-        panel.screen = screen;
-        panel.q = open ? this.asked(parsePrompt(tail, this.agentKind())) : null;
-        cx.notify();
-      }
+    this.panelDeadline(panel, cx);
+    this.pokeScreen?.();
+  }
+
+  // A panel that never showed (the command just ran) closes this long after it was
+  // opened or last given keys: one timer, set again if keys moved its start.
+  panelDeadline(panel, cx) {
+    const limit = panel.maybe ? 2500 : 6000;
+    cx.timer.after(Math.max(1, limit - (Date.now() - panel.at)), (cx) => {
+      if (this.panel !== panel || panel.seen) return;
+      if (Date.now() - panel.at < limit) return this.panelDeadline(panel, cx);
+      this.panel = null;
+      cx.notify();
     });
+  }
+
+  // One look at the panel's screen, after the terminal printed (readScreenNow).
+  async readPanel(panel, cx) {
+    const r = await this.readScreen(this.term);
+    if (this.panel !== panel) return;
+    const screen = r?.stdout ?? "";
+    const tail = screen.split("\n").slice(-30).join("\n");
+    const open = DIALOG.test(tail);
+    if (open) { panel.seen = true; panel.gone = 0; if (panel.closing && Date.now() - panel.closing > 1500) panel.closing = null; }
+    else panel.gone++;
+    // Closed once its hints go away (twice, unless Esc closed it).
+    if (panel.seen && panel.gone >= (panel.closing ? 1 : 2)) { this.panel = null; cx.notify(); return; }
+    // Gone once: a second look in a moment confirms it (one timer, as the screen may
+    // print nothing more).
+    if (panel.seen && !open) cx.timer.after(400, () => this.pokeScreen?.());
+    panel.screen = screen;
+    panel.q = open ? this.asked(parsePrompt(tail, this.agentKind())) : null;
+    cx.notify();
   }
 
   panelKeys(...keys) {
@@ -1599,25 +1798,9 @@ export default class Chat extends View {
   }
 
   // ushi-naruse: Claude Code's suggested next message, which it draws only in its own
-  // input line (never logged). Read from the screen while the agent waits and the
-  // message box is empty; its "Try …" hints for a new session are not suggestions.
-  // Plain text can't tell it from text typed into the terminal itself.
-  readSuggestion(term, kind, cx) {
-    const waiting = kind === "claude" && (term?.status === "idle" || term?.status === "done");
-    if (!waiting || this.dialog) { if (this.suggestion) { this.suggestion = null; cx.notify(); } return; }
-    if (this.input.value().trim() || this.readingSuggestion) return;
-    this.readingSuggestion = true;
-    cx.spawn(async (cx) => {
-      try {
-        const r = await hc(["read", this.term]).catch(() => null);
-        const line = (r?.stdout ?? "").split("\n").reverse().find((l) => /^❯[\s\u00a0]/.test(l) || l === "❯");
-        const text = (line ?? "").replace(/^❯[\s\u00a0]*/, "").trim();
-        const next = text && !/^Try ".*"$/.test(text) ? text : null;
-        if (next !== this.suggestion) { this.suggestion = next; cx.notify(); }
-      } finally { this.readingSuggestion = false; }
-    });
-  }
-
+  // input line (never logged): read from the screen while the agent waits and the
+  // message box is empty (readScreenNow); its "Try …" hints for a new session are not
+  // suggestions. Plain text can't tell it from text typed into the terminal itself.
   acceptSuggestion(cx) {
     if (!this.suggestion) return;
     this.input.set_value(this.suggestion);
@@ -1628,43 +1811,43 @@ export default class Chat extends View {
     cx.notify();
   }
 
+  // Runs on every change the chat waits for (listen): which terminal is its agent,
+  // its pane, its status; what the agent's state needs read happens in readScreenNow.
   check(cx) {
-    this.checked = Date.now();
+    if (!EVENTS) return;
     this.resolveTerm();
     this.mapTerm(cx);
     const term = this.terminal();
     const mine = this.myPane();
     if (mine) this.pane = mine.pane;
     this.fixOwner(term, mine);
-    this.traceCheck();
     this.keepAway();
     if (this.hideAtStart && mine && term?.state === "live") {
       this.hideAtStart = false;
       if (!this.termHidden(mine)) this.hideTerminal(mine, cx);
     }
     const kind = agentKind(term);
-    this.readSuggestion(term, kind, cx);
     this.loadCmds(term, kind, cx);
-    // A loop that went quiet has stopped (a reload of the mod ends its tasks
-    // but keeps the chat): start it again rather than freeze the chat.
-    const quiet = (since, ms) => Date.now() - (since ?? 0) > ms;
-    if (kind && term?.status === "working" && (!this.streamLoop || quiet(this.streamLoop.beat, 10000))) this.follow(kind, cx);
-    // A live reply whose loop is gone (a reload mid-turn ends the task, keeps the
-    // chat) would stay forever: drop it once the agent has stopped a while.
-    else if (this.stream && !["working", "blocked"].includes(term?.status) && (!this.streamLoop || quiet(this.streamLoop.beat, 10000)) && quiet(this.streamAt, 6000)) {
-      this.streamShown();
-      this.stream = null; this.streamRaw = null; this.running = null;
-      cx.notify();
+    // A watch refused for want of a pane is tried again once the agent has one here.
+    if (this.watchError && panes().some((p) => p.terminal === this.term)) this.watchRetry = true;
+    this.followTerm(cx);
+    const status = term?.status ?? null;
+    if (status !== this.lastStatus || term?.turn !== this.lastTurn) {
+      const was = this.lastStatus;
+      this.lastStatus = status;
+      this.lastTurn = term?.turn;
+      this.statusChanged(was, status, cx);
+      this.wakeActivity();
     }
-    // After the machine slept, timers wake in any order: the log reader gets its 60 s
-    // before it's taken for stopped.
-    if (this.lastCheck && Date.now() - this.lastCheck > 10000) this.beat = Date.now();
-    this.lastCheck = Date.now();
-    if (this.file && kind && quiet(this.beat, 60000)) this.start(this.file, machineOf(this.term), kind, cx);
+    // A log read stuck for a minute (a machine gone quiet mid-read): start the reader again.
+    const quiet = (since, ms) => Date.now() - (since ?? 0) > ms;
+    if (this.file && kind && this.readingSince && quiet(this.readingSince, 60000)) this.start(this.file, machineOf(this.term), kind, cx);
     if (this.locating && quiet(this.locating, 60000)) this.locating = null;
+    // Which log the agent writes: asked when its process changes, when its status
+    // moves (a /clear or /resume starts another log), and until one is found.
     const sig = term && kind ? `${kind}:${term.foreground?.pid}` : null;
-    this.ticks++;
-    if (sig && !this.locating && (sig !== this.sig || this.ticks % 3 === 0 || !this.file)) {
+    if (sig && !this.locating && (sig !== this.sig || this.locateDue || !this.file)) {
+      this.locateDue = false;
       this.locating = Date.now();
       cx.spawn(async (cx) => {
         try {
@@ -1682,44 +1865,16 @@ export default class Chat extends View {
       });
     }
     if (kind) this.loadCatalog(kind, machineOf(this.term), cx);
-
-    // Questions only the terminal shows: a permission prompt, or one asked
-    // before the agent reports anything (trusting a new folder). An agent that
-    // already reports a status has started: until its log loads, its screen
-    // is the conversation, and a numbered list there isn't a question.
+    // Off what the screen is read for: what it showed goes.
     const started = ["working", "idle", "done"].includes(term?.status);
-    if (term?.status === "blocked" || (term && !this.t && term.state === "live" && !started)) {
-      this.idleAsk = null;
-      cx.spawn(async (cx) => {
-        const now = await this.readAsk(this.term);
-        if (now === null || this.answering) return;
-        this.screen = now;
-        this.trustFolder();
-        this.cacheShown(cx);
-        cx.notify();
-      });
-    } else if (this.t && ["idle", "done"].includes(term?.status) && !this.panelLive()) {
-      // A menu the agent opens on its own once a turn ends (an offer, a setup
-      // form) doesn't report "blocked": only the screen shows it.
-      // The screen only, never --lines: herdr-core reads an idle full-screen
-      // app's history by scrolling it with the wheel and holds the person's
-      // keys until it has scrolled back (stitch.rs). Claude Code's fullscreen
-      // renderer is one: typing came through in ~1 s bursts (2026-11-28).
-      cx.spawn(async (cx) => {
-        const screen = await this.readAsk(this.term);
-        if (screen === null || this.answering) return;
-        const ask = menuAtBottom(screen);
-        if (!ask && !this.idleAsk) return;
-        if (!ask && this.error === ASK_FIRST) this.error = null;
-        this.idleAsk = ask;
-        this.screen = ask ? screen : null;
-        cx.notify();
-      });
-    } else if (this.screen) {
+    const asking = term?.status === "blocked" || (term && !this.t && term.state === "live" && !started)
+      || (this.t && ["idle", "done"].includes(term?.status) && !this.panelLive());
+    if (!asking && this.screen) {
       this.screen = null;
       this.idleAsk = null;
       cx.notify();
     }
+    if (this.suggestion && !this.suggesting(term, kind)) { this.suggestion = null; cx.notify(); }
   }
 
   // The folder was picked in the New chat form, so trusting it is already
@@ -1740,30 +1895,9 @@ export default class Chat extends View {
   // to another terminal meanwhile).
   async readAsk(term) {
     const seq = (this.screenSeq = (this.screenSeq ?? 0) + 1);
-    const r = await hc(["read", term]).catch(() => null);
+    const r = await this.readScreen(term);
     if (!r || seq !== this.screenSeq || term !== this.term) return null;
     return r.stdout.replace(/\s+$/, "");
-  }
-
-  // While the agent is blocked, its question is read every 350 ms (check() reads every
-  // 2 s): a new prompt, or one answered in the terminal itself, shows within a moment.
-  // Started from render on the change to "blocked"; a loop a reload stopped restarts.
-  askWatch(cx) {
-    if (this.terminal()?.status !== "blocked" || (this.askLoop && Date.now() - this.askLoop.beat < 5000)) return;
-    const loop = (this.askLoop = { beat: Date.now() });
-    cx.spawn(async (cx) => {
-      while (this.askLoop === loop && this.terminal()?.status === "blocked") {
-        loop.beat = Date.now();
-        const now = this.answering ? null : await this.readAsk(this.term);
-        if (now !== null && now !== this.screen && !this.answering && this.askLoop === loop) {
-          this.screen = now;
-          this.trustFolder();
-          cx.notify();
-        }
-        await cx.sleep(350);
-      }
-      if (this.askLoop === loop) this.askLoop = null;
-    });
   }
 
   // Reads the session log into a new transcript. The chat keeps showing the one it has
@@ -1793,10 +1927,10 @@ export default class Chat extends View {
     this.followTasks(gen, on, cx);
     const tail = new Tail(file, on, this.window ?? TAIL_BYTES);
     const dir = file.slice(0, Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")));
-    this.beat = Date.now();
     cx.spawn(async (cx) => {
+      let readAt = 0;
       while (gen === this.gen) {
-        this.beat = Date.now();
+        readAt = this.readingSince = Date.now();
         try {
           const lines = await tail.read();
           if (gen !== this.gen) return;
@@ -1810,36 +1944,49 @@ export default class Chat extends View {
             this.cacheShown(cx);
             this.nameSpace();
             this.nameTab();
+            // The last reply, kept until logged (endStream): logged now.
+            if (this.streamEnding && this.seen(this.stream)) this.dropStream(cx);
             cx.notify();
+            this.wakeActivity();
           }
           if (this.error) { this.error = null; cx.notify(); }
         } catch (e) {
           this.error = String(e?.message ?? e);
           cx.notify();
         }
-        const busy = this.tasksBusy;
-        if (on) await sleep(cx, 1500);
-        else {
-          const w = (this.watches[dir] ??= watchFolder(dir).catch(() => sleep(cx, 3000)).finally(() => {
+        this.readingSince = null;
+        // Read again when it may have grown: here, when its folder changes; on another
+        // machine (no watch there), after the agent's output or status, 1.5 s apart.
+        // A watch refused (Herdr's limit) waits for activity too.
+        if (on) {
+          await this.waitActivity();
+          await pace(cx, readAt, 1500);
+        } else {
+          const w = (this.watches[dir] ??= watchFolder(dir).catch(() => this.waitActivity()).finally(() => {
             if (this.watches[dir] === w) delete this.watches[dir];
           }));
-          await Promise.race([w, sleep(cx, busy ? 2000 : 15000)]);
+          await w;
         }
       }
     });
   }
 
-  // ushi-naruse (spec 009): subagents' and scripts' progress, every 2 s, in a loop of
-  // its own: reading several (on another machine, an ssh round trip each) used to hold
-  // up the conversation's own log, read in the same loop.
+  // ushi-naruse (spec 009): subagents' and scripts' progress, in a loop of its own:
+  // reading several (on another machine, an ssh round trip each) used to hold up the
+  // conversation's own log, read in the same loop. Read again after activity (the
+  // agent's output or status, its log, a task's output folder here, a row opened),
+  // 2 s apart at most.
   followTasks(gen, on, cx) {
     cx.spawn(async (cx) => {
+      let at = 0;
       while (gen === this.gen) {
+        at = Date.now();
         const busy = await this.readTasks(on).catch(() => false);
         if (gen !== this.gen) return;
         this.tasksBusy = busy;
         if (busy) cx.notify();
-        await sleep(cx, 2000);
+        await this.waitActivity();
+        await pace(cx, at, 2000);
       }
     });
   }
@@ -1860,11 +2007,13 @@ export default class Chat extends View {
         const agent = i.name === "Agent" || i.name === "Task";
         if (agent && (i.bg ? i.bg.status === "running" : i.result === null && working)) {
           busy = true;
+          if (!on) this.wakeOnChange(dir);
           jobs.push(this.followSubagent(i, dir, on));
         }
         if (i.bg?.kind !== "shell" || !i.bg.output) continue;
         if (i.bg.status === "running") {
           busy = true;
+          if (!on) this.wakeOnChange(i.bg.output.replace(/[\\/][^\\/]*$/, ""));
           jobs.push(this.readOutput(i, on));
         } else if (this.open.has(e.key) && !this.outputs[i.id]?.final) {
           jobs.push(this.readOutput(i, on).then(() => { if (this.outputs[i.id]) this.outputs[i.id].final = true; }));
@@ -1974,7 +2123,7 @@ export default class Chat extends View {
           .when(Boolean(command), (el) => el.child(button(`sd-copy-${item.id}`, "Copy", shell ? "Copy the command" : "Copy the agent's prompt",
             (_e, cx) => copy(command, cx))))
           .child(button(`sd-show-${item.id}`, "Show in chat", "Close this and open its row in the chat",
-            (_e, cx) => { this.open.add(key); this.seek = key; close(cx); }))
+            (_e, cx) => { this.open.add(key); this.seek = key; this.wakeActivity(); close(cx); }))
           .when(!stopping, (el) => el.child(button(`sd-stop-${item.id}`, "Stop", "Asks Claude to stop it",
             (_e, cx) => { this.stopTask(item, cx); cx.notify(); }, true))));
     };
@@ -2024,7 +2173,7 @@ export default class Chat extends View {
       .children(list.slice(0, 3).map(({ item, key }) => h_flex().min_w(0).items_center().rounded(8).bg(t.surface)
         .child(h_flex().id(`bg-${item.id}`).min_w(0).gap(6).pl(8).pr(4).py(3).rounded(8).cursor_pointer().hover((s) => s.bg(t.hover))
           .tooltip("Show it in the chat")
-          .on_click((_e, cx) => { this.open.add(key); this.seek = key; cx.notify(); })
+          .on_click((_e, cx) => { this.open.add(key); this.seek = key; this.wakeActivity(); cx.notify(); })
           .child(div().flex_none().text_color(t.working).frames(SPINNER, 90))
           .child(div().flex_none().text_color(t.dim).child(item.bg.kind === "agent" ? "agent" : "script"))
           .child(div().min_w(0).truncate().child(item.summary || item.name))
@@ -3153,7 +3302,7 @@ export default class Chat extends View {
       .child(h_flex().id(`tg-${e.key}`).gap(6).items_center().cursor_pointer().text_size(tsz(TOOL_TEXT)).text_color(t.dim)
         .on_mouse_down("right", (ev, cx) => this.openMenu(ev, { kind: "tools", items: e.items }, cx))
         .hover((s) => s.text_color(t.muted))
-        .on_click((_ev, cx) => { open ? this.open.delete(e.key) : this.open.add(e.key); cx.notify(); })
+        .on_click((_ev, cx) => { open ? this.open.delete(e.key) : this.open.add(e.key); this.wakeActivity(); cx.notify(); })
         .child(div().w(10).flex_none().child(open ? "▾" : "▸"))
         .child(div().flex_shrink_1().min_w(0).truncate().child(label))
         .when(e.items.some((i) => i.bg), (el) => el.child(div().flex_none().px(5).rounded(4).border_1().border_color(t.border).text_color(t.dim).child("background")))
@@ -3676,7 +3825,7 @@ export default class Chat extends View {
     this.queueTyping = null;
     cx.notify();
     cx.spawn(async (cx) => {
-      const read = async () => (await hc(["read", term]).catch(() => null))?.stdout ?? "";
+      const read = async () => (await this.readScreen(term))?.stdout ?? "";
       const press = async (keys) => { await hc(["keys", term, ...keys]).catch(() => null); await cx.sleep(300); };
       let back = false, sent = false;
       for (let i = 0; i < 2 * e.asks.questions.length + 3; i++) {
@@ -3964,22 +4113,12 @@ export default class Chat extends View {
       cx.timer.after(1, (cx) => { const mine = this.myPane(); if (mine && !this.termHidden(mine)) this.hideTerminal(mine, cx); });
     }
     if (term) this.keepAway();
-    if (cx && term?.status === "blocked" && (!this.askLoop || Date.now() - this.askLoop.beat > 5000)) cx.timer.after(1, (cx) => this.askWatch(cx));
-    // The live reply follows from the moment the agent works (check() alone would take
-    // up to 2 s: a turn's first lines went unstreamed). A placeholder loop keeps this
-    // from firing again before follow() starts.
-    const working = term?.status === "working" ? agentKind(term) : null;
-    if (cx && working && (!this.streamLoop || Date.now() - this.streamLoop.beat > 10000)) {
-      this.streamLoop = { beat: Date.now() };
-      cx.timer.after(1, (cx) => this.follow(working, cx));
-    }
-    // The 2-second check stopped too (see check): start it again.
-    if (this.term && cx && Date.now() - (this.checked ?? 0) > 10000) {
-      this.checked = Date.now();
-      try { this.checkTimer?.cancel(); } catch {}
-      this.checkTimer = cx.timer.every(2000, (cx) => this.check(cx));
-    }
     this.publishHead(cx);
+    // herdr-mods spec 039 D1: the chat follows events the herdr-app fork has.
+    if (!EVENTS) {
+      return v_flex().id("root").size_full().bg(t.background).items_center().justify_center().text_color(t.dim)
+        .child("This chat needs the herdr-app fork (watchTerminal, nextChange, readTerminal).");
+    }
     if (!this.dialog && !this.term) {
       return v_flex().id("root").size_full().bg(t.background).items_center().justify_center().text_color(t.dim)
         .child(`No agent here. Press ${shortcut("N")} for a new chat.`);

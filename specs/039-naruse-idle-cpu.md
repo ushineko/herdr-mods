@@ -66,12 +66,35 @@ read in flight. Events that arrive during a read are combined into one more read
 after it. A busy agent then costs one read after another, never a pile-up. This is
 a small pure helper, `lib/latest.js` (R2).
 
-**Restart after a mod reload.** A reload ends the copy's tasks but keeps the chat.
-Each loop records a module-level load token (a `Symbol` made when the module is
-evaluated). If render sees that the token differs from the current module's, it
-starts the loops again, once. That replaces the 10 s and 60 s "quiet" checks and
-the render watchdog. R0 confirms that a reload evaluates the module again and keeps
-the instance.
+**After a mod reload.** A reload evaluates the module again and builds a new
+instance from its constructor (herdr-shell `watch.rs` `reload`), and the old build's
+tasks stop. The constructor starts the event loops (`listen`), so no load token
+is needed (R0, 2026-12-21). The render watchdog and the 10 s and 60 s "quiet"
+checks are gone. A log read stuck for a minute is restarted at the next event.
+
+**As built (2026-12-21):**
+- `listen` runs one task per copy: a `nextChange(CHANGE_KEYS)` loop calls
+  `focusInput` and `check`.
+- `followTerm` runs a `watchTerminal` loop for the agent's terminal, and pokes
+  `readScreenNow` (`latest`) and `wakeActivity`.
+- `readScreenNow` picks its read by the agent's state:
+  - `readLive` while it works;
+  - the question while it's blocked;
+  - the idle menu and the suggestion while it waits;
+  - `readPanel` while a panel is open.
+- `statusChanged` and `endStream` keep the last reply until it is logged, with a
+  5.25 s deadline.
+- The log reader waits on `watchFolder` (local), or on activity paced 1.5 s apart
+  (remote).
+- `followTasks` waits on activity paced 2 s apart, plus `wakeOnChange` for local
+  task folders and opened rows.
+- `watchTrace` uses `watchFolder`; trace writes go through `latest`, 2 s apart.
+- Screen reads use `readTerminal` (`readScreen`, with a 10 s deadline).
+
+Fork follow-ups the measurements needed:
+- `nextChange(keys)`, with pane scrolls under `"panes.scroll"`;
+- `watchTerminal` waking only when the screen's text changed (idle agents redraw
+  the same text all the time).
 
 ## Requirements
 
@@ -106,7 +129,7 @@ the instance.
 
 ## Acceptance criteria
 
-- [ ] AC1 R0 numbers (before) are in the validation report.
+- [x] AC1 R0 numbers (before) are in the validation report.
 - [ ] AC2 `tests/latest.test.js` covers `latest`:
   - one poke runs once;
   - pokes during a run cause exactly one more run;
@@ -117,11 +140,20 @@ the instance.
   `tools/test-windows.sh` on win-vm.
 - [ ] AC3 `grep -nE 'timer\.every|cx\.sleep|await sleep' mods/ushi-naruse/` finds
   nothing, or only one-shot uses with a comment naming their deadline (D2).
-- [ ] AC4 `herdr-app check` passes for ushi-naruse after `./install.sh`, and
+- [x] AC4 `herdr-app check` passes for ushi-naruse after `./install.sh`, and
   `herdr-app status` shows no errors.
-- [ ] AC5 With all chats idle on mac-laptop, ushi-naruse costs at most 1 point of
-  app CPU against the no-op stub. The app starts no processes in 60 s of idle.
-  Numbers are in the validation report.
+- [x] AC5a With no agent working on mac-laptop, ushi-naruse makes no calls: no
+  `check()`, render, screen read or wake in the counted window. Counted
+  2026-12-21; the numbers are in the validation report.
+- [ ] AC5b With no agent working, ushi-naruse costs at most 1 point of app CPU
+  against the no-op stub. On 2026-12-21 it cost 3.8 (8.8% against 5.0%). That
+  cost is the app laying out its views on frames other mods cause (validation
+  report), and it waits for fork spec 006 (reuse an unchanged mod view's
+  layout). Reworded from the first AC5, which assumed the cost was ushi-naruse's
+  own calls.
+- [ ] AC5c The app starts no processes in 60 s of idle (needs a process count
+  that sees short-lived processes; `eslogger` needs Full Disk Access, `dtrace` is
+  blocked by SIP).
 - [ ] AC6 Real window, on mac-laptop and linux-desktop:
   - a Claude chat shows a suggestion after a turn ends;
   - an agent's question appears in the chat while it is blocked;
@@ -133,6 +165,26 @@ the instance.
 - [ ] AC7 After a mod reload (save `main.js`), an open chat keeps following its
   terminal and log with no restart by hand.
 - [ ] AC8 On the released app, the chat shows the D1 notice and starts nothing.
+
+## Still to do (2026-12-21)
+
+The background loops are replaced. Waits inside user actions still sleep in
+loops; each gets an event with a deadline (operator to confirm the list):
+- **Waiting for the screen to change** (`watchTerminal`, with a deadline):
+  - permission modes (Codex `/permissions`, Claude Shift+Tab);
+  - a queued answer's key steps;
+  - the next screen after an answer;
+  - sending after a panel's Esc.
+- **Waiting for the agent's pane to appear** (`nextChange(["panes"])`): Back to
+  terminal, Show terminal, and `backstage.js` `moveTo`'s label wait
+  (`"terminals"`).
+- **The PDF export's diagram files:** `watchFolder` on the cache.
+- **`/model` and `/effort` confirmation** (`models.js` `sendSeen`): the log growing.
+
+Kept, as one-shot timers at a known time:
+- the "Copied" and "Ran" labels;
+- `/effort` 2 s after `/model`;
+- the export's `cx.sleep(1)` yields.
 
 ## Rollback
 
