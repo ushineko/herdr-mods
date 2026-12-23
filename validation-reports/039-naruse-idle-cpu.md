@@ -72,6 +72,28 @@ frames other mods cause. Fork spec 006 is for that (AC5b).
 
 No new dependencies. No new input parsing from outside the process. No secrets.
 
+## Bug: a chat on another machine stopped following its terminal (2026-12-23)
+
+Seen on linux-desktop: a chat whose agent runs on another machine showed nothing
+new while the terminal printed pages, until the next message was sent.
+
+- **Cause:** `watchTerminal` throws at the call, not as a rejected promise, when
+  no pane in the window holds the terminal (for example a new chat's agent
+  before it is placed). `followTerm` made the call outside its `try`. The throw
+  ended the watch loop with no message and no retry: `watchError` was never set,
+  so `check()` never asked for a retry. The app logged it as `unhandled rejection
+  in gpui.spawn: herdr.watchTerminal: terminal …/t5 has no pane in this window`.
+- **Why it stopped the whole chat:** a log on another machine is read again only
+  after activity, which the terminal watch reports. With the watch gone, only
+  sending a message woke the reader.
+- **Fix (`main.js` `followTerm`):** the call is inside the `try`. The error is
+  shown in the chat, a change to the panes retries it (as R4 meant), and the
+  retry reads the screen and the log once at once, for output that came
+  meanwhile.
+- **Tests:** `main.js` has no harness (it needs the app's runtime). `npm test`:
+  496 passed, 1 failed (the hayami integration test needs the hayami service
+  running; unrelated).
+
 ## Rollback
 
 Revert the commit and run `./install.sh`. ushi-naruse then needs only the

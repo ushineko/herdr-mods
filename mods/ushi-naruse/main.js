@@ -422,17 +422,23 @@ export default class Chat extends View {
   // Started again when the chat moves to another terminal.
   followTerm(cx) {
     if (this.watchedTerm === this.term && !this.watchRetry) return;
+    // After a failed watch, output may have come meanwhile: read once now.
+    const caughtUp = this.watchRetry;
     this.watchRetry = false;
     this.watchedTerm = this.term;
     try { this.termWatch?.cancel(); } catch {}
     const gen = (this.watchGen = (this.watchGen ?? 0) + 1);
     const term = this.term;
     if (!term || this.dialog) return;
+    if (caughtUp) { this.pokeScreen?.(); this.wakeActivity(); }
     cx.spawn(async (cx) => {
       while (this.watchGen === gen) {
-        const w = (this.termWatch = herdrApi.watchTerminal(term));
         try {
-          await w;
+          // Inside the try: watchTerminal throws at the call, not as a rejection,
+          // when no pane holds the terminal (a new chat's agent before it is placed).
+          // Outside it, that ended this loop with no message and no retry, and a log
+          // on another machine (read after activity) waited for the next input.
+          await (this.termWatch = herdrApi.watchTerminal(term));
         } catch (e) {
           // No pane of this window holds it (yet): said in the chat; a change to the
           // panes tries again (check). No polling meanwhile (spec 039 R4).
