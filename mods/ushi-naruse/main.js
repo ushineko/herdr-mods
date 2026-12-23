@@ -312,6 +312,10 @@ export default class Chat extends View {
 
     this.input = TextareaState.new({ placeholder: this.dialog ? "What should the agent do? (optional)" : "Ask anything · / for commands" });
     this.input.set_auto_grow(1, 10);
+    // Enter sends and Shift+Enter breaks the line. Without this (an app before it),
+    // Enter also broke the line at the cursor, so a message edited in the middle was
+    // sent with a line break in it.
+    this.input.set_submit_on_enter?.(true);
     this.input.on("submit", (e, cx) => { if (!e?.shift) this.send(cx); });
     this.input.on("paste_other", (_e, cx) => this.pasteImage(cx));
     this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
