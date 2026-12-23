@@ -57,6 +57,7 @@
     "filetype.js",
     "codex-locate.js",
     "model-pick.js",
-    "latest.js"
+    "latest.js",
+    "chat-commands.js"
   ]
 }

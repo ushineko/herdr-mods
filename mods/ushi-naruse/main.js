@@ -53,6 +53,8 @@ const TOOL_OUTPUT = 10;
 // The conversation's column. Upstream keeps it to 900 px, centered, as the Claude app
 // does; ushi-naruse fills the pane (the side margin stays 18 px).
 const COLUMN = 100000;
+// How long the / menu waits to ask Claude again after it didn't answer (spec 040).
+const CMD_RETRY_MS = 30000;
 // ushi-naruse: text size. Upstream's sizes are drawn around a 13 px body; the chat
 // scales them all so its body matches the terminals' font size (settings().font_size,
 // px at zoom 1), or the size chosen with A−/A+ in its header (shared by every chat,
@@ -689,12 +691,23 @@ export default class Chat extends View {
     const folder = term?.foreground?.cwd ?? term?.cwd ?? null;
     const key = kind && folder ? `${kind}|${machineOf(this.term) ?? ""}|${folder}` : null;
     if (!key || key === this.cmdKey) return;
+    // Claude didn't answer for this key a moment ago: wait before asking again (spec 040).
+    if (this.cmdRetry?.key === key && Date.now() - this.cmdRetry.at < CMD_RETRY_MS) return;
     this.cmdKey = key;
     try { ({ list: this.cmds, models: this.models, account: this.account, version: this.version } = JSON.parse(localStorage.getItem(`cmds2:${key}`) ?? "{}")); } catch { this.cmds = null; }
     cx.spawn(async (cx) => {
       try {
         const got = await loadCommands(kind, folder, machineOf(this.term));
         if (this.cmdKey !== key || !got.list.length) return;
+        // Only the built-in commands: shown when nothing better is kept, never kept,
+        // and asked again on a later check.
+        if (got.ok === false) {
+          this.cmdKey = null;
+          this.cmdRetry = { key, at: Date.now() };
+          if (!this.cmds) { this.cmds = got.list; cx.notify(); }
+          return;
+        }
+        this.cmdRetry = null;
         this.cmds = got.list;
         this.models = got.models;
         this.account = got.account;

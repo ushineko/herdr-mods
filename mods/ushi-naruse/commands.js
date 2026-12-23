@@ -1,6 +1,7 @@
 // The / menu: which commands an agent takes, as its own menu lists them.
 import { claudeInfo, codexCalls } from "./sdk.js";
 import { onAgent } from "./source.js";
+import { commandKind, SCOPE } from "./lib/chat-commands.js";
 
 // Claude Code's built-in commands, as its app describes them (2.1.311). The
 // ones it only runs outside the terminal come from \`claude -p\` below too.
@@ -203,15 +204,6 @@ const HOST = {
 // own commands, skills, plugins and MCP servers.
 export const KINDS = { app: "settings", harness: "terminal", skill: "scroll", plugin: "plugin", mcp: "plug" };
 
-const SCOPE = /\s*\((user|project|managed|local|claude\.ai sync|dynamic workflow|bundled)\)\s*$/i;
-
-function kindOf(c) {
-  if (/^mcp__|\(MCP\)$/.test(c.name) || / \(mcp\)$/i.test(c.description ?? "")) return "mcp";
-  if (c.name.includes(":")) return "plugin";
-  if (SCOPE.test(c.description ?? "")) return "skill";
-  return "harness";
-}
-
 async function claudeCommands(folder, on) {
   const info = await claudeInfo(folder, on);
   const list = [];
@@ -220,12 +212,12 @@ async function claudeCommands(folder, on) {
     if (have.has(c.name) || HIDDEN.has(c.name) || c.name.startsWith("__") || c.name === "stats" || c.name === "cost") continue;
     have.add(c.name);
     const host = HOST[c.name];
-    const kind = host ? "app" : kindOf(c);
+    const kind = host ? "app" : commandKind(c);
     const mcp = kind === "mcp";
     const desc = (c.description ?? "").replace(SCOPE, "").replace(/^\([^)]*\)\s*/, (m) => (kind === "plugin" ? "" : m)).split("\n")[0];
     list.push({
       name: c.name, label: mcp ? c.name.replace(/ \(MCP\)$/, "") : undefined,
-      desc: host?.desc ?? desc, hint: host?.hint ?? c.argumentHint ?? "",
+      desc: host?.desc ?? (c.menuDescription || desc), hint: host?.hint ?? c.argumentHint ?? "",
       aliases: [...new Set([...(c.aliases ?? []), ...(host?.aliases ?? [])])].filter((a) => !a.includes(":")),
       kind, action: host?.action ?? null, picker: PICKERS.has(c.name),
     });
@@ -239,7 +231,8 @@ async function claudeCommands(folder, on) {
       kind: host ? "app" : "harness", action: host?.action ?? null, picker: PICKERS.has(name) });
   }
   const models = (info?.models ?? []).map((m) => ({ id: m.value, resolved: m.resolvedModel, name: m.displayName, desc: m.description, efforts: m.supportedEffortLevels ?? [] }));
-  return { list: list.sort((x, y) => x.name.localeCompare(y.name)), models, account: info?.account ?? null, version: info?.claude_code_version ?? null };
+  // ok: Claude answered; without it the list is only the built-in commands (spec 040).
+  return { list: list.sort((x, y) => x.name.localeCompare(y.name)), models, account: info?.account ?? null, version: info?.claude_code_version ?? null, ok: !!info };
 }
 
 // Codex's commands the chat answers itself, as the ChatGPT app does.

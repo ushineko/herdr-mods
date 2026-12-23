@@ -6,6 +6,27 @@ import { exec } from "herdr";
 import { powershell } from "./lib/powershell.js";
 import { controlInput, controlAnswers, projectFolder, parseSessions } from "./lib/chat-sdk.js";
 import { systemOf } from "./source.js";
+import { agentLookup } from "./lib/chat-entries.js";
+import { agentProgram } from "./lib/chat-commands.js";
+
+// The program to run for agent `kind` on machine `on` (macOS, Linux): its name when
+// this process finds it, else the path the machine's login or interactive shell
+// finds (the mods' process may not have the folder on its PATH, spec 040). Kept
+// per machine once found; asked again while it isn't.
+const programs = new Map();
+async function program(kind, on) {
+  const key = `${on ?? ""}|${kind}`;
+  if (programs.has(key)) return programs.get(key);
+  const byName = await exec("sh", ["-c", 'command -v "$1"', "sh", kind], { on, timeout: 5000 }).catch(() => null);
+  let found = agentProgram(kind, byName?.stdout, "");
+  if (!found) {
+    const q = agentLookup(null);
+    const r = await exec(q.command, q.args, { on, timeout: 20000 }).catch(() => null);
+    found = agentProgram(kind, "", r?.stdout);
+  }
+  if (found) programs.set(key, found);
+  return found ?? kind;
+}
 
 const ps = (script, args, on, timeout) => { const [p, a] = powershell(script, ...args); return exec(p, a, { on, timeout }); };
 
@@ -79,8 +100,8 @@ Get-ChildItem -LiteralPath $d -Filter *.jsonl -ErrorAction SilentlyContinue | So
 // commands a moment after starting, so with settle > 0 it waits that long for them.
 const PY = `
 import json, subprocess, sys, threading, time, select
-folder, sid, reqs, timeout, settle, delay = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), float(sys.argv[6])
-args = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
+folder, sid, reqs, timeout, settle, delay, prog = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), float(sys.argv[6]), sys.argv[7]
+args = [prog, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
 if sid: args += ["--resume", sid, "--fork-session"]
 p = subprocess.Popen(args, cwd=folder or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 threading.Timer(timeout, p.kill).start()
@@ -119,7 +140,7 @@ export async function control(folder, session, requests, { on = null, timeout = 
     const res = controlAnswers(r.stdout, requests.length, r.stderr?.trim() || "no answer");
     return withCommands ? res : res.out;
   }
-  const r = await exec("python3", ["-c", PY, folder ?? "", session ?? "", JSON.stringify(requests), String(timeout), String(settle), String(delay)], { on });
+  const r = await exec("python3", ["-c", PY, folder ?? "", session ?? "", JSON.stringify(requests), String(timeout), String(settle), String(delay), await program("claude", on)], { on });
   let res;
   try { res = JSON.parse(r.stdout.trim().split("\n").pop()); } catch { res = { out: requests.map(() => ({ error: r.stderr.trim() || "no answer" })), commands: null }; }
   return withCommands ? res : res.out;
@@ -179,8 +200,8 @@ export async function listSessions(folder, on) {
 // ChatGPT app does. Each call starts one, asks, and stops it.
 const CODEX_PY = `
 import json, subprocess, sys, threading, os
-cwd, mode, arg = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
-p = subprocess.Popen(["codex", "app-server"], cwd=cwd or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+cwd, mode, arg, prog = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4]
+p = subprocess.Popen([prog, "app-server"], cwd=cwd or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 def bail(o):
     print(json.dumps(o)); sys.stdout.flush(); p.kill(); os._exit(0)
 threading.Timer(float(arg.get("timeout", 60)), lambda: bail({"error": "Codex didn't answer in time"})).start()
@@ -229,7 +250,7 @@ bail({"text": answer} if answer else {"error": err or "No answer"})
 const codexRun = async (folder, mode, arg, on) => {
   // Not ported to Windows yet (spec 014: Codex isn't installed there).
   if ((await systemOf(on)) === "windows") return { error: "Codex chats aren't supported on Windows yet" };
-  const r = await exec("python3", ["-c", CODEX_PY, folder ?? "", mode, JSON.stringify(arg)], { on });
+  const r = await exec("python3", ["-c", CODEX_PY, folder ?? "", mode, JSON.stringify(arg), await program("codex", on)], { on });
   try { return JSON.parse(r.stdout.trim().split("\n").pop()); } catch { return { error: r.stderr.trim() || "No answer" }; }
 };
 

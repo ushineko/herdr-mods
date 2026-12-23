@@ -1,4 +1,4 @@
-# 035 — ushi-naruse: skills in the / menu
+# 040 — ushi-naruse: skills in the / menu
 
 **Issue**: #80
 
@@ -8,7 +8,7 @@
 
 The chat's `/` menu lists Claude Code's commands from a short-lived
 `claude -p --input-format stream-json` asked to `initialize`
-(`mods/ushi-naruse/sdk.js` `claudeInfo`, `commands.js` `claudeCommands`). Three
+(`mods/ushi-naruse/sdk.js` `claudeInfo`, `commands.js` `claudeCommands`). Two
 faults keep skills out of it.
 
 1. **`claude` not found.** `sdk.js` runs `claude` (and `codex app-server`) by
@@ -29,11 +29,13 @@ faults keep skills out of it.
    `source` (`user`, `project`, `synced`, …) and `descriptionEnding`. So
    `code-review`, `simplify`, `dataviz`, `run`, `loop`, … are missing from the
    menu's Skills header and its All skills list (they still match a typed word).
-3. **claude.ai-synced skills missing.** `initialize` under `-p` lists 1 of the 15
-   synced skills (`anthropic-skills:deep-research`); the interactive terminal has
-   all 15. No `commands_changed` arrives within 15 s. They are on disk:
-   `~/.claude/skills/synced/<id>/manifest.json` (`skills[]`: `name`,
-   `description`), one folder per skill. Typed into the terminal, every one runs.
+
+*Corrected while implementing:* the issue also reported claude.ai-synced skills
+missing from `initialize`. They are not: all 15 are listed under their short names
+(`pdf`, `docx`, …) with `source: "synced"` and the `anthropic-skills:` name as an
+alias; only `anthropic-skills:deep-research` keeps the long name (a workflow takes
+`deep-research`). The first check looked only for names with a colon. With D3 they
+classify as skills, so nothing reads them from disk.
 
 ## Decisions (operator approved, 2026-12-23)
 
@@ -52,18 +54,14 @@ faults keep skills out of it.
   asks again (it is not marked as loaded).
 - **D3. Classify by the fields Claude sends.** Order: MCP (as now); `source`
   (`synced` or `plugin`, or a name with `:` → plugin; `user`, `project`,
-  `managed`, `local` → skill); `builtin: true` with `menuDescription` → skill
+  `managed`, `local`, `synced`, `workflow` → skill); `builtin: true` with `menuDescription` → skill
   (bundled); the scope-suffix regex as a fallback for older Claude Code; else
   harness. The menu shows `menuDescription` when present.
-- **D4. Fill in synced skills from disk.** After `initialize`, read
-  `~/.claude/skills/synced/*/manifest.json` on the agent's machine (sh on
-  macOS/Linux, PowerShell on Windows; a missing folder is no error) and add each
-  skill not already listed as `anthropic-skills:<name>`, kind plugin. Picking one
-  types `/anthropic-skills:<name>` into the terminal, as for any other skill.
-  The upstream `-p` gap is noted here, not worked around further.
-- **D5. Pure parts in `lib/`.** `kindOf` (D3) and the manifest parse (D4) move to
-  `lib/chat-commands.js` with unit tests; ushi-naruse lists it in `mod.json`'s
-  `"lib"`.
+- **D4. Dropped.** Planned as filling in synced skills from
+  `~/.claude/skills/synced/*/manifest.json`; not needed (see the correction above).
+- **D5. Pure parts in `lib/`.** `kindOf` (D3) and the agent-program choice (D1)
+  move to `lib/chat-commands.js` with unit tests; ushi-naruse lists it in
+  `mod.json`'s `"lib"`.
 
 ## Out of scope
 
@@ -79,17 +77,18 @@ faults keep skills out of it.
       shows it) — `sdk.js` resolves the agent per D1.
 - [ ] `/btw` answers under the same PATH.
 - [ ] Codex's `app-server` calls resolve `codex` the same way.
-- [ ] A failed `initialize` is not cached (D2); the next open of the menu for that
-      agent and folder asks again.
+- [ ] A failed `initialize` is not cached (D2); a later check for that agent and
+      folder asks again (after `CMD_RETRY_MS`, 30 s), and a kept list is not
+      replaced by the built-in one.
 - [ ] Bundled skills (`code-review`, `simplify`, …) appear under Skills / All
       skills, with `menuDescription` as their text (D3).
-- [ ] Synced skills from the manifest appear as `anthropic-skills:<name>` (D4);
-      picking one types it into the terminal.
-- [ ] Entries from an older Claude Code (scope suffix, no `source`) still classify
+- [ ] Synced skills (`pdf`, `docx`, …) appear under Skills.
+- [x] Entries from an older Claude Code (scope suffix, no `source`) still classify
       as before.
-- [ ] `lib/chat-commands.js` unit tests: classification for each `source`,
-      `builtin` + `menuDescription`, suffix fallback, MCP; manifest parse
-      (valid, missing fields, bad JSON, duplicates of listed names).
+- [x] `lib/chat-commands.js` unit tests: classification for each `source`,
+      `builtin` + `menuDescription`, suffix fallback, MCP; the agent-program
+      choice (found by name, found by the shells, not found)
+      (`tests/chat-commands.test.js`).
 - [ ] `./run-tests.sh` (Linux), `npm test` (macOS), `tools/test-windows.sh`
       (Windows) pass.
 - [ ] `herdr-app check ~/.config/herdr-app/mods/ushi-naruse` passes;
@@ -98,10 +97,21 @@ faults keep skills out of it.
 ## E2E
 
 - linux-desktop: in a chat over a Claude terminal, `/` shows Skills with user
-  and bundled skills; `/anthropic-skills:p` shows the synced `pdf`; `/btw`
+  and bundled skills; `/pdf` shows the synced `pdf` under Skills; `/btw`
   answers. Repeat with `herdr-core serve` started with a PATH lacking the
   agent's folder.
 - mac-laptop: the same over a local terminal and over a remote linux-desktop
   terminal.
 - win-vm: the menu lists skills; synced skills appear if the manifest exists
   there (else noted as untested).
+
+## Progress
+
+- 2026-12-23, linux-desktop (outside the app): with `herdr-core serve`'s own PATH
+  (no `~/.local/bin`), `command -v claude` finds nothing, the shells' lookup gives
+  the `~/.local/bin` path, and the bridge's `initialize` through it returns 113
+  commands, which `commandKind` sorts as 77 skills (user, bundled, synced,
+  workflow), 35 harness, 1 plugin. `./run-tests.sh`: 517 tests, 0 failures.
+- In-app checks wait on the app: linux-desktop's installed app
+  (`0.1.20-ushineko.2`) predates the fork's event API that `main`'s ushi-naruse
+  needs since spec 039, so the mod is not installed there yet.
