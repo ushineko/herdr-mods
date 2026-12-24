@@ -2,7 +2,7 @@
 
 > **Note**: This work has no associated issue tracker ticket. Consider creating one for traceability.
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -36,8 +36,8 @@ waited for a change that never came, because its agent was idle.
   (`tests/folder-changes.test.js`).
 - [x] AC2 `npm test` passes, apart from the hayami-ws integration test (needs the
   hayami service).
-- [ ] AC3 Real window, linux-desktop: with several chats on one project, a chat shows
-  its agent's last reply once the agent is idle, over a few turns.
+- [x] AC3 Real window, linux-desktop: with several chats on one project, a chat shows
+  its agent's last reply once the agent is idle, over a few turns (operator: "works").
 
 ## Rollback
 

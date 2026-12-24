@@ -2,7 +2,8 @@
 
 - **Spec**: specs/042-chats-sharing-a-log-folder.md (no ticket)
 - **Date**: 2026-12-24
-- **Status**: AC1 and AC2 met; AC3 (real window) to be checked. Spec INCOMPLETE.
+- **Status**: all criteria met. AC3 in the real window on linux-desktop, the operator
+  watching several turns with several chats on one project: "works". Spec COMPLETE.
 
 ## Diagnosis (linux-desktop)
 
