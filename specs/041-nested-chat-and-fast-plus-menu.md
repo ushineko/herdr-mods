@@ -1,0 +1,49 @@
+# 041 — A pane's + opens its chat underneath; the + menus show their entries at once
+
+> **Note**: This work has no associated issue tracker ticket. Consider creating one for traceability.
+
+## Status: INCOMPLETE
+
+## Context
+
+Operator, 2026-12-24: "the entire point of nested tabs and the "+" inside the tab is
+that it will open a tab UNDERNEATH". A pane's + "New Claude Code chat" opened the chat
+as a new tab of the pane's space (`Chat.open` called `openIn`, `tab.new`). On
+mac-laptop each project is a space, so that looked nested; on linux-desktop the
+projects are tabs of one space, and the chat landed beside the project, one level up.
+The tab bar's + (top left) is the way to a new top-level tab.
+
+Opening a + menu was slow: every open asked the app for its agents (an interactive
+shell finding `claude` and `codex`, 0.4 s on linux-desktop and up to 1.4 s on
+mac-laptop; the app keeps the answer 60 s), then for the chat entries (the agents
+again, a `python3` check), one after the other.
+
+A Claude terminal shown split beside its chat, not in the chat's stack, is the app
+fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
+
+## Requirements
+
+- **R1.** A pane's + (menu entry and the header's chat button) on a fork window opens
+  the chat as a nested tab of that pane's stack, after the shown member, with the
+  agent right after the chat and the chat shown. The tab's name is left alone.
+- **R2.** Elsewhere (the released app, another machine's pane) it opens a new tab of
+  the pane's space, as before. The tab bar's + is unchanged.
+- **R3.** The + menus' agent and chat entries, per machine, are kept in shared state
+  (`nested-tabs.menu-entries`, kept across restarts) and shown at once. They are
+  looked up again once per run of the app, out of sight, and written only when
+  changed. An empty answer (a machine not reachable) is not kept and leaves what was
+  found last on show.
+
+## Acceptance criteria
+
+- [ ] AC1 Real window, linux-desktop: a pane's + "New Claude Code chat" in a project
+  tab adds the chat under that tab, after the shown member, the agent after it; no
+  new tab in the space.
+- [ ] AC2 Real window: a + menu opened a second time shows its chat entries at once.
+- [x] AC3 `npm test` passes, apart from the hayami-ws integration test (needs the
+  hayami service).
+
+## Rollback
+
+Revert the commit and run `./install.sh nested-tabs`. The shared key
+`nested-tabs.menu-entries` is then unused.

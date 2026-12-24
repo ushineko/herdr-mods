@@ -21,6 +21,19 @@ import { nativeHere, stackMembers, stepMember, stripGroups } from "./lib/native-
 import * as Native from "./native.js";
 import { machineColor } from "./lib/machine-color.js";
 
+// The + menus' agent and chat entries, per machine (spec 041): kept in shared state
+// across restarts, looked up again once per run (lookedUp) and written only on change.
+const MENU_CACHE = "nested-tabs.menu-entries";
+const lookedUp = new Set();
+// An empty answer (a machine not reachable now, nothing installed yet) is shown but
+// not kept, and asked again on the next open, as before.
+function remember(key, value) {
+  if (!value?.length) return;
+  lookedUp.add(key);
+  const all = shared(MENU_CACHE) ?? {};
+  if (JSON.stringify(all[key]) !== JSON.stringify(value)) setShared(MENU_CACHE, { ...all, [key]: value });
+}
+
 // Each pane header's size (≈ its pane's width), for sizing the panel split.
 const sizes = new Map();
 
@@ -166,7 +179,7 @@ export default class NestedTabs extends View {
     }
     // Chats (spec 008): a new chat (the first agent the + menu offers), Open as chat,
     // and the × (a chat's terminal hides behind it; anything else closes).
-    else if (c === "chat") { const [e] = await Chat.options(base); if (e) await Chat.open(pane, base, e.run.join(" "), e.label.replace(/^New /, "")); }
+    else if (c === "chat") { const [e] = shared(MENU_CACHE)?.[`chats:${Chat.machineOf(base) ?? ""}`] ?? await Chat.options(base); if (e) await Chat.open(pane, base, e.run.join(" "), e.label.replace(/^New /, "")); }
     else if (c === "open-chat") {
       const shown = S.shownOf(pane, base), term = terminals().find((t) => t.address === shown);
       // A terminal a chat already shows (after its Show terminal) goes back behind it.
@@ -692,19 +705,41 @@ export default class NestedTabs extends View {
     // What the agent entries are waiting on, or why there are none (a remote
     // machine's check can be slow, or fail): shown as a note in the menu.
     this.agentNote = `Looking for agents on ${where}…`;
+    const { base, menu, on } = props() ?? {};
+    // The tab bar's + (menu "top") asks for its space's machine; a pane's, for this
+    // computer's agents and the chats of the pane's machine.
+    const agentsKey = `agents:${menu === "top" ? on ?? "" : ""}`;
+    const chatsKey = `chats:${menu === "top" ? on ?? "" : base ? Chat.machineOf(base) ?? "" : "-"}`;
+    const showAgents = (list) => {
+      this.agents = list;
+      this.agentNote = list.length ? null : `No agents found on ${where}`;
+    };
+    // Spec 041: what was found last (kept across restarts) shows at once; it is looked
+    // up again once per run of the app, out of sight, and replaced when it changed.
+    const known = shared(MENU_CACHE) ?? {};
+    if (known[agentsKey]) showAgents(known[agentsKey]);
+    if (known[chatsKey]) this.chats = known[chatsKey];
     cx.spawn(async (cx) => {
-      const { base, menu, on } = props() ?? {};
-      try {
-        // The tab bar's + (menu "top") asks for its space's machine.
-        this.agents = (await (menu === "top" ? Chat.agentsOn(on ?? null) : knownAgents())).filter((a) => a.installed && a.run?.length).slice(0, 4);
-        this.agentNote = this.agents.length ? null : `No agents found on ${where}`;
-      } catch (e) {
-        this.agents = [];
-        this.agentNote = `Couldn't list agents on ${where}: ${String(e?.message ?? e).split("\n")[0].slice(0, 120)}`;
+      if (!lookedUp.has(agentsKey)) {
+        try {
+          const list = (await (menu === "top" ? Chat.agentsOn(on ?? null) : knownAgents())).filter((a) => a.installed && a.run?.length).slice(0, 4);
+          remember(agentsKey, list);
+          // An empty answer leaves what was found last on show.
+          if (list.length || !known[agentsKey]) showAgents(list);
+        } catch (e) {
+          if (!known[agentsKey]) {
+            this.agents = [];
+            this.agentNote = `Couldn't list agents on ${where}: ${String(e?.message ?? e).split("\n")[0].slice(0, 120)}`;
+          }
+        }
+        cx.notify();
       }
-      cx.notify();
-      this.chats = menu === "top" ? await Chat.optionsOn(on ?? null) : base ? await Chat.options(base) : [];
-      cx.notify();
+      if (!lookedUp.has(chatsKey)) {
+        const chats = menu === "top" ? await Chat.optionsOn(on ?? null) : base ? await Chat.options(base) : [];
+        remember(chatsKey, chats);
+        if (chats.length || !known[chatsKey]) this.chats = chats;
+        cx.notify();
+      }
     });
   }
 

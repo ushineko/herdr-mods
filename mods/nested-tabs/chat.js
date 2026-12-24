@@ -16,6 +16,8 @@ const where = (base) => {
   const i = base.indexOf("/");
   return i < 0 ? { on: null, id: base } : { on: base.slice(0, i), id: base.slice(i + 1) };
 };
+/** The machine terminal `base` runs on (null: this computer). */
+export const machineOf = (base) => where(base).on;
 // A short wait, with this computer's own sleep (spec 014: the window may be Windows).
 const pause = () => (window().platform === "windows"
   ? exec("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 100"])
@@ -63,14 +65,41 @@ function fail(r) {
 }
 
 /**
- * Starts `command` in a pane-less shell on `base`'s machine, in `pane`'s folder, and
- * opens a new tab in `pane`'s space whose only pane is a chat bound to it.
+ * A pane's + (spec 041): starts `command` in a pane-less shell on `base`'s machine, in
+ * `pane`'s folder, and opens the chat UNDER that pane, as a nested tab of its stack
+ * after the shown member, the agent right after the chat (a fork window). Elsewhere
+ * (the released app, another machine's pane) the chat opens in a new tab of `pane`'s
+ * space, as the tab bar's + does.
  */
 export async function open(pane, base, command, name) {
   const me = panes().find((p) => p.pane === pane);
   const cwd = me?.cwd || terminals().find((t) => t.address === base)?.cwd || null;
-  const space = spaces().find((s) => s.tabs?.some((t) => t.id === me?.tab))?.id;
-  return openIn(space, where(base).on, cwd, command, name);
+  if (!nativeHere(me)) {
+    const space = spaces().find((s) => s.tabs?.some((t) => t.id === me?.tab))?.id;
+    return openIn(space, where(base).on, cwd, command, name);
+  }
+  const addr = await startAgent(where(base).on, cwd, command);
+  if (!addr) return;
+  const id = await idFor(addr);
+  // No tabName: the chat is one member of the stack and leaves the tab's name alone.
+  const chat = await openChat(addr, () => run("pane.stack", { pane, mod: "ushi-naruse", props: { terminal: addr, id } }), [CHAT_LABEL]);
+  if (chat) await partner(addr, chat);
+  return addr;
+}
+
+// Starts `command` in a pane-less shell on machine `on` (null: this one), in `cwd`
+// (null: that machine's home): its address, or null once the failure is shown.
+async function startAgent(on, cwd, command) {
+  let r;
+  try {
+    r = await hc(["run", "--bg", "--json", ...(on ? ["--on", on] : []), "--no-parent",
+      "--no-notify", "--rm", ...(cwd ? ["--cwd", cwd] : [])]);
+  } catch (e) { fail(e); return null; }
+  if (r.code !== 0) { fail(r); return null; }
+  let addr;
+  try { addr = JSON.parse(r.stdout).address; } catch { fail(r); return null; }
+  await hc(["send", addr, command]);
+  return addr;
 }
 
 /**
@@ -80,15 +109,8 @@ export async function open(pane, base, command, name) {
  * while the tab keeps `name` (props.tabName).
  */
 export async function openIn(space, on, cwd, command, name) {
-  let r;
-  try {
-    r = await hc(["run", "--bg", "--json", ...(on ? ["--on", on] : []), "--no-parent",
-      "--no-notify", "--rm", ...(cwd ? ["--cwd", cwd] : [])]);
-  } catch (e) { return fail(e); }
-  if (r.code !== 0) return fail(r);
-  let addr;
-  try { addr = JSON.parse(r.stdout).address; } catch { return fail(r); }
-  await hc(["send", addr, command]);
+  const addr = await startAgent(on, cwd, command);
+  if (!addr) return;
   const id = await idFor(addr);
   const chat = await openChat(addr, () => run("tab.new", { ...(space ? { space } : {}), name, mod: "ushi-naruse", props: { terminal: addr, id, tabName: name } }), [CHAT_LABEL]);
   if (chat) await partner(addr, chat);

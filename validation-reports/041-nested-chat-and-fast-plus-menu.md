@@ -1,0 +1,42 @@
+# Validation report — spec 041: a pane's + opens its chat underneath; fast + menus
+
+Date: 2026-12-24
+
+## Changes
+
+- `mods/nested-tabs/chat.js`: `open` (a pane's +, the header's chat button) on a fork
+  window (`nativeHere`) starts the agent with no pane (`startAgent`, shared with
+  `openIn`), adds the chat to the pane's stack (`pane.stack`, after the shown member,
+  no `tabName`), then makes the agent its partner as before (`terminal.keep` into the
+  chat's stack). Elsewhere it opens a new tab of the space (`openIn`), as before.
+  `machineOf` exported for the menu cache key.
+- `mods/nested-tabs/main.js`: the + menus' agent and chat entries per machine are kept
+  in `shared("nested-tabs.menu-entries")` (the app's `shared.json`, kept across
+  restarts) and shown at once; each is looked up once per run (`lookedUp`), written
+  only when changed. Empty answers are not kept and don't replace a kept list. The
+  header's chat button reads the same entries.
+
+## Measured
+
+The agent lookup behind every menu open: an interactive shell (`zsh -ic`, the app's
+`programs::installed`), 375–408 ms on linux-desktop, 0.75–1.37 s on mac-laptop; the
+app keeps it 60 s. With the cache, a menu opened after the first in a run asks nothing.
+
+## Tests
+
+- `npm test`: 518 tests, 501 pass, 1 fails: the hayami-ws integration test (needs the
+  hayami service; failed before this change too).
+- No unit test: both changes are calls into the host (`pane.stack`, `shared`), checked
+  in the real window (AC1, AC2).
+- Real window, linux-desktop (before the menu cache): a pane's + put the chat in the
+  pane's stack (operator: "opens in the right place"); the agent split beside it is
+  the app fork's spec 008.
+
+## Security
+
+No new command or input. The cache holds agent names and argv already shown in the
+menu; no secrets. `npm audit`: not run (no dependency change).
+
+## Rollback
+
+Revert the commit; `./install.sh nested-tabs`.
