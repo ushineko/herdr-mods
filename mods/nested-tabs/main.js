@@ -675,10 +675,15 @@ export default class NestedTabs extends View {
           .when(Boolean(pair), (el) => el.child(this.chatChip(`nt-chatchip-${pane}`, (owner.stack ? owner.stack.shown : true) ? "term" : null,
             heads[pair.chatPane], terminals().find((x) => x.address === owner.terminal),
             () => Chat.toChat(pair.chatTab, pair.chatPane), () => Native.show(owner.pane), ctx.hl)))
-          .when(!pair && Boolean(groups.chat), (el) => el.child(this.chatChip(`nt-chatchip-${pane}`,
-            groups.chat.stack.shown ? "chat" : groups.agent.stack.shown ? "term" : null, heads[groups.chat.pane],
-            terminals().find((x) => x.address === groups.agent.terminal), () => Native.show(groups.chat.pane), () => Native.show(groups.agent.pane), ctx.hl)))
-          .children(entries.map((m, i) => ((pair && m.pane === owner.pane) || (!pair && groups.chat && (m.pane === groups.chat.pane || m.pane === groups.agent.pane)) ? null : this.chip(m, i, ctx))).filter(Boolean)),
+          // Each chat and its agent's member: one split chip, where the chat is (spec 041).
+          .children(entries.map((m, i) => {
+            if (pair && m.pane === owner.pane) return null;
+            const g = !pair && groups.groups.find((x) => x.chat.pane === m.pane || x.agent.pane === m.pane);
+            if (!g) return this.chip(m, i, ctx);
+            if (m.pane !== g.chat.pane) return null;
+            return this.chatChip(`nt-chatchip-${pane}-${g.chat.pane}`, g.chat.stack.shown ? "chat" : g.agent.stack.shown ? "term" : null,
+              heads[g.chat.pane], terminals().find((x) => x.address === g.agent.terminal), () => Native.show(g.chat.pane), () => Native.show(g.agent.pane), ctx.hl);
+          }).filter(Boolean)),
       )
       .when(Boolean(myHead), (el) => el.child(this.chatTools(pane, myHead)).child(div().flex_none().w(1).h(16).bg(t.border)))
       .child(this.paneButtons(me, pane, base));

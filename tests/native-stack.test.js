@@ -47,6 +47,21 @@ test("stripGroups: a chat and its agent's member first, the rest in order", () =
   assert.equal(lone.rest.length, 3);
 });
 
+test("stripGroups: every chat in a stack with its own agent (spec 041)", () => {
+  const members = [
+    { pane: "pc1", terminal: null, mod: "ushi-naruse", stack: { id: "s", index: 0 } },
+    { pane: "pc2", terminal: null, mod: "ushi-naruse", stack: { id: "s", index: 1 } },
+    { pane: "pa2", terminal: "t2", stack: { id: "s", index: 2 } },
+    { pane: "pa1", terminal: "t1", stack: { id: "s", index: 3 } },
+    { pane: "pz", terminal: "tz", stack: { id: "s", index: 4 } },
+  ];
+  const terms = [{ address: "t1", labels: { "ushi.chat": "pc1" } }, { address: "t2", labels: { "ushi.chat": "pc2" } }, { address: "tz", labels: {} }];
+  const g = stripGroups(members, terms);
+  assert.deepEqual(g.groups.map((x) => [x.chat.pane, x.agent.pane]), [["pc1", "pa1"], ["pc2", "pa2"]]);
+  assert.equal(g.chat.pane, "pc1", "the first pair as before");
+  assert.deepEqual(g.rest.map((m) => m.pane), ["pz"]);
+});
+
 test("nativeHere: this machine's panes, or panes already in a native stack", () => {
   assert.equal(nativeHere({ pane: "p1", stack: null }), true);
   assert.equal(nativeHere({ pane: "mac-laptop/p1", stack: null }), false, "another machine's pane: label-based");

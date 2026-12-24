@@ -24,6 +24,11 @@ Date: 2026-12-24
   rewrote the label to it; now the labelled chat comes first and only a label naming
   no chat pane is rewritten. `Chat.options` (unused now) removed.
 
+- Follow-up (12:0x): a second chat in a stack showed as two chips (chat, terminal):
+  `stripGroups` paired only the first chat. It now returns every pair (`groups`;
+  `chat`/`agent` stay the first), and the strip draws each pair's chip at its chat's
+  place. New test in tests/native-stack.test.js.
+
 ## Measured
 
 The agent lookup behind every menu open: an interactive shell (`zsh -ic`, the app's

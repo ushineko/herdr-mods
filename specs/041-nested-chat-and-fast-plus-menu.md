@@ -39,6 +39,8 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
 - **R5.** ushi-naruse with several chats in one tab: a chat's pane is the one its
   agent's `ushi.chat` label names, the tab's first chat only when the label names
   none there; the label is rewritten only when it names no chat pane at all.
+- **R6.** The strip draws every chat in a stack with its agent's member as one split
+  chip, where the chat is (it drew the first pair only).
 
 ## Acceptance criteria
 
@@ -48,7 +50,8 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
 - [x] AC2 Real window: a + menu opened a second time shows its chat entries at once
   (mac-laptop, operator: "menu is fast now").
 - [ ] AC4 Real window: a + menu on a chat subtab offers "New Claude Code chat"; a
-  second chat in the same stack keeps each agent's `ushi.chat` on its own chat.
+  second chat in the same stack keeps each agent's `ushi.chat` on its own chat, and
+  shows as one chip with its terminal.
 - [x] AC3 `npm test` passes, apart from the hayami-ws integration test (needs the
   hayami service).
 
