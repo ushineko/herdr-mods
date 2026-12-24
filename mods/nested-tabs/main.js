@@ -905,12 +905,13 @@ export default class NestedTabs extends View {
   }
 
   // The agent's member first, then the chat: closing the chat alone would leave the
-  // agent's member shown for a moment.
+  // agent's member shown for a moment. The dialog closes last: a closed popup's
+  // calls not yet made are dropped (the chat stayed open).
   submitClosePair() {
     const p = props();
-    closeOverlay(p.overlay);
     if (panes().some((x) => x.pane === p.agent)) Native.close(p.agent);
     if (panes().some((x) => x.pane === p.chat)) Native.close(p.chat);
+    closeOverlay(p.overlay);
   }
 
   renderClosePair() {

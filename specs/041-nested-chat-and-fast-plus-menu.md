@@ -61,8 +61,8 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
   second chat in the same stack keeps each agent's `ushi.chat` on its own chat, and
   shows as one chip with its terminal (linux-desktop, operator: "looks right now",
   three chats in one stack).
-- [ ] AC5 Real window: a chat chip's × asks, then closes the pair (+ chat), or closes
-  the chat alone (Open as chat); a new chat shows no "can't follow" message while it starts.
+- [x] AC5 Real window: a chat chip's × asks, then closes the pair (+ chat), or closes
+  the chat alone (Open as chat) (linux-desktop, operator: "close both works now"); a new chat shows no "can't follow" message while it starts.
 - [x] AC3 `npm test` passes, apart from the hayami-ws integration test (needs the
   hayami service).
 

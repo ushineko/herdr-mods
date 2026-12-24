@@ -33,6 +33,9 @@ Date: 2026-12-24
   `close`: both panes for a chat's own agent, the chat alone otherwise); the "no
   pane" message waits until the terminal's tab is another than the chat's.
 
+- Follow-up: Close both left the chat open: the dialog closed itself first, and a
+  closed popup's calls not yet made are dropped. It now closes the panes, then itself.
+
 ## Measured
 
 The agent lookup behind every menu open: an interactive shell (`zsh -ic`, the app's
