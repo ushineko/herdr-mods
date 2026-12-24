@@ -29,6 +29,10 @@ Date: 2026-12-24
   `chat`/`agent` stay the first), and the strip draws each pair's chip at its chat's
   place. New test in tests/native-stack.test.js.
 
+- Follow-up (operator, three chats in a stack): the chip got an × (`chatChip`'s
+  `close`: both panes for a chat's own agent, the chat alone otherwise); the "no
+  pane" message waits until the terminal's tab is another than the chat's.
+
 ## Measured
 
 The agent lookup behind every menu open: an interactive shell (`zsh -ic`, the app's

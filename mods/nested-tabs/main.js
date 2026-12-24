@@ -496,7 +496,8 @@ export default class NestedTabs extends View {
   // the left, its own terminal (a small terminal icon) on the right, the shown half
   // marked. It isn't dragged and nothing is dropped into it, so the two stay together.
   // `side`: "chat", "term" or null (a nested shell shown); `term` the agent's terminal.
-  chatChip(id, side, head, term, onChat, onTerm, hl) {
+  // `close` (spec 041): { tip, act } for an × at its end, as every tab has.
+  chatChip(id, side, head, term, onChat, onTerm, hl, close = null) {
     const t = theme();
     const color = hl ?? t.accent;
     const status = term?.status;
@@ -529,7 +530,21 @@ export default class NestedTabs extends View {
       .child(half("term", side === "term", `${head?.agent ?? "The agent"}'s terminal`, onTerm)
         .px(6).gap(4)
         .child(svg(ICON("terminal")).size(13).flex_none())
-        .when(Boolean(dot), (el) => el.child(div().flex_none().w(6).h(6).rounded_full().bg(dot))));
+        .when(Boolean(dot), (el) => el.child(div().flex_none().w(6).h(6).rounded_full().bg(dot))))
+      .when(Boolean(close), (el) => el.child(
+        div()
+          .id(`${id}-x`)
+          .flex_none()
+          .p(3)
+          .mr(3)
+          .rounded(5)
+          .text_color(t.dim)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip(close.tip)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); close.act(); })
+          .child(svg(ICON("x")).size(12)),
+      ));
   }
 
   // A drop at the end of a drag in a strip: the window's mouse-up comes before the
@@ -681,8 +696,15 @@ export default class NestedTabs extends View {
             const g = !pair && groups.groups.find((x) => x.chat.pane === m.pane || x.agent.pane === m.pane);
             if (!g) return this.chip(m, i, ctx);
             if (m.pane !== g.chat.pane) return null;
+            const agentTerm = terminals().find((x) => x.address === g.agent.terminal);
+            // A chat's own agent (the + started it for the chat) closes with it, as a
+            // terminal's tab does; an agent the chat was opened over stays as a tab.
+            const own = String(agentTerm?.labels?.["hm.chat"] ?? "").split("/").pop() === String(g.chat.pane).split("/").pop();
+            const close = own
+              ? { tip: "Close chat and its terminal", act: () => { Native.close(g.agent.pane); Native.close(g.chat.pane); } }
+              : { tip: "Close chat (the terminal stays)", act: () => Native.close(g.chat.pane) };
             return this.chatChip(`nt-chatchip-${pane}-${g.chat.pane}`, g.chat.stack.shown ? "chat" : g.agent.stack.shown ? "term" : null,
-              heads[g.chat.pane], terminals().find((x) => x.address === g.agent.terminal), () => Native.show(g.chat.pane), () => Native.show(g.agent.pane), ctx.hl);
+              heads[g.chat.pane], agentTerm, () => Native.show(g.chat.pane), () => Native.show(g.agent.pane), ctx.hl, close);
           }).filter(Boolean)),
       )
       .when(Boolean(myHead), (el) => el.child(this.chatTools(pane, myHead)).child(div().flex_none().w(1).h(16).bg(t.border)))

@@ -450,7 +450,11 @@ export default class Chat extends View {
           // panes tries again (check). No polling meanwhile (spec 039 R4).
           if (this.watchGen === gen) {
             this.watchError = `This chat can't follow its terminal here: ${String(e?.message ?? e)}`;
-            this.error = this.watchError;
+            // Said only when the terminal is in a tab other than this chat's (another
+            // window's): a new chat's agent, with no tab yet or being placed in this
+            // chat's tab, gets its pane in a moment (spec 041; it flashed up).
+            const tab = this.label("tab");
+            if (tab && tab !== this.ownPane()?.tab) this.error = this.watchError;
             cx.notify();
           }
           return;

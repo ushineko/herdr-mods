@@ -41,6 +41,13 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
   none there; the label is rewritten only when it names no chat pane at all.
 - **R6.** The strip draws every chat in a stack with its agent's member as one split
   chip, where the chat is (it drew the first pair only).
+- **R7.** That chip has an ×, as every tab has, closing at once like a terminal's
+  tab: a chat whose agent the + started for it (`hm.chat`) closes with that agent;
+  a chat opened over a running agent closes alone, the agent staying as a tab. (The
+  tab bar's × on a chat's tab is spec 038's, with its dialog.)
+- **R8.** ushi-naruse says "can't follow its terminal here" only when the terminal's
+  tab is another than the chat's; a new chat's agent, not yet placed or being placed
+  in the chat's tab, waits quietly (it flashed up before the agent latched on).
 
 ## Acceptance criteria
 
@@ -49,9 +56,12 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
   new tab in the space.
 - [x] AC2 Real window: a + menu opened a second time shows its chat entries at once
   (mac-laptop, operator: "menu is fast now").
-- [ ] AC4 Real window: a + menu on a chat subtab offers "New Claude Code chat"; a
+- [x] AC4 Real window: a + menu on a chat subtab offers "New Claude Code chat"; a
   second chat in the same stack keeps each agent's `ushi.chat` on its own chat, and
-  shows as one chip with its terminal.
+  shows as one chip with its terminal (linux-desktop, operator: "looks right now",
+  three chats in one stack).
+- [ ] AC5 Real window: a chat chip's × closes the pair (+ chat) or the chat alone
+  (Open as chat); a new chat shows no "can't follow" message while it starts.
 - [x] AC3 `npm test` passes, apart from the hayami-ws integration test (needs the
   hayami service).
 
