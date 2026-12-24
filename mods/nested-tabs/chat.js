@@ -16,8 +16,16 @@ const where = (base) => {
   const i = base.indexOf("/");
   return i < 0 ? { on: null, id: base } : { on: base.slice(0, i), id: base.slice(i + 1) };
 };
-/** The machine terminal `base` runs on (null: this computer). */
-export const machineOf = (base) => where(base).on;
+/**
+ * The machine a pane's + starts a chat on (null: this computer): its own terminal's
+ * (`base`), else, for a pane with no terminal (a chat shown in a stack), the machine
+ * part of the pane's id.
+ */
+export function machineOf(pane, base) {
+  if (base) return where(base).on;
+  const p = String(pane ?? ""), i = p.indexOf("/");
+  return i < 0 ? null : p.slice(0, i);
+}
 // A short wait, with this computer's own sleep (spec 014: the window may be Windows).
 const pause = () => (window().platform === "windows"
   ? exec("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 100"])
@@ -25,9 +33,6 @@ const pause = () => (window().platform === "windows"
 
 // The system the agent's machine runs (lib/chat-entries.js platformOf).
 const platformOn = (on) => platformOf(on, exec, window().platform);
-
-/** The "New … chat" entries for the machine `base` runs on; [] where the chat can't run. */
-export const options = (base) => optionsOn(where(base).on);
 
 /**
  * knownAgents() for machine `on`; for another machine whose answer has no chat agent,
@@ -72,13 +77,15 @@ function fail(r) {
  * space, as the tab bar's + does.
  */
 export async function open(pane, base, command, name) {
-  const me = panes().find((p) => p.pane === pane);
-  const cwd = me?.cwd || terminals().find((t) => t.address === base)?.cwd || null;
+  const all = panes(), me = all.find((p) => p.pane === pane), on = machineOf(pane, base);
+  // A chat pane has no folder of its own: the folder of a terminal in its tab.
+  const cwd = me?.cwd || (base && terminals().find((t) => t.address === base)?.cwd)
+    || all.find((p) => p.tab === me?.tab && p.terminal && p.cwd)?.cwd || null;
   if (!nativeHere(me)) {
     const space = spaces().find((s) => s.tabs?.some((t) => t.id === me?.tab))?.id;
-    return openIn(space, where(base).on, cwd, command, name);
+    return openIn(space, on, cwd, command, name);
   }
-  const addr = await startAgent(where(base).on, cwd, command);
+  const addr = await startAgent(on, cwd, command);
   if (!addr) return;
   const id = await idFor(addr);
   // No tabName: the chat is one member of the stack and leaves the tab's name alone.

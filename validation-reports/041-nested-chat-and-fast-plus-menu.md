@@ -16,6 +16,14 @@ Date: 2026-12-24
   only when changed. Empty answers are not kept and don't replace a kept list. The
   header's chat button reads the same entries.
 
+- Follow-up (linux-desktop, 2026-12-24 11:43): from a chat subtab the + menu had no
+  chat entry (entries were asked by the pane's own terminal, which a chat pane
+  hasn't): `machineOf(pane, base)` uses the pane id's machine; `open` takes the
+  folder of a terminal in the tab. A second chat in the stack took the first one's
+  agent label: ushi-naruse's `myPane` took the tab's first chat and `fixOwner`
+  rewrote the label to it; now the labelled chat comes first and only a label naming
+  no chat pane is rewritten. `Chat.options` (unused now) removed.
+
 ## Measured
 
 The agent lookup behind every menu open: an interactive shell (`zsh -ic`, the app's

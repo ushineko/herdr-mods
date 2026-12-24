@@ -179,7 +179,7 @@ export default class NestedTabs extends View {
     }
     // Chats (spec 008): a new chat (the first agent the + menu offers), Open as chat,
     // and the × (a chat's terminal hides behind it; anything else closes).
-    else if (c === "chat") { const [e] = shared(MENU_CACHE)?.[`chats:${Chat.machineOf(base) ?? ""}`] ?? await Chat.options(base); if (e) await Chat.open(pane, base, e.run.join(" "), e.label.replace(/^New /, "")); }
+    else if (c === "chat") { const on = Chat.machineOf(pane, base); const [e] = shared(MENU_CACHE)?.[`chats:${on ?? ""}`] ?? await Chat.optionsOn(on); if (e) await Chat.open(pane, base, e.run.join(" "), e.label.replace(/^New /, "")); }
     else if (c === "open-chat") {
       const shown = S.shownOf(pane, base), term = terminals().find((t) => t.address === shown);
       // A terminal a chat already shows (after its Show terminal) goes back behind it.
@@ -709,7 +709,8 @@ export default class NestedTabs extends View {
     // The tab bar's + (menu "top") asks for its space's machine; a pane's, for this
     // computer's agents and the chats of the pane's machine.
     const agentsKey = `agents:${menu === "top" ? on ?? "" : ""}`;
-    const chatsKey = `chats:${menu === "top" ? on ?? "" : base ? Chat.machineOf(base) ?? "" : "-"}`;
+    const chatsOn = menu === "top" ? on ?? null : Chat.machineOf(props()?.pane, base);
+    const chatsKey = `chats:${chatsOn ?? ""}`;
     const showAgents = (list) => {
       this.agents = list;
       this.agentNote = list.length ? null : `No agents found on ${where}`;
@@ -735,7 +736,7 @@ export default class NestedTabs extends View {
         cx.notify();
       }
       if (!lookedUp.has(chatsKey)) {
-        const chats = menu === "top" ? await Chat.optionsOn(on ?? null) : base ? await Chat.options(base) : [];
+        const chats = await Chat.optionsOn(chatsOn);
         remember(chatsKey, chats);
         if (chats.length || !known[chatsKey]) this.chats = chats;
         cx.notify();

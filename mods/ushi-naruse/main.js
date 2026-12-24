@@ -583,6 +583,9 @@ export default class Chat extends View {
     const local = (id) => String(id ?? "").slice(String(id ?? "").lastIndexOf("/") + 1);
     const named = term?.labels?.["ushi.chat"];
     if (!named || !mine || term.state !== "live" || local(named) === local(mine.pane)) return;
+    // Only a label naming no chat pane is fixed (spec 041): another chat in the same
+    // tab took the agent's label over.
+    if (panes().some((p) => p.mod === "ushi-naruse" && local(p.pane) === local(named))) return;
     if (Date.now() - (this.ownerFixed ?? 0) < 10000) return;
     this.ownerFixed = Date.now();
     hc(["label", this.term, `ushi.chat=${local(mine.pane)}`]).catch(() => {});
@@ -656,8 +659,13 @@ export default class Chat extends View {
   }
 
   // This chat's pane: in the agent's tab, or the tab the agent stepped out of.
+  // herdr-mods (spec 041): a tab can hold several chats (a pane's + nests one in its
+  // stack); the one the agent's ushi.chat label names comes first, the first chat of
+  // the tab only when the label names none there.
   myPane() {
+    const own = this.ownPane();
     for (const tab of [this.label("tab"), chatTab(this.terminal())]) {
+      if (own && tab && own.tab === tab) return own;
       const mine = tab && panes().find((p) => p.mod === "ushi-naruse" && p.tab === tab);
       if (mine) return mine;
     }

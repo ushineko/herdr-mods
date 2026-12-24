@@ -33,13 +33,22 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
   looked up again once per run of the app, out of sight, and written only when
   changed. An empty answer (a machine not reachable) is not kept and leaves what was
   found last on show.
+- **R4.** A pane with no terminal (a chat shown in a stack) offers the chat entries
+  too, for the machine its pane id names; the chat starts in the folder of a terminal
+  in its tab.
+- **R5.** ushi-naruse with several chats in one tab: a chat's pane is the one its
+  agent's `ushi.chat` label names, the tab's first chat only when the label names
+  none there; the label is rewritten only when it names no chat pane at all.
 
 ## Acceptance criteria
 
 - [ ] AC1 Real window, linux-desktop: a pane's + "New Claude Code chat" in a project
   tab adds the chat under that tab, after the shown member, the agent after it; no
   new tab in the space.
-- [ ] AC2 Real window: a + menu opened a second time shows its chat entries at once.
+- [x] AC2 Real window: a + menu opened a second time shows its chat entries at once
+  (mac-laptop, operator: "menu is fast now").
+- [ ] AC4 Real window: a + menu on a chat subtab offers "New Claude Code chat"; a
+  second chat in the same stack keeps each agent's `ushi.chat` on its own chat.
 - [x] AC3 `npm test` passes, apart from the hayami-ws integration test (needs the
   hayami service).
 
