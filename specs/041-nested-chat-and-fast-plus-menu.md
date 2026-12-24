@@ -2,7 +2,7 @@
 
 > **Note**: This work has no associated issue tracker ticket. Consider creating one for traceability.
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -52,9 +52,10 @@ fork's (fork spec 008): another window adopted it while `terminal.keep` ran.
 
 ## Acceptance criteria
 
-- [ ] AC1 Real window, linux-desktop: a pane's + "New Claude Code chat" in a project
+- [x] AC1 Real window, linux-desktop: a pane's + "New Claude Code chat" in a project
   tab adds the chat under that tab, after the shown member, the agent after it; no
-  new tab in the space.
+  new tab in the space (operator: "opens in the right place"; with fork spec 008 the
+  agent is in the stack, "works").
 - [x] AC2 Real window: a + menu opened a second time shows its chat entries at once
   (mac-laptop, operator: "menu is fast now").
 - [x] AC4 Real window: a + menu on a chat subtab offers "New Claude Code chat"; a
