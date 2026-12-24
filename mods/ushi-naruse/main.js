@@ -18,6 +18,7 @@ import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import { Transcript, summarize } from "./parse.js";
 import { latest } from "./lib/latest.js";
+import { changes, changed, nextChange } from "./lib/folder-changes.js";
 import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-tasks.js";
 import { contextMeter } from "./lib/chat-context.js";
 import { MERMAID_SH, MERMAID_WINDOWS, mermaidTheme, mermaidFailure } from "./lib/mermaid.js";
@@ -489,7 +490,18 @@ export default class Chat extends View {
     if (!dir || this.dirWatches?.[dir] || !this.ecx) return;
     (this.dirWatches ??= {})[dir] = true;
     this.ecx.spawn(async () => {
-      try { for (;;) { await watchFolder(dir); this.wakeActivity(); } } catch {}
+      // Another chat's watch of the same folder may be told of a change instead
+      // (spec 042): it counts it, and this one wakes too.
+      // One own watch at a time: kept when the other wins the race.
+      let own = null;
+      try {
+        for (;;) {
+          const since = changes(dir);
+          own ??= watchFolder(dir).then(() => { own = null; changed(dir); });
+          await Promise.race([own, nextChange(dir, since)]);
+          this.wakeActivity();
+        }
+      } catch {}
       delete this.dirWatches[dir];
     });
   }
@@ -1966,6 +1978,8 @@ export default class Chat extends View {
       let readAt = 0;
       while (gen === this.gen) {
         readAt = this.readingSince = Date.now();
+        // Changes of the log's folder counted before this read (spec 042).
+        const since = changes(dir);
         try {
           const lines = await tail.read();
           if (gen !== this.gen) return;
@@ -1997,10 +2011,14 @@ export default class Chat extends View {
           await this.waitActivity();
           await pace(cx, readAt, 1500);
         } else {
-          const w = (this.watches[dir] ??= watchFolder(dir).catch(() => this.waitActivity()).finally(() => {
+          // The app tells a folder's change only to the watches waiting then: another
+          // chat on this project's logs can take it while this one reads, and the last
+          // reply stayed unread until the next one (spec 042). Each change any chat's
+          // watch is told of is counted (changed), and wakes every chat on the folder.
+          const w = (this.watches[dir] ??= watchFolder(dir).then(() => changed(dir), () => this.waitActivity()).finally(() => {
             if (this.watches[dir] === w) delete this.watches[dir];
           }));
-          await w;
+          await Promise.race([w, nextChange(dir, since)]);
         }
       }
     });

@@ -58,6 +58,7 @@
     "codex-locate.js",
     "model-pick.js",
     "latest.js",
+    "folder-changes.js",
     "chat-commands.js"
   ]
 }
