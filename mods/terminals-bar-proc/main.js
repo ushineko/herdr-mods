@@ -5,7 +5,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, terminals, run, theme, openOverlay, closeOverlay, layout, keys, nextCommand, checking, window as win, exec, readTextFile, home, notify, props, shared, setShared } from "herdr";
 import { machineColor } from "./lib/machine-color.js";
 import { keyFor, dockTooltip } from "./lib/key-names.js";
-import { closeTab, followShown, openTab, moveShown } from "./keep.js";
+import { closeTab, closePair, followShown, openTab, moveShown } from "./keep.js";
 import { chatPairs } from "./lib/chat-stack.js";
 import { spaceFolder } from "./lib/location.js";
 import { parseConfig, commandsFor, unlockArgv, parseStatus, failure, isLit, clickAction, tooltip, menuRows } from "./lib/priority.js";
@@ -224,6 +224,7 @@ function priorityButton(prio) {
 export default class TerminalsBar extends View {
   init(_props, cx) {
     if (props()?.menu === "priority") return this.initPriorityMenu(cx);
+    if (props()?.menu === "close-pair") return this.initClosePair(cx);
     this.prio = { cmds: null, status: null };
     this.scroll = ScrollHandle.new();
     this.revealed = null;
@@ -319,6 +320,60 @@ export default class TerminalsBar extends View {
       ));
   }
 
+  // ---- closing a chat and its terminal tab (a dialog copy, spec 038) ---------
+
+  initClosePair(cx) {
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+  }
+
+  // Closes the pair, then the dialog: closing it first would cancel the close.
+  confirmClosePair(cx) {
+    if (this.busy) return;
+    this.busy = true;
+    const p = props();
+    cx.spawn(async (cx) => {
+      try { await closePair(p.chat, p.partner, cx); }
+      finally { closeOverlay(p.overlay); }
+    });
+    cx.notify();
+  }
+
+  renderClosePair() {
+    const t = theme();
+    const p = props() ?? {};
+    const button = (id, label, bg, fg, onClick) =>
+      h_flex().id(id).h(32).px(14).items_center().rounded(8).border_1().border_color(id === "tm-cp-no" ? t.input : bg).bg(bg).text_color(fg)
+        .when(!this.busy, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click(onClick))
+        .when(Boolean(this.busy), (el) => el.opacity(0.5))
+        .child(label);
+    const detail = `This closes the chat ${p.partner ? "and its terminal tab" : "and every nested tab in it"}. ${p.agent}'s session ends, and so do the other terminals in ${p.partner ? "them" : "it"}.`
+      + (p.last ? " It's the space's last tab, so the space closes too." : "");
+    return v_flex()
+      .id("tm-close-pair")
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key === "enter") this.confirmClosePair(cx);
+        else if (e.key === "escape" && !this.busy) closeOverlay(p.overlay);
+        else return;
+        cx.stop_propagation();
+      })
+      .size_full()
+      .min_h(0)
+      .p(18)
+      .gap(12)
+      .rounded(8)
+      .bg(t.popover)
+      .text_size(13)
+      .child(h_flex().items_center()
+        .child(div().flex_1().truncate().text_size(15).font_semibold().text_color(t.foreground).child(`Close ${p.name ?? "this chat"}?`))
+        .child(div().text_size(11).text_color(t.dim).child("Esc")))
+      .child(div().flex_1().min_h(0).text_color(t.muted).child(detail))
+      .child(h_flex().justify_end().gap(8).text_size(12)
+        .child(button("tm-cp-no", "Cancel", t.raised, t.foreground, () => closeOverlay(p.overlay)))
+        .child(button("tm-cp-yes", p.partner ? "Close both" : "Close tab", t.solid, t.solid_foreground, (_e, cx) => this.confirmClosePair(cx))));
+  }
+
   // The wheel over the strip moves along it a tab at a time.
   onWheel(e, count) {
     const lines = e.delta_lines;
@@ -331,6 +386,7 @@ export default class TerminalsBar extends View {
 
   render() {
     if (props()?.menu === "priority") return this.renderPriorityMenu();
+    if (props()?.menu === "close-pair") return this.renderClosePair();
     const t = theme();
     const space = spaces().find((p) => p.active);
     // A remote space's machine colour (lib/machine-color.js), as on its spaces-bar chip.
@@ -423,7 +479,7 @@ export default class TerminalsBar extends View {
             .hover((s) => s.bg(C.hover).text_color(C.text))
             .tooltip("Close tab")
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            // A chat's agent shown in the tab moves out first (spec 008 R12).
+            // A chat's agent in the tab, or its partner tab, asks first (spec 038).
             .on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id, space.id, c.name, cx); })
             .child(svg("mods/terminals-bar-proc/x.svg").size(12)),
         );

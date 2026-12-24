@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatPairs, stripEntries, stepEntry, moveIndex } from "../lib/chat-stack.js";
+import { chatPairs, partnerOf, stripEntries, stepEntry, moveIndex } from "../lib/chat-stack.js";
 
 test("chatPairs: an agent away from its chat's tab pairs that tab with its own", () => {
   const terms = [
@@ -15,6 +15,20 @@ test("chatPairs: an agent away from its chat's tab pairs that tab with its own",
   assert.deepEqual([...pairs.keys()], ["tbP", "m/tbQ"], "beside its chat, no chat, or ended: no pair");
   assert.deepEqual(pairs.get("tbP"), { chat: "tbC", terminal: "t1" });
   assert.deepEqual(pairs.get("m/tbQ"), { chat: "m/tbD", terminal: "m/t2" }, "ids with the machine part");
+});
+
+test("partnerOf: a chat's partner tab and agent, by the chat's tab id", () => {
+  const pairs = chatPairs([
+    { address: "t1", state: "live", labels: { "ushi.chat": "pc", "chat.tab": "tbC", "herdr.tab": "tbP" } },
+    { address: "m/t2", state: "live", labels: { "ushi.chat": "pd", "chat.tab": "tbD", "herdr.tab": "tbQ" } },
+  ]);
+  assert.deepEqual(partnerOf(pairs, "tbC"), { tab: "tbP", terminal: "t1" });
+  assert.deepEqual(partnerOf(pairs, "m/tbD"), { tab: "m/tbQ", terminal: "m/t2" }, "another machine's ids");
+  assert.equal(partnerOf(pairs, "tbD"), null, "a remote chat needs its machine part");
+  assert.equal(partnerOf(pairs, "tbP"), null, "a partner tab is no chat");
+  assert.equal(partnerOf(pairs, "tbX"), null, "a tab with no partner");
+  assert.equal(partnerOf(new Map(), "tbC"), null);
+  assert.equal(partnerOf(null, "tbC"), null);
 });
 
 const members = [{ address: "t1", base: true }, { address: "t7" }, { address: "t8" }];

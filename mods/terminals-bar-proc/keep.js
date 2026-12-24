@@ -1,33 +1,13 @@
-// Closing a tab that holds a chat and its agent's terminal (after the chat's Show
-// terminal) would end that session (spec 008 R12). The agent moves to a tab of its own,
-// named like the closing tab, first; then the tab closes. The chat closes with it.
+// Closing a tab that holds a chat's agent would end that session (spec 008 R12), so
+// the tab bar's × asks first (spec 038): the agent is in the chat's tab (a native
+// stack's member, or split beside it) or in the chat's partner tab (spec 021). Once
+// confirmed, the chat's tab and its partner close together.
 
-import { panes, spaces, terminals, hc, run, notify, shared, setShared } from "herdr";
-import { agentsToKeep, localId, returnTab, noteShown, SHOWN_KEY } from "./lib/chat-entries.js";
-import { chatPairs, moveIndex } from "./lib/chat-stack.js";
+import { panes, spaces, terminals, run, shared, setShared, openOverlay } from "herdr";
+import { agentsToKeep, returnTab, noteShown, SHOWN_KEY } from "./lib/chat-entries.js";
+import { chatPairs, partnerOf, moveIndex } from "./lib/chat-stack.js";
 
-const machinePart = (id) => (String(id).includes("/") ? String(id).slice(0, String(id).lastIndexOf("/") + 1) : "");
 const wait = (cx, ms) => new Promise((done) => cx.timer.after(ms, () => done()));
-const paneOf = (addr) => panes().find((p) => p.terminal === addr) ?? null;
-
-async function labels(addr) {
-  const r = await hc(["get", addr, "--json"]);
-  try { return JSON.parse(r.stdout).labels ?? {}; } catch { return {}; }
-}
-
-// Moves terminal `addr` into a new tab of `space`, named `name`; true once it has a pane there.
-async function moveOut(addr, space, name, cx) {
-  run("terminal.park", { terminal: addr });
-  // The park lands once the machine replies: labels set before that are lost.
-  for (let i = 0; i < 40 && ((await labels(addr))["herdr.tab"] || paneOf(addr)); i++) await wait(cx, 100);
-  const tab = "tb" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-  // The chat's labels go: the agent is no longer any chat's.
-  await hc(["label", addr, `herdr.space=${localId(space)}`, `herdr.tab=${tab}`, "chat.tab=", "ushi.chat=", "hm.chat="]);
-  for (let i = 0; i < 40 && !paneOf(addr); i++) await wait(cx, 100);
-  if (!paneOf(addr)) return false;
-  run("tab.rename", { id: machinePart(space) + tab, name });
-  return true;
-}
 
 const historyOf = (space) => shared(SHOWN_KEY)?.[space] ?? [];
 const record = (space, history) => setShared(SHOWN_KEY, { ...(shared(SHOWN_KEY) ?? {}), [space]: history });
@@ -86,9 +66,9 @@ export function followShown() {
  * neighbour) and waits for it: the app would pick a neighbour itself, a chat's hidden
  * (settled) terminal tab included, which flashed up until the chat sent it back.
  */
-export async function leaveTab(tab, cx) {
+export async function leaveTab(tab, cx, skip = []) {
   const space = spaces().find((s) => s.tabs?.some((t) => t.id === tab));
-  const tabs = space?.tabs ?? [];
+  const tabs = (space?.tabs ?? []).filter((t) => t.id === tab || !skip.includes(t.id));
   if (!tabs.find((t) => t.id === tab)?.active) return;
   const next = returnTab(tabs, tab, historyOf(space.id));
   if (!next) return;
@@ -97,23 +77,41 @@ export async function leaveTab(tab, cx) {
   for (let i = 0; i < 20 && !shown(); i++) await wait(cx, 50);
 }
 
-/** Closes tab `tab` (of `space`, named `name`), keeping the chat agents in it alive. */
+/**
+ * Closes tab `tab` (of `space`, named `name`). A tab with a chat's agent in it, or a
+ * chat with a partner tab, asks first (spec 038); the rest close at once.
+ */
 export function closeTab(tab, space, name, cx) {
-  const keep = agentsToKeep(tab, panes(), terminals());
-  if (!keep.length) {
+  const partner = partnerOf(chatPairs(terminals()), tab);
+  const agents = partner ? [partner.terminal] : agentsToKeep(tab, panes(), terminals());
+  if (!agents.length) {
     cx.spawn(async (cx) => { await leaveTab(tab, cx); run("tab.close", { id: tab }); });
     return;
   }
-  cx.spawn(async (cx) => {
-    for (const addr of keep) {
-      if (!(await moveOut(addr, space, name, cx))) {
-        notify({ title: "Tab kept open", body: `Couldn't move ${addr} out of it first, so its session would have ended. Use the chat's Back to terminal, or close its terminal first.`, level: "warning" });
-        return;
-      }
-    }
-    await leaveTab(tab, cx);
-    run("tab.close", { id: tab, confirmed: true });
-  });
+  const names = [...new Set(agents.map((a) => agentName(terminals().find((t) => t.address === a))))];
+  const tabsLeft = spaces().find((s) => s.id === space)?.tabs?.filter((t) => t.id !== tab && t.id !== partner?.tab).length ?? 0;
+  openOverlay({ mod: "terminals-bar-proc", kind: "dialog", width: 420, height: 190,
+    props: { menu: "close-pair", chat: tab, partner: partner?.tab ?? null, name, agent: names.join(" and "), last: tabsLeft === 0 } });
+}
+
+// An agent's name for the close dialog: its program's slug as words ("Claude Code").
+function agentName(term) {
+  const raw = term?.program?.name || term?.name || "";
+  if (/^[a-z0-9]+(-[a-z0-9]+)+$/.test(raw)) return raw.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+  return raw || "the agent";
+}
+
+/**
+ * Closes chat tab `chat` and its partner tab `partner`, if any (spec 038 R3): a tab
+ * outside them is shown first, then the partner closes, then the chat. Either may
+ * have closed meanwhile; what is still open closes.
+ */
+export async function closePair(chat, partner, cx) {
+  const open = (id) => spaces().some((s) => s.tabs?.some((t) => t.id === id));
+  await leaveTab(chat, cx, [partner]);
+  if (partner) await leaveTab(partner, cx, [chat]);
+  if (partner && open(partner)) run("tab.close", { id: partner, confirmed: true });
+  if (open(chat)) run("tab.close", { id: chat, confirmed: true });
 }
 
 /**
