@@ -4,6 +4,7 @@
 //   - pane header ({ pane, terminal } from the layout): the strip of tabs
 //   - popup menu  ({ menu: "tab" | "new", pane, base, target? })
 //   - rename dialog ({ rename: true, target, value })
+//   - close-chat dialog ({ closePair: true, chat, agent, name }), spec 041
 //
 // Mouse: click a tab to show it, double-click to rename, middle-click to
 // close, right-click for its menu, wheel over the strip to cycle, drag a tab
@@ -90,6 +91,7 @@ export default class NestedTabs extends View {
     const p = props() ?? {};
     if (p.menu) return this.initMenu(cx);
     if (p.rename) return this.initRename(cx);
+    if (p.closePair) return this.initClosePair(cx);
     this.applied = undefined;
     this.drag = null;
     this.over = null;
@@ -701,7 +703,8 @@ export default class NestedTabs extends View {
             // terminal's tab does; an agent the chat was opened over stays as a tab.
             const own = String(agentTerm?.labels?.["hm.chat"] ?? "").split("/").pop() === String(g.chat.pane).split("/").pop();
             const close = own
-              ? { tip: "Close chat and its terminal", act: () => { Native.close(g.agent.pane); Native.close(g.chat.pane); } }
+              ? { tip: "Close chat and its terminal", act: () => openOverlay({ mod: "nested-tabs", kind: "dialog", width: 400,
+                props: { closePair: true, chat: g.chat.pane, agent: g.agent.pane, name: heads[g.chat.pane]?.agent ?? "The agent" } }) }
               : { tip: "Close chat (the terminal stays)", act: () => Native.close(g.chat.pane) };
             return this.chatChip(`nt-chatchip-${pane}-${g.chat.pane}`, g.chat.stack.shown ? "chat" : g.agent.stack.shown ? "term" : null,
               heads[g.chat.pane], agentTerm, () => Native.show(g.chat.pane), () => Native.show(g.agent.pane), ctx.hl, close);
@@ -893,6 +896,54 @@ export default class NestedTabs extends View {
       );
   }
 
+  // ---- close-chat dialog (spec 041, as spec 038 asks on the tab bar) -------
+
+  initClosePair(cx) {
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    cx.timer.after(600, () => this.handle.focus());
+  }
+
+  // The agent's member first, then the chat: closing the chat alone would leave the
+  // agent's member shown for a moment.
+  submitClosePair() {
+    const p = props();
+    closeOverlay(p.overlay);
+    if (panes().some((x) => x.pane === p.agent)) Native.close(p.agent);
+    if (panes().some((x) => x.pane === p.chat)) Native.close(p.chat);
+  }
+
+  renderClosePair() {
+    const t = theme();
+    const p = props() ?? {};
+    const button = (id, text, primary, action) => h_flex().id(id).h(32).px(14).items_center().rounded(8)
+      .border_1().border_color(primary ? t.solid : t.input).bg(primary ? t.solid : t.raised)
+      .text_color(primary ? t.solid_foreground : t.foreground).text_size(12.5).cursor_pointer()
+      .hover((s) => s.opacity(0.88)).on_click(action).child(text);
+    return v_flex()
+      .id("nt-close-pair")
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") { closeOverlay(p.overlay); cx.stop_propagation(); }
+        else if (e.key === "enter") { this.submitClosePair(); cx.stop_propagation(); }
+      })
+      .w_full()
+      .min_h(0)
+      .p(18)
+      .gap(12)
+      .bg(t.popover)
+      .text_color(t.foreground)
+      .child(div().text_size(14).font_semibold().child(`Close the chat and ${p.name}'s terminal?`))
+      .child(div().text_size(12).text_color(t.dim).child(`${p.name}'s session ends with its terminal.`))
+      .child(
+        h_flex()
+          .gap(8)
+          .justify_end()
+          .child(button("nt-cp-cancel", "Cancel", false, () => closeOverlay(p.overlay)))
+          .child(button("nt-cp-ok", "Close both", true, () => this.submitClosePair())),
+      );
+  }
+
   // ---- rename dialog -----------------------------------------------------
 
   initRename(cx) {
@@ -943,6 +994,7 @@ export default class NestedTabs extends View {
     const p = props() ?? {};
     if (p.menu) return this.renderMenu();
     if (p.rename) return this.renderRename();
+    if (p.closePair) return this.renderClosePair();
     return this.renderHeader();
   }
 }
