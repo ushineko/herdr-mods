@@ -16,8 +16,8 @@
 // went in spec 010: mods/hayami-usage draws usage under the dock's nav and git.
 
 import { View, div } from "gpui-kit";
-import { terminals, hc, home, appHome, checking, nextCommand, notify, setWindowTitle, window } from "herdr";
-import { resumeCommand, shellReady, commandShown, runsClaude, needsLogin } from "./lib/resume.js";
+import { terminals, hc, exec, home, appHome, checking, nextCommand, notify, setWindowTitle, window } from "herdr";
+import { resumeCommand, wrappersFound, WRAPPER_PROBE, shellReady, commandShown, runsClaude, needsLogin } from "./lib/resume.js";
 import { Inbox } from "./inbox.js"; // herdr-mods spec 005: agent requests
 
 export default class DockFollow extends View {
@@ -74,6 +74,7 @@ export default class DockFollow extends View {
     });
     const work = /-work$/.test(appHome());
     const platform = window()?.platform;
+    const installed = await this.wrappers(platform);
     const jobs = [];
     for (const t of terminals()) {
       const sid = t.labels?.["claude.session"];
@@ -85,13 +86,23 @@ export default class DockFollow extends View {
       if (!force && at >= started) continue;
       if (!resumeCommand(sid, { platform })) continue;
       const name = t.where || t.address;
-      jobs.push(this.resumeOne(cx, t.address, { workHome: work, platform }).then((ok) => ({ ok, name })));
+      jobs.push(this.resumeOne(cx, t.address, { workHome: work, platform, installed }).then((ok) => ({ ok, name })));
     }
     const done = await Promise.all(jobs);
     const resumed = done.filter((d) => d.ok).map((d) => d.name);
     const failed = done.filter((d) => !d.ok).map((d) => d.name);
     if (resumed.length) notify({ title: `Resumed ${resumed.length} Claude session${resumed.length > 1 ? "s" : ""}`, body: resumed.join(", "), level: "info" });
     if (failed.length) notify({ title: `Could not resume ${failed.length} Claude session${failed.length > 1 ? "s" : ""}`, body: `${failed.join(", ")}. Palette: Resume Claude conversations lost to a restart.`, level: "warning" });
+  }
+
+  // The claude wrappers this machine has, so a machine without them resumes
+  // with plain claude (spec 043); null when the check fails (keep the wrapper).
+  async wrappers(platform) {
+    if (platform === "windows") return null;
+    try {
+      const r = await exec("sh", ["-c", WRAPPER_PROBE], { timeout: 5000 });
+      return r.code === 0 ? wrappersFound(r.stdout) : null;
+    } catch { return null; }
   }
 
   // Types the resume into one restored shell once it has drawn its prompt (text

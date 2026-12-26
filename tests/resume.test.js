@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resumeCommand, shellReady, commandShown, runsClaude, needsLogin } from "../lib/resume.js";
+import { resumeCommand, wrappersFound, shellReady, commandShown, runsClaude, needsLogin } from "../lib/resume.js";
 
 const sid = "f23aa476-fa03-44d2-8ecc-1506c20d51b1";
 
@@ -19,6 +19,26 @@ test("resumeCommand: on macOS plain claude unless the label names a profile", ()
 
 test("resumeCommand: plain claude on Windows, whatever the profile", () => {
   assert.equal(resumeCommand(sid, { profile: "work", platform: "windows" }), ` claude --resume ${sid}`);
+});
+
+test("resumeCommand: a wrapper the machine lacks falls back to plain claude (spec 043)", () => {
+  assert.equal(resumeCommand(sid, { installed: [] }), ` claude --resume ${sid}`);
+  assert.equal(resumeCommand(sid, { workHome: true, installed: ["claude-max"] }), ` claude --resume ${sid}`);
+  assert.equal(resumeCommand(sid, { profile: "work", platform: "macos", installed: [] }), ` claude --resume ${sid}`);
+});
+
+test("resumeCommand: a wrapper the machine has, or an unknown set, keeps the wrapper", () => {
+  assert.equal(resumeCommand(sid, { installed: ["claude-max"] }), ` claude-max --resume ${sid}`);
+  assert.equal(resumeCommand(sid, { workHome: true, installed: ["claude-max", "claude-work"] }), ` claude-work --resume ${sid}`);
+  assert.equal(resumeCommand(sid, { installed: null }), ` claude-max --resume ${sid}`);
+});
+
+test("wrappersFound: the wrappers command -v printed, by path or bare name", () => {
+  assert.deepEqual(wrappersFound("/home/u/.local/bin/claude-max\n/usr/local/bin/claude-work\n"), ["claude-max", "claude-work"]);
+  assert.deepEqual(wrappersFound("claude-work\r\n"), ["claude-work"]);
+  assert.deepEqual(wrappersFound("/usr/bin/claude-maxx\n"), []);
+  assert.deepEqual(wrappersFound(""), []);
+  assert.deepEqual(wrappersFound(null), []);
 });
 
 test("resumeCommand: nothing for an id that isn't one", () => {
