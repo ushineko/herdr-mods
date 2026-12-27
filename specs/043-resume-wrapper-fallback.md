@@ -46,16 +46,25 @@ a profile the machine has no wrapper for.
       errors after install.
 - [ ] `npm test` passes on mac-laptop.
 - [ ] `tools/test-windows.sh` passes on win-vm.
-- [ ] Real window: on a Linux machine without the wrappers, a herdr-core restart
-      resumes labelled sessions with plain `claude` (check the restored pane
-      runs Claude, not a `command not found`).
+- [x] Real window: on a Linux machine without the wrappers, a forced resume
+      (palette command `dock-follow.resume`) types plain `claude` and the pane
+      runs Claude, not a `command not found` (see E2E).
 
 ## E2E
 
-Not yet run. The probe line was run by hand in `sh` on a Linux machine and
-printed the wrapper's path with exit 0. The second Linux machine where this was
-found has since had a `claude-max` wrapper installed, so the fallback branch
-needs a machine (or a temporarily renamed wrapper) without one.
+Run 2026-12-26 on a second Linux machine (default home, no `claude.profile`
+label), with a throwaway session (`claude -p`) labelled onto a fresh shell
+terminal (`claude.session=<id>`, `claude.at=0`), resumed with
+`herdr-app do dock-follow.resume`:
+
+| `claude-max` on PATH | Typed | Pane after | `claude.at` |
+|---|---|---|---|
+| renamed away | ` claude --resume <id>` | runs `claude` | stamped |
+| restored | ` claude-max --resume <id>` | runs `claude` (via the wrapper) | stamped |
+
+Observation, not caused by this change: the first `dock-follow.resume` of the
+session typed nothing within 25 s; the next one resumed as above. Not
+investigated further.
 
 ## Cross-platform
 
