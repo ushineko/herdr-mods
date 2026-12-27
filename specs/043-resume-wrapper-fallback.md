@@ -62,9 +62,9 @@ terminal (`claude.session=<id>`, `claude.at=0`), resumed with
 | renamed away | ` claude --resume <id>` | runs `claude` | stamped |
 | restored | ` claude-max --resume <id>` | runs `claude` (via the wrapper) | stamped |
 
-Observation, not caused by this change: the first `dock-follow.resume` of the
+Open observation: the first `dock-follow.resume` of the
 session typed nothing within 25 s; the next one resumed as above. Not
-investigated further.
+investigated; cause not determined.
 
 ## Cross-platform
 
