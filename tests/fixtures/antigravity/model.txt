@@ -1,0 +1,40 @@
+
+      ▄▀▀▄        Antigravity CLI 1.6.0
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini Neon (High)
+   ▄▀▀    ▀▀▄     /tmp/agy-probe
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Read notes.txt, then append the line gamma to it with your file edit tool, then run the shell command: sleep 5; seq 1 40. Finish with a one-line summary.</hc>
+
+○ Thought for 5.7s (File modification needs to precede the shell execution to maintain the requested sequence. Executing the edit operation first, then queuing the delayed sequence command.)
+● Explored 1 file (notes.txt)
+● Edited 1 file (notes.txt)
+● Ran (sleep 5; seq 1 40) (ctrl+o to expand)
+
+  Read notes.txt, appended gamma to it, and ran sleep 5; seq 1 40 (outputting numbers 1 through 40 with exit code 0).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Switch Model
+
+  Search:
+          ────────────────────
+
+> Gemini Neon       (current)
+  Gemini Carbon
+  Gemini Helium
+  Gemini Hydrogen
+  Orchestrator
+  Claude Opus 5.5
+  Claude Sonnet 5.5
+
+  Effort  ◂      ●━━━━━━━━━━●━━━━━━━━━━◉──────────○      ▸
+                low      medium      high       xhigh
+            Deeper reasoning for complex problems — slower but stronger
+
+Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back
+
+                                                                                                                                                                               auto · Gemini Neon · high

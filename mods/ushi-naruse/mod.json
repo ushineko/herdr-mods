@@ -11,7 +11,7 @@
     {
       "title": "Chat: back to terminal (close the chat, keep the session)",
       "command": "ushi-naruse.back",
-      "words": "chat terminal claude codex escape"
+      "words": "chat terminal claude codex antigravity agy escape"
     },
     {
       "title": "Chat: show or hide the terminal",
@@ -56,6 +56,7 @@
     "machine-ids.js",
     "filetype.js",
     "codex-locate.js",
+    "antigravity.js",
     "model-pick.js",
     "latest.js",
     "folder-changes.js",

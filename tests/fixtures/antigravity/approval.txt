@@ -1,0 +1,39 @@
+
+      ▄▀▀▄        Antigravity CLI 1.6.0
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini Neon (High)
+   ▄▀▀    ▀▀▄     /tmp/agy-probe
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Read notes.txt, then append the line gamma to it with your file edit tool, then run the shell command: sleep 5; seq 1 40. Finish with a one-line summary.</hc>
+
+○ Thought for 5.7s (File modification needs to precede the shell execution to maintain the requested sequence. Executing the edit operation first, then queuing the delayed sequence command.)
+● Explored 1 file (notes.txt)
+● Edited 1 file (notes.txt)
+● Ran (sleep 5; seq 1 40) (ctrl+o to expand)
+
+  Read notes.txt, appended gamma to it, and ran sleep 5; seq 1 40 (outputting numbers 1 through 40 with exit code 0).
+
+> /model
+  ⎿  Exited /model command
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Run exactly this shell command: touch made.txt && printf 'one\ntwo\n' >> notes.txt</hc>
+
+● Ran (touch made.txt && printf 'one\ntwo\n' >> notes.txt) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   touch made.txt && printf 'one\ntwo\n' >> notes.txt
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'touch made.txt && printf 'one\ntwo\n' >> notes.txt'
+  3. Yes, and always allow for commands that start with 'touch made.txt && printf 'one\ntwo\n' >> notes.txt' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                                                                                                                         Gemini Neon · high

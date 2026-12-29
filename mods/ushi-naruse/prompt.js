@@ -17,10 +17,44 @@ const DRAWN = /[┌┐└┘├┤┬┴┼║╔╗╚╝]|^\s*[+|].*[+|]\s*$|[
 // interrupted"): never a choice, so an echo and its answer don't read as a menu.
 const OUTPUT = /^\s*[⎿└]/;
 
+// agy (spec 044): what is open under its message box, or in the box's place: the lines
+// under the last rule, less the footer (its last line, which says "esc to cancel" while
+// it works too). Nothing for a message box waiting for text.
+export function agyOpen(screen) {
+  const lines = (screen ?? "").split("\n");
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  if (/^\s*(esc to cancel|\? for shortcuts|Press up to edit)|\S · \S/.test(lines.at(-1) ?? "") && !/↑\/↓/.test(lines.at(-1))) lines.pop();
+  return lines.slice(lines.findLastIndex((l) => RULE.test(l)) + 1);
+}
+
+// A narrow terminal wraps agy's choices to column 0, under the numbers: such a line is
+// put back on the choice it continues, up to the blank line that ends them.
+function agyChoices(lines) {
+  const out = [];
+  let choice = false;
+  for (const l of lines) {
+    if (/^(?:> | {2})\d+\. /.test(l)) choice = true;
+    else if (!l.trim()) choice = false;
+    else if (choice && /^[^\s>]/.test(l)) { out[out.length - 1] += ` ${l.trim()}`; continue; }
+    out.push(l);
+  }
+  return out;
+}
+
+// agy asks for a plan's approval as a message (Herdr says "blocked"): its message box is
+// open, with nothing under it to pick from.
+export function wantsReply(screen, kind) {
+  return kind === "antigravity" && /^\s*\? for shortcuts/.test((screen ?? "").trimEnd().split("\n").at(-1)) && !agyOpen(screen).some((l) => l.trim());
+}
+
 // A menu waiting at the bottom of the screen: its hint line ("Enter to confirm ·
 // Esc to cancel") is among the last lines. "form" when ←/→ change its values,
 // which a pick-one list can't show.
-export function menuAtBottom(screen) {
+export function menuAtBottom(screen, kind = null) {
+  if (kind === "antigravity") {
+    const hint = agyOpen(screen).filter((l) => l.trim()).slice(-2).find((l) => HINT.test(l));
+    return hint ? (/←|→/.test(hint) ? "form" : "menu") : null;
+  }
   let lines = (screen ?? "").split("\n").filter((l) => l.trim());
   // Claude keeps its input box (a rule, ❯, a rule, its footer) under the menu.
   const rules = lines.flatMap((l, i) => (RULE.test(l) ? [i] : []));
@@ -88,7 +122,9 @@ function aboveMenu(lines) {
 const CELL = /^\S/;
 const CODEX_TITLE = /^\s{2}(Would you like to |Do you want to approve |Approve app tool call\?|\S.* needs your approval\.)/;
 export function parsePrompt(screen, kind = null) {
-  const codex = kind === "codex";
+  const codex = kind === "codex", agy = kind === "antigravity";
+  // agy's message box is a "> " line too: only what is open under it, or in its place.
+  if (agy) screen = agyChoices(agyOpen(screen)).join("\n");
   // Codex's queued questions (spec 036 R4) are answered from their own entry, not as
   // a question on the terminal.
   if (codex && queuedView(screen)) return null;
@@ -140,7 +176,7 @@ export function parsePrompt(screen, kind = null) {
     if (!isOption(l)) {
       const n = options.length - 1;
       // Codex's options have no descriptions: a deeper line is the label wrapped (R2).
-      if (numbered[n] && !codex) details[n] = (details[n] ? details[n] + " " : "") + text;
+      if (numbered[n] && !codex && !agy) details[n] = (details[n] ? details[n] + " " : "") + text;
       else options[n] += " " + text;
       continue;
     }
@@ -163,12 +199,17 @@ export function parsePrompt(screen, kind = null) {
   // Codex's "Key: value" lines in an approval (Environment, Reason, Description,
   // Destination) are each their own, not one paragraph wrapped.
   const block = lines.slice(top, first);
-  const said = codex && CODEX_TITLE.test(block.find((l) => l.trim()) ?? "") ? block.flatMap((l, i) => (i > 0 && block[i - 1].trim() && /^\s*[A-Z][A-Za-z ]{1,24}: \S/.test(l) ? ["", l] : [l])) : block;
+  // agy draws the command it asks about deeper than its text: kept as written.
+  // (Wrapped by a narrow terminal, it goes on at column 0, up to a blank line.)
+  let command = false;
+  const said = agy ? block.map((l) => { command = /^ {3,}\S/.test(l) || (command && Boolean(l.trim())); return command ? "\u0001" + l.replace(/^ {3}/, "") : l; }) : codex && CODEX_TITLE.test(block.find((l) => l.trim()) ?? "") ? block.flatMap((l, i) => (i > 0 && block[i - 1].trim() && /^\s*[A-Z][A-Za-z ]{1,24}: \S/.test(l) ? ["", l] : [l])) : block;
   const above = aboveMenu(said);
   const out = { question: above.question, options, selected };
   if (details.some(Boolean)) out.details = details;
   if (checks.some((c) => c !== null)) out.checks = checks;
   if (next) out.next = true;
+  // agy ticks a choice with space, and Enter submits them (it has no item for that).
+  if (agy && out.checks) Object.assign(out, { next: true, space: true });
   if (above.tabs) out.tabs = above.tabs;
   if (above.review.length) Object.assign(out, { title: above.title, review: above.review });
   // The text above the choices as read, for withCall (not drawn).
@@ -284,6 +325,22 @@ export function reflow(lines) {
 }
 
 // The keys that move the selection from `from` to `to` and confirm it.
+// The keys before an answer of your own is typed on choice `to`. agy types it in a field
+// that Enter opens (and Enter submits): one already open is left as it is.
+export function ownKeys(screen, kind, from, to) {
+  if (kind !== "antigravity") return choose(from, to).slice(0, -1);
+  return agyOpen(screen).some((l) => /^\s*Your answer:/.test(l)) ? [] : choose(from, to);
+}
+
+// A question's (`q`) choice `n` picked: for agy's pick-any, space ticks one, and Enter
+// submits (n past the choices). Its write-in choice is opened with Enter, as elsewhere.
+export function pickKeys(q, n) {
+  if (!q.space) return choose(q.selected, n);
+  if (n >= q.options.length) return choose(q.selected, q.selected);
+  const keys = choose(q.selected, n);
+  return q.checks[n] == null ? keys : [...keys.slice(0, -1), "space"];
+}
+
 export function choose(from, to) {
   const keys = Array(Math.abs(to - from)).fill(to > from ? "down" : "up");
   return [...keys, "enter"];

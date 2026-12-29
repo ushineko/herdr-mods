@@ -8,7 +8,7 @@
 // it ends when the chat (or its tab) is closed (sweep).
 
 import { knownAgents, exec, hc, panes, spaces, terminals, run, window, notify, shared, setShared } from "herdr";
-import { chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, newChatId, ID_LABEL, returnTab, SHOWN_KEY, CHAT_LABEL, HIDDEN_LABEL, OWNER_LABEL, agentLookup, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
+import { agentIn, chatEntries, strayChats, orphanedHidden, toSettle, toRename, localId, newChatId, ID_LABEL, returnTab, SHOWN_KEY, CHAT_LABEL, HIDDEN_LABEL, OWNER_LABEL, agentLookup, parseAgentLookup, withLoginAgents, hasChatAgent, platformOf } from "./lib/chat-entries.js";
 import { nativeHere } from "./lib/native-stack.js";
 import * as S from "./stack.js";
 
@@ -192,7 +192,7 @@ export function closePane(pane, cx) {
 /**
  * The chat pane showing terminal `term`, if one is open: the one its label names, else
  * (a chat opened before the label existed) a chat in the same tab as its pane, for a
- * Claude Code or Codex terminal only (a shell beside a chat closes as usual).
+ * Claude Code, Codex or Antigravity terminal only (a shell beside a chat closes as usual).
  */
 export function chatOf(term) {
   const pane = localId(term?.labels?.[OWNER_LABEL]);
@@ -230,10 +230,10 @@ export async function check(addr) {
 /** What check() found for `addr`'s machine: false until it has. */
 export const canOpen = (addr) => ready.get(where(addr).on ?? "") === true;
 
-/** The agent a terminal runs, as the chat names it: "claude", "codex", or null. */
+/** The agent a terminal runs, as the chat names it: "claude", "codex", "antigravity" or null. */
 export function agentOf(term) {
   const what = `${term?.report?.app ?? ""} ${term?.foreground?.name ?? ""} ${term?.program?.key ?? ""}`.toLowerCase();
-  return what.includes("claude") ? "claude" : what.includes("codex") ? "codex" : null;
+  return agentIn(what);
 }
 
 /**

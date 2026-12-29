@@ -1,0 +1,114 @@
+
+      ▄▀▀▄        Antigravity CLI 1.6.0
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini Neon (High)
+   ▄▀▀    ▀▀▄     /tmp/agy-probe
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Read notes.txt, then append the line gamma to it with your file edit tool, then run the shell command: sleep 5; seq 1 40. Finish with a one-line summary.</hc>
+
+○ Thought for 5.7s (File modification needs to precede the shell execution to maintain the requested sequence. Executing the edit operation first, then queuing the delayed sequence command.)
+● Explored 1 file (notes.txt)
+● Edited 1 file (notes.txt)
+● Ran (sleep 5; seq 1 40) (ctrl+o to expand)
+
+  Read notes.txt, appended gamma to it, and ran sleep 5; seq 1 40 (outputting numbers 1 through 40 with exit code 0).
+
+> /model
+  ⎿  Exited /model command
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Run exactly this shell command: touch made.txt && printf 'one\ntwo\n' >> notes.txt</hc>
+
+● Ran (touch made.txt && printf 'one\ntwo\n' >> notes.txt) (ctrl+o to expand)
+
+  Ran touch made.txt && printf 'one\ntwo\n' >> notes.txt (exit code 0), creating made.txt and appending one and two to notes.txt.
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Use your file edit tool to change alpha to ALPHA in notes.txt</hc>
+
+● Edited 1 file (notes.txt) (ctrl+o to expand)
+
+  Changed alpha to ALPHA in notes.txt.
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Use your ask-question tool to ask me two questions in one call: favourite colour (red, green, blue) and which fruits (multi-select: apple, pear, plum). Then reply with my
+  answers.</hc>
+
+▸ Thought for 4s, 252 tokens
+  Initial evaluation suggests batching multiple queries into a single call, but option formatting requires placing recommended choices first with specific prefixes. Verifying constraint requiremen...
+
+? What is your favourite colour?
+> green
+? Which fruits do you like?
+> apple
+
+  Your answers:
+
+  • Favourite colour: green
+  • Fruits: apple
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Without tools, write about 400 words on tides: a heading, three paragraphs, a bullet list and a small python code block.</hc>
+
+▸ Thought for 11s, 945 tokens
+
+  The Rhythm of Ocean Tides
+
+  Ocean tides are the periodic rise and fall of sea levels driven primarily by the gravitational pull of the Moon and, to a lesser extent, the Sun. Because gravitational force weakens sharply with
+  distance, the Moon attracts the water on the near side of Earth more strongly than it pulls on the planet's solid interior, while pulling on the interior more strongly than on the ocean along the
+  far side. This differential attraction, known as the tidal force, stretches the global ocean into two opposing bulges aligned roughly along the Earth–Moon axis.
+
+  As Earth completes one rotation every twenty-four hours, most coastal regions sweep through both tidal bulges and the shallow troughs separating them, creating two high tides and two low tides
+  each lunar day. Because the Moon simultaneously orbits Earth in the same eastward direction that our planet spins, a given meridian needs extra time to catch up to the Moon's new position. A full
+  lunar day therefore lasts about twenty-four hours and fifty minutes, causing daily high and low tides to arrive roughly fifty minutes later each successive day.
+
+  Real-world coastal tides are far more intricate than this simplified two-bulge model suggests. Continents block the free travel of tidal waves, forcing water to oscillate inside ocean basins and
+  circulate around amphidromic points where the vertical tidal range approaches zero. Underwater topography, funnel-shaped estuaries, and basin resonance can amplify water motion dramatically:
+  whereas open-ocean tides rarely exceed a meter, locations such as Canada's Bay of Fundy experience vertical swings surpassing sixteen meters. Modern tide tables consequently blend celestial
+  mechanics with harmonic analysis of long-term local gauge records.
+
+  • Spring tides: Occur near new and full moons when the Sun, Earth, and Moon align, reinforcing their gravitational forces to produce the highest highs and lowest lows.
+  • Neap tides: Occur during first- and third-quarter moons when solar and lunar forces act at right angles, partially cancelling one another to yield mild tidal ranges.
+  • Tidal regimes: Depending on basin geometry, coastlines may exhibit semidiurnal tides (two nearly equal highs daily), mixed tides (two unequal highs), or diurnal tides (a single daily high).
+
+    import math
+
+    def tidal_height(hours, m2_amp=1.2, s2_amp=0.4):
+        """Estimate tide height (m) from lunar (M2) and solar (S2) constituents."""
+        m2_period = 12.4206  # principal lunar semidiurnal period in hours
+        s2_period = 12.0000  # principal solar semidiurnal period in hours
+        return (
+            m2_amp * math.cos(2 * math.pi * hours / m2_period)
+            + s2_amp * math.cos(2 * math.pi * hours / s2_period)
+        )
+
+    for h in range(0, 25, 6):
+        print(f"t={h:2d}h -> {tidal_height(h):+.2f} m")
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Run the shell command: sleep 8; false</hc>
+
+● Ran (sleep 8; false) failed (ctrl+o to expand)
+
+  Ran sleep 8; false — it exited with code 1 and produced no output.
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">also say hello</hc>
+
+  Hello!
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Run the shell command: echo no</hc>
+
+● Ran (echo no) failed (ctrl+o to expand)
+
+Command
+  ⎿  User declined the tool call
+
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> 4
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                                                      Gemini Neon · high

@@ -1,4 +1,4 @@
-// A chat view of an agent terminal (Claude Code or Codex): its session log
+// A chat view of an agent terminal (Claude Code, Codex or Antigravity): its session log
 // rendered as markdown with images, and a composer that types into it.
 // Opened as a dialog (mod.open:chat, Cmd+N) it is the New chat form: it starts
 // the agent in a new space and opens a chat pane there, zoomed over the
@@ -32,17 +32,18 @@ import { Tail, TAIL_BYTES, locate, agentKind, machineOf, subagentLog, onAgent } 
 import { catalog, launchArgv, modelName, switchModel } from "./models.js";
 import { pickable, findModel } from "./lib/model-pick.js";
 import { emojify, PICKER, emojiMatches } from "./emoji.js";
-import { parsePrompt, choose, menuAtBottom, withCall, queueStep, queueAnswer, queuedView, numberedRow, fullAccessYes } from "./prompt.js";
+import { parsePrompt, choose, pickKeys, ownKeys, agyOpen, wantsReply, menuAtBottom, withCall, queueStep, queueAnswer, queuedView, numberedRow, fullAccessYes } from "./prompt.js";
 import { loadCommands, matchCommands } from "./commands.js";
-import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls } from "./sdk.js";
+import { askSide, sessionOf, control, listSessions, askCodexSide, codexCalls, agyUsage } from "./sdk.js";
+import { AGY_MODES, agyMode, agyFooter } from "./lib/antigravity.js";
 import { copyText, pasteImage, openFile, pickFiles, imageSize } from "./platform.js";
-import { live, textFromRaw, flat, spinnerVerb, runMatches } from "./stream.js";
+import { live, textFromRaw, flat, drawnByAgy, oldReply, spinnerVerb, runMatches } from "./stream.js";
 import { herdr, chatTab, away, hide, show, adopt, waitWith } from "./backstage.js";
 import { findAddress, ID_LABEL, newChatId } from "./lib/chat-entries.js";
 
 const ASK_FIRST = "Answer the question above first.";
-// A question's choice that takes your own text (Claude Code: "Type something.").
-const OWN_ANSWER = /^type something\.?$/i;
+// A question's choice that takes your own text (Claude Code: "Type something."; agy: "Write-in...").
+const OWN_ANSWER = /^(type something\.?|write-in\.{3})$/i;
 
 const CACHE = "data/ushi-naruse";
 // herdr-mods (spec 027): on the agent, the title the chat last named its tab (that tab
@@ -80,7 +81,7 @@ const SHORT = 24;
 const MAX_WINDOW = 64 * 1024 * 1024;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
-const AGENTS = { claude: "Claude Code", codex: "Codex" };
+const AGENTS = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 
 const sleep = (cx, ms) => new Promise((r) => cx.timer.after(ms, () => r()));
 
@@ -146,7 +147,7 @@ const CODEX_MODES = [
   { id: "full", label: "Full Access", desc: "Edits anywhere and uses the internet without asking", match: /^Full Access\b/ },
   { id: "read", label: "Read Only", desc: "Reads files; asks before any edit or the internet", match: /^Read Only\b/ },
 ];
-const modesOf = (kind) => (kind === "codex" ? CODEX_MODES : MODES);
+const modesOf = (kind) => (kind === "codex" ? CODEX_MODES : kind === "antigravity" ? AGY_MODES : MODES);
 // Shortcuts: ⌘ on macOS, Ctrl on Linux and Windows.
 const MAC = (() => { try { return appWindow().platform === "macos"; } catch { return true; } })();
 // ushi-naruse (spec 014): this window's own commands on Windows, where there's no sh.
@@ -296,7 +297,7 @@ export default class Chat extends View {
     this.images = {};
     this.attach = [];
     this.recall = null; // ↑/↓ through earlier messages: recallStep's state
-    this.pending = []; // sent, not yet in the log: { text, files, users } (users: user messages the log had then)
+    this.pending = []; // sent, not yet in the log: { text, files, users, held } (users: user messages the log had then; held: sent while the agent worked)
     this.off = 0;
     this.viewH = 0;
     this.contentH = 0;
@@ -749,7 +750,10 @@ export default class Chat extends View {
     // scrolls only an idle one).
     const r = await this.readScreen(this.term, 80);
     if (this.terminal()?.status !== "working") return;
-    let now = r ? live(r.stdout, kind) : null;
+    if (r) this.noteMode(r.stdout, kind);
+    const sent = kind === "antigravity" ? this.t?.entries.findLast((e) => e.kind === "user")?.text : null;
+    let now = r ? live(r.stdout, kind, sent) : null;
+    if (kind === "antigravity" && now?.kind === "text" && !now.continued && oldReply(this.t?.entries, now.text)) now = null;
     // Claude Code's spinner word ("Galloping"), yours if its spinnerVerbs setting
     // says so: drawn on the working line.
     const verb = r && kind === "claude" ? spinnerVerb(r.stdout) : null;
@@ -852,7 +856,7 @@ export default class Chat extends View {
     const screen = await this.readAsk(this.term);
     if (screen === null || this.answering) return;
     if (menu) {
-      const ask = menuAtBottom(screen);
+      const ask = menuAtBottom(screen, kind);
       if (ask || this.idleAsk) {
         if (!ask && this.error === ASK_FIRST) this.error = null;
         this.idleAsk = ask;
@@ -1018,9 +1022,10 @@ export default class Chat extends View {
     const ents = this.t?.entries ?? [];
     for (let i = ents.length - 1; i >= 0 && ents[i].kind !== "user"; i--) {
       if (ents[i].kind !== "assistant" && ents[i].kind !== "thinking") continue;
-      const e = flat(ents[i].text);
+      const e = flat(this.t.kind === "antigravity" ? drawnByAgy(ents[i].text) : ents[i].text);
       // ushi-naruse: the matching entry (truthy), so it can take over the live copy's id.
-      if (short ? e === n : e.includes(head) || e.includes(tail)) {
+      // (agy: a short reply's last look at the screen can be cut off mid-way.)
+      if (short ? e === n || (this.t.kind === "antigravity" && e.startsWith(n)) : e.includes(head) || e.includes(tail)) {
         this.matched.add(n);
         if (this.matched.size > 50) this.matched.delete(this.matched.values().next().value);
         return ents[i];
@@ -1402,12 +1407,24 @@ export default class Chat extends View {
     cx.spawn(async (cx) => this.deliver(text, [], cx));
   }
 
-  // Claude Code shows its permission mode in its footer; Codex's is what the
-  // log last said.
+  // agy's mode, model and effort as its footer names them, noted whenever its screen is
+  // read: its log has no mode, and the model only from the next reply on.
+  noteMode(screen, kind) {
+    const foot = kind === "antigravity" ? agyFooter(screen) : null;
+    if (!foot || JSON.stringify(foot) === JSON.stringify(this.foot)) return;
+    this.foot = foot;
+    this.mode = { id: foot.mode, logged: this.t?.mode };
+    this.ecx?.notify();
+  }
+
+  // Claude Code shows its permission mode in its footer, and so does agy; Codex's is
+  // what the log last said.
   readMode(cx) {
-    if (this.current().kind !== "claude") return;
+    const { kind } = this.current();
+    if (kind !== "claude" && kind !== "antigravity") return;
     cx.spawn(async (cx) => {
       const r = await this.readScreen(this.term);
+      if (r && kind === "antigravity") return this.noteMode(r.stdout, kind);
       if (r) { this.mode = { id: modeOf(r.stdout), logged: this.t?.mode }; cx.notify(); }
     });
   }
@@ -1450,7 +1467,7 @@ export default class Chat extends View {
       }
       for (let i = 0; i < 6; i++) {
         const screen = ((await this.readScreen(this.term))?.stdout ?? "");
-        if (modeOf(screen) === mode.id) break;
+        if ((kind === "antigravity" ? agyMode(screen) : modeOf(screen)) === mode.id) break;
         await hc(["keys", this.term, "shift+tab"]);
         await sleep(0.35);
       }
@@ -1583,6 +1600,12 @@ export default class Chat extends View {
     const folder = term?.foreground?.cwd ?? term?.cwd ?? null;
     cx.spawn(async (cx) => {
       const { kind } = this.current();
+      if (kind === "antigravity") {
+        const u = await agyUsage(machineOf(this.term));
+        if (u.error) e.error = u.error; else e.agy = u.groups;
+        e.loading = false;
+        return cx.notify();
+      }
       if (kind === "codex") {
         const [limits, account] = await codexCalls(folder, [["account/rateLimits/read", null], ["account/read", {}]], machineOf(this.term)).catch(() => [null, null]);
         const { cat, model, effort } = this.current();
@@ -1645,7 +1668,7 @@ export default class Chat extends View {
     const kind = this.current().kind;
     const session = kind === "claude" ? sessionOf(this.file) : kind === "codex" ? this.file : null;
     cx.spawn(async (cx) => {
-      if (!session) item.error = kind ? "Send a message in the main chat first: the side chat answers from its conversation." : "Side questions work with Claude Code and Codex agents.";
+      if (!session) item.error = kind === "antigravity" ? "Antigravity can't be asked from here: send /btw and your question in the main chat." : kind ? "Send a message in the main chat first: the side chat answers from its conversation." : "Side questions work with Claude Code and Codex agents.";
       else {
         const ask = kind === "codex" ? askCodexSide : askSide;
         const r = await ask(term?.foreground?.cwd ?? term?.cwd ?? null, session, question, history, machineOf(this.term)).catch((e) => ({ error: String(e?.message ?? e) }));
@@ -1718,7 +1741,7 @@ export default class Chat extends View {
     if (this.panel !== panel) return;
     const screen = r?.stdout ?? "";
     const tail = screen.split("\n").slice(-30).join("\n");
-    const open = DIALOG.test(tail);
+    const open = this.agentKind() === "antigravity" ? Boolean(menuAtBottom(screen, "antigravity")) || (this.terminal()?.status !== "working" && DIALOG.test(agyOpen(screen).join("\n"))) : DIALOG.test(tail);
     if (open) { panel.seen = true; panel.gone = 0; if (panel.closing && Date.now() - panel.closing > 1500) panel.closing = null; }
     else panel.gone++;
     // Closed once its hints go away (twice, unless Esc closed it).
@@ -1904,6 +1927,9 @@ export default class Chat extends View {
           if (moves !== this.moves) { this.locating = null; return; }
           if (file && file !== this.file) this.start(file, machineOf(this.term), kind, cx);
           this.missing = !file && !this.file;
+          // agy's log starts with a conversation's first message (spec 044): after a
+          // /clear in its terminal, asked again until the new one is there.
+          if (kind === "antigravity" && !file && this.terminal()?.status === "working") this.locateDue = true;
         } catch (e) {
           this.error = String(e?.message ?? e);
         }
@@ -1943,6 +1969,7 @@ export default class Chat extends View {
   async readAsk(term) {
     const seq = (this.screenSeq = (this.screenSeq ?? 0) + 1);
     const r = await this.readScreen(term);
+    if (r && term === this.term) this.noteMode(r.stdout, this.agentKind());
     if (!r || seq !== this.screenSeq || term !== this.term) return null;
     return r.stdout.replace(/\s+$/, "");
   }
@@ -1956,6 +1983,8 @@ export default class Chat extends View {
     const same = file === this.file && this.t?.kind === kind;
     // Another log starts at the usual window again (spec 032 R2).
     if (file !== this.file) this.window = null;
+    // agy's new log starts with the message sent (a /clear typed in its terminal).
+    if (file !== this.file && kind === "antigravity") for (const p of this.pending) p.users = 0;
     this.file = file;
     const t = new Transcript(kind);
     if (!this.t) this.t = t;
@@ -2293,7 +2322,8 @@ export default class Chat extends View {
     this.pending = this.pending.filter((p) => {
       const i = users.findIndex((u, n) => n >= p.users && !used.has(n) && (p.text ? Boolean(u.text?.includes(p.text.slice(0, 60))) : true));
       if (i < 0) return true;
-      used.add(i);
+      // agy sends the messages it held as one, so one entry can hold several (spec 044).
+      if (this.agentKind() !== "antigravity") used.add(i);
       return false;
     });
   }
@@ -2308,14 +2338,16 @@ export default class Chat extends View {
   // takes every queued message back into its input, which is cleared line by
   // line here, and they come back to the message bar to edit.
   sendNow() {
-    hc(["keys", this.term, "ctrl+enter"]);
+    hc(["keys", this.term, this.agentKind() === "antigravity" ? "alt+m" : "ctrl+enter"]);
   }
 
   editQueued() {
-    const taken = (this.t?.queued() ?? []).filter(Boolean);
+    const agy = this.agentKind() === "antigravity";
+    // agy's log doesn't say what it holds: what was sent from here and isn't in the log.
+    const taken = (agy ? this.pending.filter((p) => p.held).map((p) => p.text) : this.t?.queued() ?? []).filter(Boolean);
     const lines = taken.join("\n").split("\n").length;
     hc(["keys", this.term, "up", ...Array(lines).fill(["ctrl+u", "backspace"]).flat()]);
-    this.pending = this.pending.filter((x) => !this.inQueue(x));
+    this.pending = this.pending.filter((x) => (agy ? !x.held : !this.inQueue(x)));
     if (this.t) this.t.queue = [];
     const draft = this.input.value().trim();
     this.input.set_value([...taken, draft].filter(Boolean).join("\n"));
@@ -2325,7 +2357,8 @@ export default class Chat extends View {
   queued(p, i, t) {
     const status = this.terminal()?.status;
     const claude = (this.t?.kind ?? agentKind(this.terminal())) === "claude";
-    const waiting = (status === "working" || status === "blocked") && this.inQueue(p);
+    const agy = this.agentKind() === "antigravity";
+    const waiting = (status === "working" || status === "blocked") && (agy ? p.held : this.inQueue(p));
     const side = Math.max(18, Math.round((this.width - COLUMN) / 2) + 16);
     const max = Math.max(120, Math.floor((this.width - 2 * side) * 0.85));
     const longest = Math.max(0, ...p.text.split("\n").map((l) => l.length));
@@ -2339,9 +2372,9 @@ export default class Chat extends View {
       .child(h_flex().gap(4).items_center().text_size(tsz(11.5)).text_color(t.dim)
         // Codex doesn't queue: a message sent while it works goes straight into
         // the running turn as guidance, so there's nothing to send now or edit.
-        .child(div().pr(4).child(waiting && claude ? "Steering · read at its next step"
-          : !claude && (status === "working" || status === "blocked") ? "Steering · added to the running turn" : "Sending…"))
-        .when(waiting && claude, (el) => el
+        .child(div().pr(4).child(waiting && agy ? "Queued · sent when this turn ends" : waiting && claude ? "Steering · read at its next step"
+          : !claude && !agy && (status === "working" || status === "blocked") ? "Steering · added to the running turn" : "Sending…"))
+        .when(waiting && (claude || agy), (el) => el
           .child(act(`send-now-${i}`, "Send now", () => this.sendNow()))
           .when(Boolean(p.text), (el) => el.child(act(`edit-q-${i}`, "Edit", () => this.editQueued())))));
   }
@@ -2482,7 +2515,7 @@ export default class Chat extends View {
     const cmd = this.dialog ? null : this.typedCommand();
     if (cmd) this.used(cmd.name);
     // /btw and /side never reach the agent: they open the side chat.
-    const aside = !this.dialog && /^\/(?:btw|side)(?:\s+([\s\S]*))?$/.exec(text);
+    const aside = !this.dialog && this.agentKind() !== "antigravity" && /^\/(?:btw|side)(?:\s+([\s\S]*))?$/.exec(text);
     if (aside) {
       this.input.set_value("");
       this.openSide(aside[1]?.trim() ?? "", cx);
@@ -2499,7 +2532,7 @@ export default class Chat extends View {
     this.recall = null;
     this.off = 0;
     // Slash commands and ! lines are logged as notes, not messages: no bubble for them.
-    if (!/^[\/!]/.test(text)) this.pending.push({ text, files: files.length, users: this.userCount(), at: Date.now() });
+    if (!/^[\/!]/.test(text)) this.pending.push({ text, files: files.length, users: this.userCount(), at: Date.now(), held: this.terminal()?.status === "working" });
     cx.spawn(async (cx) => this.deliver(text, files, cx));
     // A command that opens a picker or panel there: show it here, live.
     if (cmd?.picker || /^\/\S+/.test(text)) this.openPanel(text, cx, !cmd?.picker);
@@ -2520,9 +2553,16 @@ export default class Chat extends View {
     // ushi-naruse: text in the agent's input line (a suggestion, or something typed in
     // the terminal itself) would be sent in front of the message: empty the line first.
     if (this.suggestion) { this.suggestion = null; await hc(["keys", this.term, "ctrl+u"]).catch(() => null); }
-    const r = await hc(["send", this.term, message]);
+    // (A blocked agent's text is refused unless forced: agy waiting for a reply takes it.)
+    const force = this.terminal()?.status === "blocked" && wantsReply(this.screen, this.agentKind());
+    // agy: moved as it's sent, not once `hc send` returns (seconds later, looking for
+    // the turn it starts): the next message would land in the old conversation's view.
+    const early = this.agentKind() === "antigravity" && !files.length;
+    if (early) { this.threadMoved(text); cx.notify(); }
+    const r = await hc(["send", ...(force ? ["--force"] : []), this.term, message]);
     this.error = r.code === 0 ? null : r.stderr.trim() || "send failed";
-    if (r.code === 0 && !files.length) this.threadMoved(text);
+    if (early && r.code !== 0) { this.codexLeft = null; this.sig = null; }
+    if (!early && r.code === 0 && !files.length) this.threadMoved(text);
     cx.notify();
   }
 
@@ -2531,10 +2571,14 @@ export default class Chat extends View {
   // thread, or a /resume to another. It tells the log finder: the log left (only logs
   // written after it count), or the thread asked for. A new chat starts empty.
   threadMoved(text) {
-    if (this.agentKind() !== "codex") return;
+    const agy = this.agentKind() === "antigravity";
+    if (this.agentKind() !== "codex" && !agy) return;
     const m = /^\/(clear|new|fork|resume)(?:\s+(\S+))?\s*$/.exec(text.trim());
     if (!m) return;
     const [, cmd, arg] = m;
+    // agy (spec 044) holds open only the conversation it shows: /fork and /resume are
+    // followed by that alone. It queues a /clear sent while it works.
+    if (agy && (!["clear", "new"].includes(cmd) || this.terminal()?.status === "working")) return;
     if (cmd === "resume") {
       if (!/^[0-9a-f]{8}-[0-9a-f-]+$/i.test(arg ?? "")) return;
       this.codexThread = arg;
@@ -2617,8 +2661,11 @@ export default class Chat extends View {
     cx.spawn(async (cx) => {
       try {
         // Claude takes each model's own saved effort; send the effort too.
-        const m = model && model !== cur.model ? model : kind === "codex" ? cur.model : null;
-        const e = effort ?? cur.effort;
+        const m = model && model !== cur.model ? model : kind !== "claude" ? cur.model : null;
+        // (agy's id holds the effort: one the model picked doesn't have is left for its highest.)
+        const has = kind === "antigravity" ? cur.cat?.models.find((x) => x.id === m)?.efforts ?? [] : null;
+        const e = !has || has.includes(effort ?? cur.effort) ? effort ?? cur.effort : has.at(-1) ?? null;
+        if (has) this.chosen = { ...this.chosen, effort: e };
         const busy = () => {
           const status = this.terminal()?.status;
           return status === "blocked" || this.idleAsk ? "asking" : status === "working" ? "working" : null;
@@ -2627,7 +2674,7 @@ export default class Chat extends View {
         if (!took) this.chosen = null; // turned down in Claude's question: as the log says
       } catch (err) {
         this.error = String(err?.message ?? err);
-        if (kind === "claude") this.chosen = null; // the menu shows what the log says
+        if (kind !== "codex") this.chosen = null; // the menu shows what the log says
       }
       this.switching = false;
       cx.notify();
@@ -2636,7 +2683,7 @@ export default class Chat extends View {
   }
 
   // The running session's model and effort: what was picked here, else what the log says.
-  // The agent in the terminal: "claude", "codex" or null (questions are read by it, spec 030).
+  // The agent in the terminal: "claude", "codex", "antigravity" or null (questions are read by it, spec 030).
   agentKind() {
     return this.t?.kind ?? agentKind(this.terminal());
   }
@@ -2648,14 +2695,15 @@ export default class Chat extends View {
     // The models Claude reports, once the chat has them (spec 035 R4).
     if (cat && kind === "claude" && this.models?.length) cat = { ...cat, models: pickable(this.models, t?.model) };
     const entry = (q) => findModel(cat?.models, q)?.id;
+    const foot = kind === "antigravity" ? this.foot : null;
     // What the log says (spec 035 R1): the reply's model, or /model's output since.
     const logged = t?.modelName ? entry({ name: t.modelName }) ?? t.modelName : t?.model ? entry({ id: t.model }) ?? t.model : null;
     // A pick holds while it switches, and until the log says anything newer.
     const pick = (k) => this.chosen && (this.switching || !t || t[`${k}Seq`] <= this.chosen.seq) ? this.chosen[k] : null;
     return {
       kind, cat,
-      model: pick("model") ?? logged ?? (cat?.model ? entry({ id: cat.model }) ?? cat.model : undefined),
-      effort: pick("effort") ?? t?.effort ?? cat?.effort,
+      model: pick("model") ?? (foot?.model ? entry({ name: foot.model }) : null) ?? logged ?? (cat?.model ? entry({ id: cat.model }) ?? cat.model : undefined),
+      effort: pick("effort") ?? foot?.effort ?? t?.effort ?? cat?.effort,
       // A pick here holds until the log reports a mode of its own.
       mode: (this.mode && this.mode.logged === this.t?.mode ? this.mode.id : null) ?? this.t?.mode ?? (kind === "claude" ? "default" : null),
     };
@@ -2916,6 +2964,10 @@ export default class Chat extends View {
         if (typeof pct === "number") rows.push([name, `${Math.round(pct)}%${when(w.resetsAt ?? w.resets_at)}`]);
       }
       return { title: "Usage", subtitle: l?.planType ?? l?.plan_type ? `${l.planType ?? l.plan_type} plan` : null, head: ["", ""], rows };
+    }
+    if (e.agy) {
+      for (const g of e.agy) for (const w of g.windows) rows.push([`${g.name}, ${w.name}`, `${Math.round(w.used)}%${w.resets ? ` · resets ${new Date(w.resets).toLocaleString()}` : ""}`]);
+      return { title: "Usage", subtitle: null, head: ["", ""], rows };
     }
     const u = e.usage ?? {}, rl = u.rate_limits ?? {};
     for (const [name, v] of [["Current session", rl.five_hour], ["This week", rl.seven_day], ["This week, Opus", rl.seven_day_opus], ["This week, Sonnet", rl.seven_day_sonnet]]) {
@@ -3239,7 +3291,7 @@ export default class Chat extends View {
       .child(div().h_full().rounded(3).bg(color).w(`${Math.max(0, Math.min(100, pct))}%`));
     const row = (k, v) => h_flex().gap(12).text_size(tsz(12.5)).child(div().w(110).flex_none().text_color(t.muted).child(k)).child(div().flex_1().min_w(0).child(String(v)));
     if (e.loading) return box(e.title ?? (e.card === "usage" ? "Usage" : e.card === "status" ? "Status" : "Context"))
-      .child(h_flex().gap(8).text_size(tsz(12)).text_color(t.muted).child(div().text_color(t.working).frames(SPINNER, 90)).child("Asking Claude…"));
+      .child(h_flex().gap(8).text_size(tsz(12)).text_color(t.muted).child(div().text_color(t.working).frames(SPINNER, 90)).child(`Asking ${AGENTS[this.current().kind] ?? "the agent"}…`));
     if (e.error) return box(e.title ?? "Usage").child(div().text_size(tsz(12)).text_color(t.blocked).child(e.error));
     if (e.card === "context") {
       const COLORS = { "System prompt": t.dim, "System tools": t.muted, "MCP tools": t.ansi2, "MCP server instructions": t.ansi2, "Memory files": t.ansi3,
@@ -3260,6 +3312,7 @@ export default class Chat extends View {
     }
     if (e.card === "info") return this.infoView(e, box, t);
     if (e.card === "status") return box("Status").child(v_flex().gap(6).children(e.rows.map(([k, v]) => row(k, v))));
+    if (e.agy) return this.agyUsage(e.agy, box, bar, row, t);
     if (e.codex !== undefined) return this.codexUsage(e.codex, box, bar, row, t);
     const u = e.usage, rl = u.rate_limits ?? {};
     const money = (m) => m ? `${m.currency === "USD" ? "$" : ""}${(m.amount_minor / 10 ** (m.exponent ?? 2)).toFixed(2)}` : "";
@@ -3302,6 +3355,22 @@ export default class Chat extends View {
           .children((r.actions ?? []).map(([label, run], ai) => small(`ia-${e.key}-${si}-${ri}-${ai}`, label, run)))))))
       .when(e.buttons.length > 0, (el) => el.child(h_flex().gap(6).flex_wrap().pt(2)
         .children(e.buttons.map(([label, run], i) => this.button(`ib-${e.key}-${i}`, label, run, t)))));
+  }
+
+  // agy's usage: this session's tokens, and each group of models' limits (spec 044).
+  agyUsage(groups, box, bar, row, t) {
+    const k = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n ?? 0);
+    const models = Object.entries(this.t?.tokens ?? {});
+    return box("Usage", null)
+      .child(v_flex().gap(6)
+        .when(!models.length, (el) => el.child(row("This session", "nothing yet")))
+        .children(models.map(([m, x]) => row(modelName(this.current().cat?.models, m) || m, `${k(x.input)} tokens in · ${k(x.output)} out`))))
+      .children(groups.map((g) => v_flex().gap(6)
+        .child(div().text_size(tsz(12)).font_semibold().text_color(t.muted).child(g.name))
+        .children(g.windows.map((w) => v_flex().gap(4)
+          .child(h_flex().text_size(tsz(12.5)).child(div().flex_1().child(w.name))
+            .child(div().text_color(t.muted).child(`${Math.round(w.used)}%${w.resets ? ` · resets ${new Date(w.resets).toLocaleString()}` : ""}`)))
+          .child(bar(w.used, w.used >= 90 ? t.blocked : t.accent))))));
   }
 
   // Codex's usage: its spend limit and rate-limit windows, and this session's tokens.
@@ -3633,7 +3702,7 @@ export default class Chat extends View {
       .children((cat?.models ?? []).map((m) => item(`mm-${m.id}`, m.name, m.id === model, pick(m.id, null))))
       .when(efforts.length > 0, (el) => el.child(div().h(1).mx(6).my(4).bg(t.border)).child(heading("Effort"))
         .children(efforts.map((e) => item(`me-${e}`, e, e === effort, pick(null, e)))))
-      .when(term?.status === "working", (el) => el.child(div().px(10).py(6).text_size(tsz(11)).text_color(t.dim).child("The agent is busy; a switch waits in its queue.")));
+      .when(term?.status === "working", (el) => el.child(div().px(10).py(6).text_size(tsz(11)).text_color(t.dim).child(this.agentKind() === "antigravity" ? "The agent is busy; switch once it stops." : "The agent is busy; a switch waits in its queue.")));
     return Popover.new("model-menu").anchor("bottom_right").open(Boolean(this.showModels))
       .on_open_change((open, cx) => { this.showModels = open; cx.notify(); })
       .trigger(div().id("model").flex_none().h(30).px(10).flex().items_center().rounded_full().cursor_pointer().text_size(tsz(12.5))
@@ -3812,7 +3881,7 @@ export default class Chat extends View {
             .text_size(tsz(12.5)).font_medium().hover((x) => x.bg(t.hover))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { if (!busy) pick(q.options.length, cx); })
-            .child("Next").child(div().text_color(t.dim).child("→"))))));
+            .child(q.space ? "Submit" : "Next").child(div().text_color(t.dim).child("→"))))));
   }
 
   // What a permission prompt asks about, as the agent wrote it (spec 025 R3): the tool,
@@ -3909,7 +3978,7 @@ export default class Chat extends View {
     const text = this.ownAnswer.value().trim(), at = this.typing;
     if (!text || !at) return;
     this.ownAnswer.set_value("");
-    this.answer(choose(at.from, at.n).slice(0, -1), cx, text, true);
+    this.answer(ownKeys(this.screen, this.agentKind(), at.from, at.n), cx, text, true);
   }
 
   // Keys for the agent's question, the question kept on screen (dimmed) until its
@@ -3935,13 +4004,14 @@ export default class Chat extends View {
         }
       }
       if (keys.length) await hc(["keys", term, ...keys]).catch(() => null);
+      if (text && keys.at(-1) === "enter") await cx.sleep(300); // agy's field opening
       // Your own answer: typed into the choice's field and sent (hc send presses Enter;
       // --force, as the agent is blocked on this very question).
       if (text) await hc(["send", "--force", term, text]).catch(() => null);
       // The next screen: a question again, or the agent moving on. A half-drawn one
       // in between (no menu yet, still "blocked") would show as a raw terminal dump.
       let now = before;
-      const drawing = (s) => s === before || (!parsePrompt(s, this.agentKind()) && !menuAtBottom(s) && this.terminal()?.status === "blocked");
+      const drawing = (s) => s === before || (!parsePrompt(s, this.agentKind()) && !menuAtBottom(s, this.agentKind()) && this.terminal()?.status === "blocked");
       for (let i = 0; i < 12 && drawing(now) && this.term === term; i++) {
         await cx.sleep(150);
         now = (await this.readAsk(term)) ?? now;
@@ -3951,7 +4021,7 @@ export default class Chat extends View {
       // still there. A finished question also changes the agent's status, which check()
       // follows.
       if (this.term === term && now !== before) {
-        if (this.idleAsk) { this.idleAsk = menuAtBottom(now); this.screen = this.idleAsk ? now : null; }
+        if (this.idleAsk) { this.idleAsk = menuAtBottom(now, this.agentKind()); this.screen = this.idleAsk ? now : null; }
         else this.screen = now;
       }
       cx.notify();
@@ -3976,7 +4046,7 @@ export default class Chat extends View {
       .child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).font_semibold().text_size(tsz(12.5)).text_color(t.blocked).child(title))
         .child(this.button("go-term2", "Show terminal", (_e, cx) => this.showTerminal(cx), t)))
-      .when(Boolean(q), (el) => el.child(this.questionView(q, "choice", (n, cx) => this.answer(choose(q.selected, n), cx, null, true), t)))
+      .when(Boolean(q), (el) => el.child(this.questionView(q, "choice", (n, cx) => this.answer(pickKeys(q, n), cx, null, true), t)))
       // The screen as it is: its lines are the terminal's width, so it scrolls sideways.
       .when(!q && !lines.length, (el) => el.child(div().text_size(tsz(12)).text_color(t.dim).child("Reading the question off the terminal…")))
       .when(!q && lines.length > 0, (el) => el.child(div().id("screen-x").w_full().min_w(0).overflow_x_scrollbar().text_size(tsz(11.5)).text_color(t.muted)
@@ -4058,7 +4128,9 @@ export default class Chat extends View {
     return v_flex().flex_none().bg(t.background).px(16).pb(14).gap(8)
       .when(Boolean(strip), (el) => el.child(strip))
       .when(working, (el) => el.child(h_flex().w_full().justify_center().child(this.workingLine(term, t))))
-      .when((status === "blocked" || Boolean(this.idleAsk)) && Boolean(this.t), (el) => el.child(h_flex().w_full().justify_center()
+      .when(status === "blocked" && wantsReply(this.screen, this.agentKind()), (el) => el.child(div().text_size(tsz(12)).text_color(t.blocked)
+        .child("Waiting for your answer: send it as a message.")))
+      .when((status === "blocked" || Boolean(this.idleAsk)) && Boolean(this.t) && !wantsReply(this.screen, this.agentKind()), (el) => el.child(h_flex().w_full().justify_center()
         .child(div().w_full().max_w(COLUMN).child(this.promptBox("The agent is asking:", t)))))
       .when(Boolean(this.error), (el) => el.child(h_flex().w_full().justify_center()
         .child(div().w_full().max_w(COLUMN).px(6).text_size(tsz(11.5)).text_color(t.blocked).child(this.error))))

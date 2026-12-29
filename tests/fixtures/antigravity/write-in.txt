@@ -1,0 +1,22 @@
+> use your ask question tool to ask me one single
+  choice question which fruit with options fig and
+  kiwi
+
+? Which fruit?
+
+Question
+───────────────────────────────────────────────────
+
+Question 1/1: Which fruit?
+
+  1. fig
+  2. kiwi
+> 3. Write-in...
+
+  Your answer:
+
+
+
+
+  enter Submit · esc Back
+esc to cancel          ⚑ 1 needs you · alt+[ agents

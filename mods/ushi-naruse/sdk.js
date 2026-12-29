@@ -8,16 +8,18 @@ import { controlInput, controlAnswers, projectFolder, parseSessions } from "./li
 import { systemOf } from "./source.js";
 import { agentLookup } from "./lib/chat-entries.js";
 import { agentProgram } from "./lib/chat-commands.js";
+import { AGENT_PROGRAMS } from "./lib/chat-entries.js";
+import { parseUsage } from "./lib/antigravity.js";
 
 // The program to run for agent `kind` on machine `on` (macOS, Linux): its name when
 // this process finds it, else the path the machine's login or interactive shell
 // finds (the mods' process may not have the folder on its PATH, spec 040). Kept
 // per machine once found; asked again while it isn't.
 const programs = new Map();
-async function program(kind, on) {
+export async function program(kind, on) {
   const key = `${on ?? ""}|${kind}`;
   if (programs.has(key)) return programs.get(key);
-  const byName = await exec("sh", ["-c", 'command -v "$1"', "sh", kind], { on, timeout: 5000 }).catch(() => null);
+  const byName = await exec("sh", ["-c", 'command -v "$1"', "sh", AGENT_PROGRAMS[kind] ?? kind], { on, timeout: 5000 }).catch(() => null);
   let found = agentProgram(kind, byName?.stdout, "");
   if (!found) {
     const q = agentLookup(null);
@@ -25,7 +27,7 @@ async function program(kind, on) {
     found = agentProgram(kind, "", r?.stdout);
   }
   if (found) programs.set(key, found);
-  return found ?? kind;
+  return found ?? AGENT_PROGRAMS[kind] ?? kind;
 }
 
 const ps = (script, args, on, timeout) => { const [p, a] = powershell(script, ...args); return exec(p, a, { on, timeout }); };
@@ -194,6 +196,13 @@ export async function listSessions(folder, on) {
   }
   const r = await exec("python3", ["-c", SESSIONS, folder], { on });
   try { return JSON.parse(r.stdout); } catch { return []; }
+}
+
+// agy's limits (spec 044): [{ name, windows }] per group of models, or { error }.
+export async function agyUsage(on) {
+  const r = await exec(await program("antigravity", on), ["usage", "--json"], { on, timeout: 30000 }).catch((e) => ({ stdout: "", stderr: String(e?.message ?? e) }));
+  const groups = parseUsage(r.stdout);
+  return groups ? { groups } : { error: r.stderr?.trim() || "Antigravity didn't report its limits" };
 }
 
 // Codex: the same through its app-server (JSON-RPC over stdio), as the

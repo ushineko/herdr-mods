@@ -2,6 +2,9 @@
 // how to start an agent with them, and how to switch a running one.
 import { hc } from "herdr";
 import { onAgent } from "./source.js";
+import { exec } from "herdr";
+import { parseModels, savedModel, joinModel, AGY_RESTORE_PY } from "./lib/antigravity.js";
+import { program } from "./sdk.js";
 import { sameModel, switchMark, switchDone } from "./lib/model-pick.js";
 
 // Until a chat has the list Claude reports (commands.js; spec 035 R4), and for the
@@ -28,6 +31,12 @@ export async function catalog(kind, on) {
     const effort = s.modelSettings?.[model]?.effortLevel ?? s.effortLevel ?? "medium";
     return { models: CLAUDE_MODELS.map((m) => ({ ...m, efforts: CLAUDE_EFFORTS })), model, effort };
   }
+  if (kind === "antigravity") {
+    const r = await exec(await program(kind, on), ["models"], { on, timeout: 30000 });
+    const models = parseModels(r.stdout);
+    const now = savedModel(await agySaved(on), models);
+    return { models, model: now?.model ?? models[0]?.id, effort: now?.effort ?? models[0]?.efforts.find((e) => e === "high") ?? null };
+  }
   let c = {};
   try { c = JSON.parse(await cat(".codex/models_cache.json", on)); } catch {}
   const models = (c.models ?? []).filter((m) => m.visibility === "list").map((m) => ({
@@ -42,12 +51,18 @@ export async function catalog(kind, on) {
   };
 }
 
+// agy's saved default model, by its label ("" for none).
+const AGY_SETTINGS = ".gemini/antigravity-cli/settings.json";
+async function agySaved(on) {
+  try { return JSON.parse(await cat(AGY_SETTINGS, on)).model ?? ""; } catch { return ""; }
+}
+
 export const modelName = (models, id) =>
   models?.find((m) => m.id === id)?.name ?? models?.find((m) => sameModel(id, m.resolved ?? m.id))?.name
     ?? CLAUDE_MODELS.find((m) => sameModel(id, m.id))?.name ?? id ?? "";
 
 export function launchArgv(kind, model, effort, task) {
-  const argv = kind === "codex"
+  const argv = kind === "antigravity" ? ["agy", ...(model ? ["--model", joinModel(model, effort)] : [])] : kind === "codex"
     ? ["codex", ...(model ? ["-m", model] : []), ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : [])]
     : ["claude", ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
   if (task) argv.push(task);
@@ -83,6 +98,19 @@ async function sendSeen(term, text, log, what, value, sleep, busy) {
 // "asking", "working" or null. False when the person turned the switch down.
 export async function switchModel(term, kind, model, effort, on, sleep, log, busy) {
   if (kind === "codex") { await hc(["send", term, `/model ${model}${effort ? ` --reasoning=${effort}` : ""}`]); return true; }
+  // agy: the id names the effort too. It queues a command sent while it works, and
+  // saves the model as its default, which is put back (spec 044 R6).
+  if (kind === "antigravity") {
+    if (busy()) throw new Error("Antigravity can switch once it stops working");
+    const was = await agySaved(on);
+    // Side by side: `hc send` returns seconds later (it looks for a turn this starts).
+    const [r] = await Promise.all([
+      hc(["send", term, `/model ${joinModel(model, effort)}`]),
+      exec("python3", ["-c", AGY_RESTORE_PY, `~/${AGY_SETTINGS}`, was, "8"], { on, timeout: 15000 }),
+    ]);
+    if (r.code !== 0) throw new Error(r.stderr.trim() || "the switch wasn't sent");
+    return true;
+  }
   const f = '"$HOME/.claude/settings.json"';
   const settings = "$f = Join-Path $env:USERPROFILE '.claude\\settings.json'; ";
   await onAgent(on, `cp ${f} ${f}.chat-bak`, settings + "Copy-Item -LiteralPath $f -Destination ($f + '.chat-bak') -Force", []);

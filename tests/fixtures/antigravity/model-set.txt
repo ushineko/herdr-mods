@@ -1,0 +1,120 @@
+  Initial evaluation suggests batching multiple queries into a single call, but option formatting requires placing recommended choices first with specific prefixes. Verifying constraint requiremen...
+
+? What is your favourite colour?
+> green
+? Which fruits do you like?
+> apple
+
+  Your answers:
+
+  • Favourite colour: green
+  • Fruits: apple
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Without tools, write about 400 words on tides: a heading, three paragraphs, a bullet list and a small python code block.</hc>
+
+▸ Thought for 11s, 945 tokens
+
+  The Rhythm of Ocean Tides
+
+  Ocean tides are the periodic rise and fall of sea levels driven primarily by the gravitational pull of the Moon and, to a lesser extent, the Sun. Because gravitational force weakens sharply with
+  distance, the Moon attracts the water on the near side of Earth more strongly than it pulls on the planet's solid interior, while pulling on the interior more strongly than on the ocean along the
+  far side. This differential attraction, known as the tidal force, stretches the global ocean into two opposing bulges aligned roughly along the Earth–Moon axis.
+
+  As Earth completes one rotation every twenty-four hours, most coastal regions sweep through both tidal bulges and the shallow troughs separating them, creating two high tides and two low tides
+  each lunar day. Because the Moon simultaneously orbits Earth in the same eastward direction that our planet spins, a given meridian needs extra time to catch up to the Moon's new position. A full
+  lunar day therefore lasts about twenty-four hours and fifty minutes, causing daily high and low tides to arrive roughly fifty minutes later each successive day.
+
+  Real-world coastal tides are far more intricate than this simplified two-bulge model suggests. Continents block the free travel of tidal waves, forcing water to oscillate inside ocean basins and
+  circulate around amphidromic points where the vertical tidal range approaches zero. Underwater topography, funnel-shaped estuaries, and basin resonance can amplify water motion dramatically:
+  whereas open-ocean tides rarely exceed a meter, locations such as Canada's Bay of Fundy experience vertical swings surpassing sixteen meters. Modern tide tables consequently blend celestial
+  mechanics with harmonic analysis of long-term local gauge records.
+
+  • Spring tides: Occur near new and full moons when the Sun, Earth, and Moon align, reinforcing their gravitational forces to produce the highest highs and lowest lows.
+  • Neap tides: Occur during first- and third-quarter moons when solar and lunar forces act at right angles, partially cancelling one another to yield mild tidal ranges.
+  • Tidal regimes: Depending on basin geometry, coastlines may exhibit semidiurnal tides (two nearly equal highs daily), mixed tides (two unequal highs), or diurnal tides (a single daily high).
+
+    import math
+
+    def tidal_height(hours, m2_amp=1.2, s2_amp=0.4):
+        """Estimate tide height (m) from lunar (M2) and solar (S2) constituents."""
+        m2_period = 12.4206  # principal lunar semidiurnal period in hours
+        s2_period = 12.0000  # principal solar semidiurnal period in hours
+        return (
+            m2_amp * math.cos(2 * math.pi * hours / m2_period)
+            + s2_amp * math.cos(2 * math.pi * hours / s2_period)
+        )
+
+    for h in range(0, 25, 6):
+        print(f"t={h:2d}h -> {tidal_height(h):+.2f} m")
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Run the shell command: sleep 8; false</hc>
+
+● Ran (sleep 8; false) failed (ctrl+o to expand)
+
+  Ran sleep 8; false — it exited with code 1 and produced no output.
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">also say hello</hc>
+
+  Hello!
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">Run the shell command: echo no</hc>
+
+● Ran (echo no) failed (ctrl+o to expand)
+
+Command
+  ⎿  User declined the tool call
+
+────────────────────────────────────────────────────────────
+> 4<hc from="t59">Without tools, write 500 words on rivers.</hc>
+
+▸ Thought for 4s, 213 tokens
+  Previous permission denial invalidates tool usage, requiring a direct generation approach. Structuring a five-paragraph essay targeting five hundred words ensures length compliance without relyi...
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">/effort low</hc>
+
+▸ Thought for 11s, 948 tokens
+
+  Rivers are the circulatory system of the continents, carrying freshwater, sediment, nutrients, and dissolved minerals from highlands to the sea. Every river begins in a drainage basin, or
+  watershed, where rain, melting snow, and emerging groundwater gather into tiny rills and mountain streams. Guided by gravity and the underlying geology, these tributaries converge into larger
+  channels that carve valleys, canyons, and broad alluvial plains. Although rivers hold only a tiny fraction of Earth's total water at any single instant, their constant renewal through the
+  hydrologic cycle makes them indispensable engines of terrestrial life and planetary landscape evolution.
+
+  As a river travels from its headwaters to its mouth, its physical character transforms dramatically. In steep upland stretches, fast-moving currents carry coarse gravel and boulders, incising
+  narrow V-shaped valleys and tumbling over rapids and waterfalls. Where the slope gentles across foothills and lowlands, the river slows, widens, and deposits heavier sediment while eroding the
+  outer bends of its banks. This interplay of erosion and deposition produces sweeping meanders, braided channels, and crescent-shaped oxbow lakes. Near the ocean, the decelerating current drops
+  fine silt and clay, building fertile deltas and tidal estuaries that buffer coastlines against storm surges.
+
+  Beyond shaping terrain, rivers sustain some of the richest ecosystems on Earth. Flowing water constantly mixes oxygen into the channel and transports organic matter downstream, linking alpine
+  forests to coastal marshes in a continuous ecological web. Riparian zones—the vegetated strips along riverbanks—filter runoff, stabilize soil with their roots, shade streams to moderate water
+  temperatures, and provide corridors for migrating wildlife. Seasonal flood pulses recharge surrounding wetlands and floodplains with nutrient-rich silt, triggering bursts of plant growth and
+  creating spawning nurseries for fish, amphibians, and invertebrates whose life cycles have evolved around annual high and low water.
+
+  Human civilization is deeply intertwined with rivers. The earliest agricultural societies flourished along the Nile, Tigris, Euphrates, Indus, and Yellow rivers, where predictable flooding
+  renewed farmland and navigable waterways connected distant settlements for trade. Over millennia, people built canals, levees, mills, and hydroelectric dams to harness river water for irrigation,
+  drinking supplies, transport, and power. Today, billions of people still depend directly on major river basins for food security and urban water systems, while cities around the world remain
+  anchored to the historic crossings, ports, and bridges that first drew communities to the water's edge.
+
+  Modern demands, however, place unprecedented strain on river systems worldwide. Excessive water extraction leaves some major rivers dry before they reach the ocean, while dams fragment habitats
+  and block sediment needed to sustain downstream deltas. Agricultural runoff, industrial effluents, plastic debris, and rising temperatures further degrade water quality and threaten freshwater
+  biodiversity. In response, watershed managers and communities are increasingly adopting nature-based solutions: restoring floodplains, removing obsolete dams, reconnecting wetlands, and setting
+  environmental flow standards. Protecting rivers as living, dynamic corridors rather than mere plumbing channels ensures that they will continue to nourish ecosystems and societies for generations
+  to come.
+
+────────────────────────────────────────────────────────────
+> <hc from="t59">/clear</hc>
+  <hc from="t59">say hi</hc>
+
+  Hi!
+
+> /model
+  ⎿  Model set to Gemini Helium (High)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                                                                                                     Gemini Helium · high

@@ -1,0 +1,30 @@
+
+      ▄▀▀▄
+     ▀▀▀▀▀▀
+    ▀▀▀▀▀▀▀▀
+   ▄▀▀    ▀▀▄
+  ▄▀▀      ▀▀▄
+
+  Antigravity CLI 1.6.0
+  user@example.com (Google AI Pro)
+  Gemini Helium (Medium)
+  /tmp/agy-probe
+
+> /model
+  ⎿  Model set to Gemini Helium (Medium)
+
+─────────────────────────────────────────────────────────
+> /plan say hi
+
+○ Thought for 3.0s (Incoming command matches planning m...)
+● Edited 1 file (say_hi_plan.md) (ctrl+o to expand)
+
+  I've created the implementation plan at
+  ~/.gemini/antigravity-cli/brain/560500fc-5e49-412e-ab5d
+  -089b06b250b4/say_hi_plan.md. You can review it with
+  /artifact and reply to approve so I can proceed.
+                            1 artifact · /artifact to review
+────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────
+? for shortcuts                       Gemini Helium · medium

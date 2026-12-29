@@ -3,9 +3,10 @@
 // scripts beside the sh ones and each value passed as character codes.
 import { exec, window } from "herdr";
 import { Buffer } from "buffer";
-import { platformOf } from "./lib/chat-entries.js";
+import { platformOf, agentIn } from "./lib/chat-entries.js";
 import { powershell } from "./lib/powershell.js";
 import { CODEX_LOCATE_SH, CODEX_LOCATE_PS } from "./lib/codex-locate.js";
+import { AGY_LOCATE_SH } from "./lib/antigravity.js";
 
 // Start this far from the end of a long log; earlier history is skipped.
 export const TAIL_BYTES = 4 * 1024 * 1024;
@@ -29,8 +30,8 @@ export const machineOf = (address) => (address?.includes("/") ? address.split("/
 
 export function agentKind(term) {
   const argv0 = term?.argv?.[0]?.split("/").pop() ?? "";
-  const what = `${term?.report?.app ?? ""} ${term?.foreground?.name ?? ""} ${term?.program?.key ?? ""} ${argv0}`.toLowerCase();
-  return what.includes("claude") ? "claude" : what.includes("codex") ? "codex" : null;
+  const what = `${term?.report?.app ?? ""} ${term?.foreground?.name ?? ""} ${term?.program?.key ?? ""} ${argv0}`;
+  return agentIn(what);
 }
 
 // Claude Code writes ~/.claude/sessions/<pid>.json with the live session id.
@@ -92,14 +93,16 @@ export async function subagentLog(dir, toolUseId, on) {
 }
 
 // `current`: the log the chat follows now; Codex's is kept while it is still open.
-// Codex only (spec 037): `left`, the log the chat left for a new thread (/clear, /new,
+// Codex (spec 037) and agy: `left`, the log the chat left for a new thread (/clear, /new,
 // /fork), and `thread`, the id of one it asked for (/resume <id>).
 export async function locate(term, kind, current = null, { left = null, thread = null } = {}) {
   const pid = term?.foreground?.pid;
   if (!pid) return null;
   const on = machineOf(term.address);
   const args = [String(pid), term.foreground.cwd ?? "", current ?? ""];
-  if (kind === "codex") args.push(left ?? "", thread ?? "");
+  if (kind !== "claude") args.push(left ?? "", thread ?? "");
+  // agy (spec 044): by the lock file it holds open; not on Windows, where it's untried.
+  if (kind === "antigravity") return (await systemOf(on)) === "windows" ? null : (await sh(AGY_LOCATE_SH, args, on)).stdout.trim().split("\n")[0] || null;
   const r = await onAgent(on, kind === "codex" ? CODEX_LOCATE_SH : CLAUDE, kind === "codex" ? CODEX_LOCATE_PS : CLAUDE_WINDOWS, args);
   return r.stdout.trim().split("\n")[0] || null;
 }

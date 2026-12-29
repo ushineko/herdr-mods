@@ -5,6 +5,7 @@ import { unwrapPastes } from "./lib/chat-text.js";
 import { launchOf, stoppedBy, parseNotification, ended } from "./lib/chat-tasks.js";
 import { patchText, createdText } from "./lib/diff.js";
 import { parseSet } from "./lib/model-pick.js";
+import * as agy from "./lib/antigravity.js";
 
 const MAX_RESULT = 6000;
 
@@ -373,11 +374,12 @@ export class Transcript {
   feed(line) {
     let d;
     try { d = JSON.parse(line); } catch { return; }
-    const id = d.uuid ?? d.timestamp ?? null;
+    const id = d.uuid ?? d.timestamp ?? (this.kind === "antigravity" && d.step_index != null ? `s${d.step_index}` : null);
     this.lineKey = id == null ? null : String(id).replace(/[^\w-]/g, "_");
     this.lineN = 0;
     this.seq++;
     if (this.kind === "codex") this.codex(d);
+    else if (this.kind === "antigravity") this.antigravity(d);
     else this.claude(d);
   }
 
@@ -471,6 +473,44 @@ export class Transcript {
         else if (b.type === "tool_use") this.toolUse(b.id, b.name, b.input);
       }
     }
+  }
+
+  // Antigravity (spec 044): a line per finished step. A reply's calls are answered by
+  // the steps after it, one each in their order; the results name no call.
+  antigravity(d) {
+    const at = Date.parse(d.created_at ?? "");
+    if (!Number.isNaN(at)) this.now = at;
+    if (d.type === "USER_INPUT") {
+      const text = agy.userText(d.content);
+      return text == null ? undefined : this.user(text);
+    }
+    if (d.type === "PLANNER_RESPONSE") {
+      if (d.model) {
+        const { model, effort } = agy.splitModel(d.model);
+        this.model = model; this.modelSeq = this.seq;
+        this.effort = effort; this.effortSeq = this.seq;
+        const input = (d.input_tokens ?? 0) + (d.cache_read_tokens ?? 0), output = d.output_tokens ?? 0;
+        const m = (this.tokens[model] ??= { input: 0, output: 0 });
+        m.input += input; m.output += output;
+        this.context = { used: input + output, window: null };
+      }
+      this.thought(d.thinking);
+      this.assistant(d.content);
+      (d.tool_calls ?? []).forEach((call, i) => {
+        const row = agy.toolRow(call), id = `step-${d.step_index + 1 + i}`;
+        this.toolUse(id, row.name, row.input);
+        Object.assign(this.tools.get(id), { summary: row.summary, call });
+      });
+      if (d.status === "CANCELED") this.note("Interrupted");
+      return;
+    }
+    const id = `step-${d.step_index}`, item = this.tools.get(id);
+    if (!item || item.result !== null) return;
+    if (agy.declined(d)) return this.toolResult(id, "", false, "User rejected tool use");
+    const failed = d.status === "ERROR" || (typeof d.exit_code === "number" && d.exit_code !== 0);
+    if (!failed && d.status !== "CANCELED") { const patch = agy.toolPatch(item.call, d.content); if (patch) item.patch = patch; }
+    this.toolResult(id, agy.toolOutput(d.content ?? d.error), failed);
+    if (d.status === "CANCELED") Object.assign(item, { stopped: "interrupted", error: false });
   }
 
   // One item of an exec cell, as its own row in the turn's tools; the cell itself is

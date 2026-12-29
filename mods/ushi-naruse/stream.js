@@ -79,7 +79,8 @@ function beforeNotices(lines, end) {
 }
 
 // { kind: "text", text } | { kind: "run", title, out: [lines], time } | null
-export function live(screen, kind) {
+export function live(screen, kind, sent = null) {
+  if (kind === "antigravity") return liveAgy(screen, sent);
   const k = kind === "codex" ? CODEX : CLAUDE;
   const lines = (screen ?? "").split("\n").filter((l) => !l.startsWith("[hc]"));
   // The message box at the bottom: its rule line (Claude) or its prompt (Codex).
@@ -158,6 +159,53 @@ export function live(screen, kind) {
   return t ? { ...t, raw } : null;
 }
 
+// agy (spec 044): above its message box (a rule, ">") come queued messages ("▸ …"), a
+// tip and the status line (a braille spinner). A turn starts at the message sent
+// ("> …"), whose further paragraphs look like a reply's: `sent`, its text, tells them
+// apart. Tools, thinking and answered questions are lines at column 0; a reply is
+// indented two columns, with no mark.
+const AGY_ROW = /^[●○▸?>] |^ {2}⎿/;
+function liveAgy(screen, sent) {
+  const lines = (screen ?? "").split("\n").filter((l) => !l.startsWith("[hc]"));
+  let end = lines.length;
+  for (let i = end - 2; i >= 0; i--) if (/^─{10,}/.test(lines[i]) && /^>/.test(lines[i + 1])) { end = i; break; }
+  let time = null;
+  for (let i = end - 1; i >= Math.max(0, end - 12); i--) {
+    if (!/^[\u2800-\u28ff] /.test(lines[i])) continue;
+    time = / (\d+[hms](?: \d+[ms])*)$/.exec(lines[i].trimEnd())?.[1] ?? null;
+    end = i;
+    break;
+  }
+  // Its note over the box ("1 artifact · /artifact to review") isn't the reply's.
+  while (end > 0 && (!lines[end - 1].trim() || /^\s+\d+ artifacts? · \/artifact/.test(lines[end - 1]))) end--;
+  // The turn: under the last message, its own text (to a blank line, and on while the
+  // paragraphs are the message's) left out.
+  let from = lines.slice(0, end).findLastIndex((l, i) => /^> /.test(l) && /^─{10,}/.test(lines[i - 1] ?? ""));
+  const whole = from >= 0;
+  if (whole) {
+    const said = flat(sent);
+    const past = (i) => { while (i < end && lines[i].trim()) i++; while (i < end && !lines[i].trim()) i++; return i; };
+    from = past(from);
+    while (from < end && said) {
+      const next = past(from), para = flat(lines.slice(from, next).join(" "));
+      if (AGY_ROW.test(lines[from]) || !para || !said.includes(para)) break;
+      from = next;
+    }
+  } else from = 0;
+  let at = -1;
+  for (let i = end - 1; i >= from; i--) if (AGY_ROW.test(lines[i])) { at = i; break; }
+  if (at < 0 && !whole) return continuation(lines.slice(0, end));
+  // Under a row: its own lines (thinking), to a blank; then the reply.
+  let start = at < 0 ? from : at + 1;
+  if (at >= 0) while (start < end && lines[start].trim()) start++;
+  const raw = lines.slice(start, end).map((l) => l.replace(/^ {2}/, ""));
+  while (raw.length && !raw[0].trim()) raw.shift();
+  const t = textOf(raw);
+  if (t) return { ...t, raw };
+  const run = at < 0 ? null : /^[●○] Running \((.*?)\)?(?: \(ctrl\+o[^)]*\))?$/.exec(lines[at].trimEnd());
+  return run ? { kind: "run", title: `Run ${run[1]}`, out: [], time } : null;
+}
+
 // ushi-naruse: the body of a reply whose start is off screen. Its lines are indented
 // two spaces; status lines at the bottom (a spinner, "Worked for …") are dropped.
 function continuation(block) {
@@ -207,6 +255,18 @@ function runOf(title, body) {
   const indent = Math.min(...out.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length), 99);
   if (indent < 99) for (let i = 0; i < out.length; i++) out[i] = out[i].slice(indent);
   return { kind: "run", title: title.trim(), out, time };
+}
+
+// agy draws a link to a file as the file's path (home as "~"), not as its words: the
+// log's reply said the same way, to compare with the screen's.
+export const drawnByAgy = (text) => String(text ?? "").replace(/\[[^\]\n]*\]\(file:\/\/([^)\s]+)\)/g,
+  (_m, path) => path.replace(/^\/(?:home|Users)\/[^/]+(?=\/)/, "~"));
+
+// Whether `text`, read off agy's screen, is a reply the log has from any turn, whole or
+// cut off: right after a message is sent, the screen still shows the last turn's.
+export function oldReply(entries, text) {
+  const n = flat(text);
+  return Boolean(n) && (entries ?? []).slice(-40).some((e) => e.kind === "assistant" && flat(drawnByAgy(e.text)).startsWith(n));
 }
 
 export const streaming = (screen, kind) => {

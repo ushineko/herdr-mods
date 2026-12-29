@@ -11,14 +11,14 @@ JavaScript panels drawn natively by Herdr's GPUI shell.
 |---|---|
 | `spaces-bar` | Horizontal spaces bar along the top: this computer's spaces, a divider, then one chip per other machine (with a dropdown of its spaces), each machine in its own colour, filled while one of its spaces is shown. Each space lists its agents (a chat's agent shows as its chat, with the cow). Also: the **inbox** (after **+**: a red count of agents waiting for input, a dot for ones that finished; a dropdown of Working / Needs you / Done on every machine), the **Ctrl+Tab switcher** (recent tabs, Vivaldi-style: hold Ctrl, Tab to move, release to switch; spec 015) and the **quick switcher** (Ctrl+Space: find any open tab, nested tab, space or machine by name; spec 016). The inbox and both switchers include the other windows on this computer (linux-desktop's default and work) |
 | `terminals-bar-proc` | The tab bar: each tab shows the program running in it; the shown tab joins its pane like a file tab; scrolls when tabs don't fit; drag a tab to reorder it (palette: Tab: move left/right). **+** at the left: click for a shell (in the shown tab's folder), right-click for an agent or a chat. A remote space's machine pill is in the machine's colour. Closing a tab moves a chat's agent out first, so its session isn't ended. At the right, a button per dock shows or hides it, lit while the dock is shown (spec 020). An optional priority button (gauge) runs commands you configure in `~/.config/herdr-mods/priority.json` (see `config/priority.example.json`): lit while unlocked, click to toggle, right-click for timed unlocks. With no config for the platform it isn't drawn (spec 034) |
-| `nested-tabs` | Pane header with nested tabs (port of the herdr TUI fork's pane stacks; drag to reorder), and the per-tab nav/git panel. Right-click **+** for an agent or a chat; the cow button opens a running Claude Code or Codex terminal as a chat. A chat's own header (agent, conversation, its tools) is drawn in this row, so a chat pane has one header. On the [app fork](#herdr-app-released-or-the-ushineko-fork) the nested tabs are the app's own (native stacks; a chat is one of them), on the released app they're emulated (spec 023) |
+| `nested-tabs` | Pane header with nested tabs (port of the herdr TUI fork's pane stacks; drag to reorder), and the per-tab nav/git panel. Right-click **+** for an agent or a chat; the cow button opens a running Claude Code, Codex or Antigravity terminal as a chat. A chat's own header (agent, conversation, its tools) is drawn in this row, so a chat pane has one header. On the [app fork](#herdr-app-released-or-the-ushineko-fork) the nested tabs are the app's own (native stacks; a chat is one of them), on the released app they're emulated (spec 023) |
 | `dock-tabs` | Tab strip for the window-level dock; its fixed tab holds nav and git as a split, with hayami's block under them; **+** adds shells, agents and chats as subtabs, and a **mod subtab** (spec 018) for any installed mod whose `mod.json` has a `dock` entry (jira-viewer's table, from that repository). Each dock chooses its subtabs (spec 019): a chip's menu hides it in this dock or moves it to the other, the strip's menu shows a hidden one again, nav + git included; a tab stays in at least one dock, and docks that differ stay open together |
 | `dock-follow` | Keeps the dock's nav and git on the focused pane's folder (a chat counts as its agent's folder); handles agent requests (`herdr-open`, `herdr-nav`); after a herdr-core restart (a reboot) resumes the Claude Code conversations it ended (`claude.session` labels from a SessionStart hook; plain `claude --resume` on macOS and Windows), once the restored shell shows its prompt, and logs in again the machines left in `needs_login` |
 | `nav` | Folder panel (spec 002): follows the focused terminal's folder, breadcrumbs, git marks, opens files in the viewer, right-click menu (open, edit, open in app, copy path) |
 | `git` | Repository panel (spec 003): branch and upstream, worktrees with a light per agent (writes locked while an agent works there), changes with diffs, recent commits with their authors, drill-down (the message reflowed to the panel's width) and **Load 50 more** (**expand** makes the list fill the panel), lazygit keys, its own text size (A−/A+, keys `-` `=` `0`). **Clean up…** (spec 007) removes worktrees that are clean and pushed, with a checkbox each; root-owned files (Docker writing to a mapped volume) are handed back through default Docker; a kept worktree can be removed anyway with **Really remove…**, which says what is lost |
 | `hayami` | hayami's readings under the dock's nav and git (specs 010, 011): usage (one line and one meter per account, as hayami draws it), bandwidth, cooler, peripherals and clock, from the hayami service on the shown space's machine, local or remote, through `lib/hayami.js` (hayami-js, below). Side by side in the bottom dock, stacked in the right one, the block sized to fit. **☰** in its header, a right-click, or the palette (`hayami: show/hide …`) chooses the sections, once per app home |
 | `cria-file-preview` | File viewer in a tab (vendored from gsydler/herdr-cria, Apache-2.0; see `vendor/cria/VENDOR.md`): Markdown with images, links and Mermaid diagrams (needs `mmdc`, mermaid-cli), PDF, images, CSV/TSV, JSON, code, Jupyter notebooks, HTML (printed by a headless browser, scripts removed), Word/RTF/ODT and spreadsheets (via LibreOffice), a diff view (unified or side by side, words marked, a commit's files), and "Open in <app>"; a file on another machine is copied here first (spec 017) |
-| `ushi-naruse`, `ushi-naruse-file` | A chat view for Claude Code and Codex: our fork of naruse/herdr-chat, see [ushi-naruse](#ushi-naruse-chat-a-fork-of-naruseherdr-chat) |
+| `ushi-naruse`, `ushi-naruse-file` | A chat view for Claude Code, Codex and Antigravity: our fork of naruse/herdr-chat, see [ushi-naruse](#ushi-naruse-chat-a-fork-of-naruseherdr-chat) |
 | `term-menu` | Dock-aware terminal right-click menu |
 | `ui-lab` | Capability demo: Claude ↔ panel round trip, usage meters, floating window |
 
@@ -48,10 +48,10 @@ mods are. `FORK.md` in each mod names the source. Spec 008 has the full design.
 Ways to open one:
 
 - right-click **+** (tab bar, pane header or dock): **New Claude Code chat** / **New
-  Codex chat**, a new tab (or dock subtab) holding only the chat, its agent running
+  Codex chat** / **New Antigravity chat**, a new tab (or dock subtab) holding only the chat, its agent running
   without a pane;
-- the cow button in a pane header: **Open as chat** for a Claude Code or Codex terminal
-  already running; the chat takes the terminal's place in its tab and the terminal
+- the cow button in a pane header: **Open as chat** for a Claude Code, Codex or Antigravity
+  terminal already running; the chat takes the terminal's place in its tab and the terminal
   hides;
 - the palette or keys: `nested-tabs.chat`, `nested-tabs.open-chat`, `dock-tabs.chat`.
 
@@ -93,17 +93,21 @@ What we changed from upstream:
 - **The cursor follows**: the message box takes the keyboard when the chat becomes
   the one in use (its pane focused in the active window: a switch, the inbox,
   another window raising this one).
+- **Antigravity** (`agy`, spec 044): its log, questions, live reply, queue, modes, model
+  and usage. It has no side questions, and its settings panels open in the terminal.
+  Changing its model puts the saved default back. Tried on Linux with agy 1.6.0 only;
+  not offered on Windows.
 - **Windows** (spec 014): in a Windows window, and for agents on Windows, with
   PowerShell where macOS and Linux use sh and python3.
 
 What the other mods add around it: the menu entries, hidden only where the chat can't
-run (macOS or Linux without `python3`, Codex on Windows, the agent not installed); an agent started for a chat ends
+run (macOS or Linux without `python3`, Codex or Antigravity on Windows, the agent not installed); an agent started for a chat ends
 when its chat closes, a hidden terminal comes back as a tab when its chat closes, and
 `×` on a chat's terminal hides it instead of ending the session; nav and git follow a
 chat; the agents list opens it.
 
 Needs `python3` on the agent's machine (the side chat, info cards and the resume list
-talk to `claude -p` and `codex app-server` through it) and `claude` and/or `codex`;
+talk to `claude -p` and `codex app-server` through it) and `claude`, `codex` or `agy`;
 on Windows, PowerShell does that part instead (spec 014), for Claude Code only (the
 Codex bridge isn't ported yet). A window on any system can show a chat with an agent
 on any machine. Changing the model or effort backs up

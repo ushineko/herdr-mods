@@ -1,5 +1,6 @@
 // The / menu: which commands an agent takes, as its own menu lists them.
 import { claudeInfo, codexCalls } from "./sdk.js";
+import { AGY_COMMANDS, AGY_PICKERS } from "./lib/antigravity.js";
 import { onAgent } from "./source.js";
 import { commandKind, SCOPE } from "./lib/chat-commands.js";
 
@@ -266,7 +267,15 @@ async function codexCommands(folder, on) {
   return { list: list.sort((x, y) => x.name.localeCompare(y.name)), models: catalog };
 }
 
+// agy's commands (spec 044): the chat answers the ones it can; the rest go to the terminal.
+const AGY_HOST = { model: "model", effort: "effort", usage: "usage", copy: "copy", diff: "diff" };
+const agyCommands = () => ({
+  list: AGY_COMMANDS.map((c) => ({ ...entry(c), kind: AGY_HOST[c[0]] ? "app" : "harness", action: AGY_HOST[c[0]] ?? null, picker: AGY_PICKERS.has(c[0]) })),
+  models: [],
+});
+
 export async function loadCommands(kind, folder, on) {
+  if (kind === "antigravity") return agyCommands();
   if (kind === "claude") return claudeCommands(folder, on);
   if (kind === "codex") return codexCommands(folder, on);
   return { list: [], models: [] };
