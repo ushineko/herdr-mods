@@ -77,10 +77,10 @@ new space per project.
 - [x] AC1 `node --test tests/project.test.js`: folder names (POSIX, Windows, trailing
   separator, root), each refused-name case and an accepted one, path joining per
   platform, the existing-tab match (match, a different folder, a subfolder cwd).
-- [ ] AC2 `npm test` (Mac: passes, 545/560, 15 skipped), `./run-tests.sh` (linux-desktop), `tools/test-windows.sh`
-  pass.
+- [x] AC2 `npm test` (Mac: 545 pass, 15 skipped), `./run-tests.sh` (linux-desktop: 545
+  pass, 15 skipped), `tools/test-windows.sh` (win-vm: 524 pass, 36 skipped) pass.
 - [x] AC3 `herdr-app check` passes for nested-tabs; `herdr-app status` shows no errors.
-- [ ] AC4 Real window, fork: Open on a repository gives one new tab named after the
+- [x] AC4 (mac-laptop; operator, 2026-12-30: "opened hayami, works") Real window, fork: Open on a repository gives one new tab named after the
   folder whose strip shows the chat chip first (shown) and the shell second, both in
   that folder.
 - [ ] AC5 Real window, fork: New with a fresh name creates the folder with a `.git`
