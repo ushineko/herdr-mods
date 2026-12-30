@@ -87,7 +87,7 @@ new space per project.
   and opens it as in AC4; an existing name is refused in the dialog.
 - [ ] AC6 Real window: Open on a folder that already has a project tab selects that
   tab and starts no agent (`hc` lists no new terminal).
-- [ ] AC7 Released app (fork's `scripts/sandbox` with `HERDR_APP_BIN`): R5's tabs
+- [x] AC7 Released app (fork's `scripts/sandbox` with `HERDR_APP_BIN`): R5's tabs
   open and pair.
 - [ ] AC8 "No chat" opens the shell tab alone.
 - [ ] AC9 Windows: R3 and R4 in the win-vm app, or the gap recorded here if it can't
@@ -101,3 +101,17 @@ new space per project.
   `Test-Path` with the path as character codes, `lib/powershell.js`).
 - On the fork's `pane.stack` the chat lands after the shell; it and its agent are then
   moved to positions 0 and 1 (`pane.move_in_stack`), one call at a time.
+
+## Progress
+
+- 2026-12-30, the fork's sandbox on linux-desktop with the released 0.1.18
+  (`HERDR_APP_BIN`), these mods at 724118f installed into it, the `terminals-dock`
+  layout. The system folder picker can't be driven in the headless sandbox, so the
+  sandbox's copy of nested-tabs (not the repository) had the project command call
+  `Project.open` on a fresh `git init` folder `proj` with the first chat entry.
+  - AC7: one visible tab `proj` (the chat), its agent `t2` in the settled partner tab
+    (`chat.tab`, `hm.chat`, `ushi.chat`), the shell `t3` a child of `t2` labelled
+    `nt.stack=t2`, cwd `proj`. The strip: "Claude Code chat | >_", then "2 zsh proj".
+    `herdr-app check` passed on 0.1.18; `errors: []`.
+  - AC6, released path: from tab 1, the command again selected `proj` and started no
+    terminal (still `t1 t2 t3`). The fork path is still to check.
