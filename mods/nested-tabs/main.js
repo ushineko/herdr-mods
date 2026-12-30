@@ -5,6 +5,7 @@
 //   - popup menu  ({ menu: "tab" | "new", pane, base, target? })
 //   - rename dialog ({ rename: true, target, value })
 //   - close-chat dialog ({ closePair: true, chat, agent, name }), spec 041
+//   - project dialog ({ project: true, space }), spec 045
 //
 // Mouse: click a tab to show it, double-click to rename, middle-click to
 // close, right-click for its menu, wheel over the strip to cycle, drag a tab
@@ -13,14 +14,16 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { panes, terminals, spaces, props, run, home, theme, focused, nextCommand, openOverlay, closeOverlay, knownAgents, checking, notify, setShared, shared } from "herdr";
+import { panes, terminals, spaces, props, run, home, theme, focused, nextCommand, openOverlay, closeOverlay, knownAgents, checking, notify, setShared, shared, pickFolder } from "herdr";
 import * as S from "./stack.js";
 import * as Panel from "./panel.js";
 import * as Chat from "./chat.js";
+import * as Project from "./project.js";
 import { stripEntries, stepEntry } from "./lib/chat-stack.js";
 import { nativeHere, stackMembers, stepMember, stripGroups } from "./lib/native-stack.js";
 import * as Native from "./native.js";
 import { machineColor } from "./lib/machine-color.js";
+import { nameProblem, chatChoices } from "./lib/project.js";
 
 // The + menus' agent and chat entries, per machine (spec 041): kept in shared state
 // across restarts, looked up again once per run (lookedUp) and written only on change.
@@ -34,6 +37,9 @@ function remember(key, value) {
   const all = shared(MENU_CACHE) ?? {};
   if (JSON.stringify(all[key]) !== JSON.stringify(value)) setShared(MENU_CACHE, { ...all, [key]: value });
 }
+
+// The folder New project made its last project in (spec 045).
+const PROJECT_PARENT = "nested-tabs.project-parent";
 
 // Each pane header's size (≈ its pane's width), for sizing the panel split.
 const sizes = new Map();
@@ -92,6 +98,7 @@ export default class NestedTabs extends View {
     if (p.menu) return this.initMenu(cx);
     if (p.rename) return this.initRename(cx);
     if (p.closePair) return this.initClosePair(cx);
+    if (p.project) return this.initProject(cx);
     this.applied = undefined;
     this.drag = null;
     this.over = null;
@@ -137,6 +144,13 @@ export default class NestedTabs extends View {
     const pane = props()?.pane, base = this.base();
     const f = focused();
     const now = Date.now();
+    // A project tab (spec 045): one dialog, whatever has the focus.
+    if (c === "project") {
+      if (lastCommand.name === c && now - lastCommand.at < 120) return;
+      lastCommand = { name: c, at: now };
+      Project.dialog(f?.space);
+      return;
+    }
     // Focus in a layout terminal block (a dock): hand the key to dock-tabs.
     if (f && !f.pane && f.terminal) {
       if (lastCommand.name === c && now - lastCommand.at < 120) return;
@@ -835,6 +849,8 @@ export default class NestedTabs extends View {
       { label: "New tab", icon: "terminal", act: () => run("tab.new", { space, ...(cwd ? { folder: cwd } : {}) }) },
       ...this.agents.map((a) => ({ label: `New ${a.name} tab`, icon: "terminal", act: () => run("tab.new", { space, argv: a.run, ...(cwd ? { folder: cwd } : {}) }) })),
       ...this.chats.map((c) => ({ label: c.label, icon: "layers", act: () => Chat.openIn(space, on ?? null, cwd, c.run.join(" "), c.label.replace(/^New /, "")) })),
+      // Spec 045: this computer's folders only (D7).
+      ...(on ? [] : [{ sep: true }, { label: "New project tab…", icon: "plus", act: () => Project.dialog(space) }]),
       ...(this.agentNote ? [{ note: this.agentNote }] : []),
     ];
   }
@@ -945,6 +961,135 @@ export default class NestedTabs extends View {
       );
   }
 
+  // ---- project dialog (spec 045) -------------------------------------------
+
+  initProject(cx) {
+    this.mode = "open";
+    this.folder = null;
+    this.parent = shared(PROJECT_PARENT) ?? null;
+    this.error = null;
+    this.busy = false;
+    this.name = InputState.new({ value: "" });
+    this.name.on("submit", () => this.submitProject(cx));
+    this.name.on("change", () => { this.error = null; cx.notify(); });
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    cx.timer.after(600, () => (this.mode === "new" ? this.name.focus() : this.handle.focus()));
+    // This computer's chat entries (spec 041's cache, else asked now), the one picked last first.
+    const order = (list) => {
+      const last = Project.lastChat();
+      this.chats = chatChoices(list, last);
+      this.chat = last === Project.NO_CHAT ? null : (this.chats[0] ?? null);
+    };
+    order(shared(MENU_CACHE)?.["chats:"] ?? []);
+    if (!this.chats.length) cx.spawn(async (cx) => { order(await Chat.optionsOn(null)); cx.notify(); });
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.error = null;
+    if (mode === "new") this.name.focus(); else this.handle.focus();
+  }
+
+  pickPath(kind, cx) {
+    cx.spawn(async (cx) => {
+      const path = await pickFolder({ prompt: kind === "parent" ? "Choose" : "Open" });
+      if (!path) return;
+      if (kind === "parent") { this.parent = path; setShared(PROJECT_PARENT, path); this.name.focus(); }
+      else this.folder = path;
+      this.error = null;
+      cx.notify();
+    });
+  }
+
+  // The dialog stays open, saying so, until the tab is made: a closed overlay's calls
+  // not yet made are dropped.
+  submitProject(cx) {
+    if (this.busy) return;
+    const p = props();
+    cx.spawn(async (cx) => {
+      let folder = this.folder;
+      if (this.mode === "open" && !folder) { this.error = "Choose a folder."; cx.notify(); return; }
+      if (this.mode === "new") {
+        const name = this.name.value();
+        this.error = !this.parent ? "Choose the folder to make it in." : nameProblem(name);
+        if (!this.error) {
+          const path = Project.childOf(this.parent, name);
+          const there = await Project.exists(path);
+          if (there !== false) this.error = there ? `${path} already exists.` : `Couldn't tell whether ${path} exists.`;
+        }
+        if (this.error) { cx.notify(); return; }
+        this.busy = true;
+        cx.notify();
+        folder = await Project.create(this.parent, name);
+        if (!folder) { this.busy = false; cx.notify(); return; }
+      }
+      this.busy = true;
+      cx.notify();
+      try { await Project.open(p.space, folder, this.chat); }
+      catch (e) { notify({ title: "New project tab failed", body: String(e?.message ?? e).slice(0, 300), level: "error" }); }
+      closeOverlay(p.overlay);
+    });
+  }
+
+  renderProject() {
+    const t = theme();
+    const p = props() ?? {};
+    const button = (id, text, primary, action) => h_flex().id(id).h(32).px(14).items_center().rounded(8)
+      .border_1().border_color(primary ? t.solid : t.input).bg(primary ? t.solid : t.raised)
+      .text_color(primary ? t.solid_foreground : t.foreground).text_size(12.5).cursor_pointer()
+      .when(this.busy, (el) => el.opacity(0.5))
+      .hover((s) => s.opacity(0.88)).on_click((_e, cx) => { if (!this.busy) action(cx); }).child(text);
+    const pill = (id, text, on, action) => h_flex().id(id).h(28).px(11).items_center().rounded(7)
+      .border_1().border_color(on ? t.accent : t.input).bg(on ? t.accent + "24" : t.raised)
+      .text_color(t.foreground).text_size(12).cursor_pointer()
+      .hover((s) => s.opacity(0.88)).on_click((_e, cx) => { if (!this.busy) { action(); cx.notify(); } }).child(text);
+    const caption = (text) => div().text_size(11.5).text_color(t.dim).child(text);
+    const pathRow = (id, path, empty, kind) => h_flex().gap(8).items_center()
+      .child(div().flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(t.input).bg(t.background)
+        .text_size(12.5).text_color(path ? t.foreground : t.dim).truncate().child(path ?? empty))
+      .child(button(id, "Choose…", false, (cx) => this.pickPath(kind, cx)));
+    const open = this.mode === "open";
+    const chatLabel = (c) => c.label.replace(/^New /, "").replace(/ chat$/, "");
+    return v_flex()
+      .id("nt-project")
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") { if (!this.busy) closeOverlay(p.overlay); cx.stop_propagation(); }
+        else if (e.key === "enter" && open) { this.submitProject(cx); cx.stop_propagation(); }
+      })
+      .w_full()
+      .min_h(0)
+      .p(18)
+      .gap(12)
+      .bg(t.popover)
+      .text_color(t.foreground)
+      .child(div().text_size(14).font_semibold().child("New project tab"))
+      .child(h_flex().gap(6)
+        .child(pill("nt-pj-open", "Open folder", open, () => this.setMode("open")))
+        .child(pill("nt-pj-new", "New project", !open, () => this.setMode("new"))))
+      .when(open, (el) => el
+        .child(caption("A tab named after the folder, with a chat and a shell there."))
+        .child(pathRow("nt-pj-folder", this.folder, "No folder chosen", "folder")))
+      .when(!open, (el) => el
+        .child(caption("Makes the folder, runs git init in it, and opens it as a tab."))
+        .child(pathRow("nt-pj-parent", this.parent, "Folder to make it in", "parent"))
+        .child(Input.new(this.name).h(34).px(10).rounded(8).border_1().border_color(t.input).bg(t.background)))
+      .child(caption("Chat"))
+      .child(h_flex().gap(6).flex_wrap()
+        .children(this.chats.map((c, i) => pill(`nt-pj-chat-${i}`, chatLabel(c), this.chat === c, () => { this.chat = c; })))
+        .child(pill("nt-pj-chat-none", "None (shell only)", this.chat === null, () => { this.chat = null; })))
+      .when(Boolean(this.error), (el) => el.child(div().text_size(12).text_color(t.blocked).child(this.error)))
+      .when(this.busy, (el) => el.child(caption(open ? "Opening…" : "Making the project…")))
+      .child(
+        h_flex()
+          .gap(8)
+          .justify_end()
+          .child(button("nt-pj-cancel", "Cancel", false, () => closeOverlay(p.overlay)))
+          .child(button("nt-pj-ok", open ? "Open" : "Create", true, (cx) => this.submitProject(cx))),
+      );
+  }
+
   // ---- rename dialog -----------------------------------------------------
 
   initRename(cx) {
@@ -996,6 +1141,7 @@ export default class NestedTabs extends View {
     if (p.menu) return this.renderMenu();
     if (p.rename) return this.renderRename();
     if (p.closePair) return this.renderClosePair();
+    if (p.project) return this.renderProject();
     return this.renderHeader();
   }
 }

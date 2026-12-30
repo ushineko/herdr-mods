@@ -1,6 +1,6 @@
 {
   "place": "none",
-  "lib": ["chat-entries.js", "chat-stack.js", "machine-color.js", "native-stack.js"],
+  "lib": ["chat-entries.js", "chat-stack.js", "machine-color.js", "native-stack.js", "project.js", "powershell.js"],
   "title": "Nested tabs pane header",
   "palette": [
     { "title": "Nested tabs: new tab in this pane", "command": "nested-tabs.add", "words": "stack nested tab new" },
@@ -9,6 +9,7 @@
     { "title": "Nested tabs: close tab", "command": "nested-tabs.close", "words": "stack nested tab close" },
     { "title": "Nested tabs: move tab left", "command": "nested-tabs.move-left", "words": "stack nested tab move reorder left" },
     { "title": "Nested tabs: move tab right", "command": "nested-tabs.move-right", "words": "stack nested tab move reorder right" },
+    { "title": "New project tab (a folder with a chat and a shell)", "command": "nested-tabs.project", "words": "project new open folder init git chat shell tab" },
     { "title": "New chat in a tab (Claude Code, else Codex)", "command": "nested-tabs.chat", "words": "chat claude codex antigravity agy cow new" },
     { "title": "Open this agent as chat", "command": "nested-tabs.open-chat", "words": "chat claude codex antigravity agy cow open" },
     { "title": "Close this pane (a chat's terminal hides instead)", "command": "nested-tabs.close-pane", "words": "pane close hide chat" },

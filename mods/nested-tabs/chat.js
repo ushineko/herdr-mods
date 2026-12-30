@@ -113,13 +113,14 @@ async function startAgent(on, cwd, command) {
  * The same from the tab bar's +: `command` in a pane-less shell on machine `on`, in
  * `cwd` (null: that machine's home), a new tab in `space` holding the chat, and the
  * agent as its partner (spec 027). The chat names its tab after the conversation
- * while the tab keeps `name` (props.tabName).
+ * while the tab keeps `name` (props.tabName); with `titled: false` (a project tab,
+ * spec 045) the tab keeps `name` for good.
  */
-export async function openIn(space, on, cwd, command, name) {
+export async function openIn(space, on, cwd, command, name, { titled = true } = {}) {
   const addr = await startAgent(on, cwd, command);
   if (!addr) return;
   const id = await idFor(addr);
-  const chat = await openChat(addr, () => run("tab.new", { ...(space ? { space } : {}), name, mod: "ushi-naruse", props: { terminal: addr, id, tabName: name } }), [CHAT_LABEL]);
+  const chat = await openChat(addr, () => run("tab.new", { ...(space ? { space } : {}), name, mod: "ushi-naruse", props: { terminal: addr, id, ...(titled ? { tabName: name } : {}) } }), [CHAT_LABEL]);
   if (chat) await partner(addr, chat);
   return addr;
 }
