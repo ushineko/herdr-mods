@@ -51,8 +51,8 @@ spec is about Anomaly's (operator, 2026-12-31).
 
 - [x] AC1 Unit tests: `.blood` is code; the language is `blood` when a grammar
   claims the extension, `rs` when none does or the list is missing (released app).
-- [ ] AC2 `npm test` (Mac), `./run-tests.sh` (linux-desktop), `tools/test-windows.sh`
-  pass.
+- [x] AC2 `npm test` (Mac: 548 pass, 15 skipped), `./run-tests.sh` (linux-desktop:
+  548 pass, 15 skipped), `tools/test-windows.sh` (win-vm: 527 pass, 36 skipped) pass.
 - [x] AC3 `herdr-app check` passes for cria-file-preview on the fork and on the
   released app (sandbox); `herdr-app status` shows no errors.
 - [x] AC4 Real window, fork: a `.blood` sample file (Anomaly's README and guide
@@ -60,7 +60,7 @@ spec is about Anomaly's (operator, 2026-12-31).
   attributes and function calls coloured (`herdr-app shot`).
 - [x] AC5 Released app (sandbox): the same file opens, coloured by the Rust grammar,
   with no errors.
-- [ ] AC6 `install.sh` puts the grammar in the default home and the `--link` home on
+- [x] AC6 `install.sh` puts the grammar in the default home and the `--link` home on
   linux-desktop, and in the app home on mac-laptop and win-vm; a second run changes
   nothing.
 
@@ -85,3 +85,6 @@ spec is about Anomaly's (operator, 2026-12-31).
   - AC5 (released 0.1.18, same home): opens with no errors, coloured by the Rust
     grammar (`needs`, `namespace` and type names plain).
   - AC3: `herdr-app check` passed for cria-file-preview on both; `errors: []`.
+- 2026-12-31, AC6: `install.sh` (841d278) put `blood.sublime-syntax` and its licence
+  in `syntaxes/` of linux-desktop's default and work homes, mac-laptop's and
+  win-vm's; a second run printed nothing on each.
