@@ -83,13 +83,13 @@ new space per project.
 - [x] AC4 (mac-laptop; operator, 2026-12-30: "opened hayami, works") Real window, fork: Open on a repository gives one new tab named after the
   folder whose strip shows the chat chip first (shown) and the shell second, both in
   that folder.
-- [ ] AC5 Real window, fork: New with a fresh name creates the folder with a `.git`
+- [x] AC5 (mac-laptop; operator, 2026-12-31: "new project … works") Real window, fork: New with a fresh name creates the folder with a `.git`
   and opens it as in AC4; an existing name is refused in the dialog.
 - [ ] AC6 Real window: Open on a folder that already has a project tab selects that
   tab and starts no agent (`hc` lists no new terminal).
 - [x] AC7 Released app (fork's `scripts/sandbox` with `HERDR_APP_BIN`): R5's tabs
   open and pair.
-- [ ] AC8 "No chat" opens the shell tab alone.
+- [x] AC8 (mac-laptop; operator, 2026-12-31: "shell only … works") "No chat" opens the shell tab alone.
 - [ ] AC9 Windows: R3 and R4 in the win-vm app, or the gap recorded here if it can't
   be tried.
 
