@@ -6,7 +6,7 @@ import { panes, run, hc, exec, window } from "herdr";
 import * as S from "./stack.js";
 
 // A short wait, with this computer's own sleep (the window may be Windows).
-const pause = () => (window().platform === "windows"
+export const pause = () => (window().platform === "windows"
   ? exec("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 100"])
   : exec("sh", ["-c", "sleep 0.1"]));
 

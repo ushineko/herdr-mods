@@ -17,9 +17,7 @@ export const LAST_CHAT = "nested-tabs.project-chat";
 export const NO_CHAT = "No chat";
 
 const platform = () => window().platform;
-const pause = () => (platform() === "windows"
-  ? exec("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 100"])
-  : exec("sh", ["-c", "sleep 0.1"]));
+const pause = Native.pause;
 const localId = (id) => String(id ?? "").slice(String(id ?? "").lastIndexOf("/") + 1);
 
 async function waitFor(find, tries = 50) {

@@ -2,7 +2,7 @@
 
 **Issue**: #83
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -85,13 +85,17 @@ new space per project.
   that folder.
 - [x] AC5 (mac-laptop; operator, 2026-12-31: "new project … works") Real window, fork: New with a fresh name creates the folder with a `.git`
   and opens it as in AC4; an existing name is refused in the dialog.
-- [ ] AC6 Real window: Open on a folder that already has a project tab selects that
+- [x] AC6 (mac-laptop, fork; operator, 2026-12-31: "AC6 works"; the released app in the
+  sandbox, see Progress) Real window: Open on a folder that already has a project tab selects that
   tab and starts no agent (`hc` lists no new terminal).
 - [x] AC7 Released app (fork's `scripts/sandbox` with `HERDR_APP_BIN`): R5's tabs
   open and pair.
 - [x] AC8 (mac-laptop; operator, 2026-12-31: "shell only … works") "No chat" opens the shell tab alone.
-- [ ] AC9 Windows: R3 and R4 in the win-vm app, or the gap recorded here if it can't
-  be tried.
+- [x] AC9 Windows: R3 and R4 in the win-vm app, or the gap recorded here if it can't
+  be tried. **Gap recorded** (operator, 2026-12-31: "record windows as untested"): the
+  dialog and the project tab are untested in the win-vm app. Tested on Windows: the
+  unit tests (AC2), the mod installed there, and the New existence check's PowerShell
+  command (exit 0 for `C:/Users/Public`, 1 for a missing folder).
 
 ## Notes
 
@@ -114,4 +118,8 @@ new space per project.
     `nt.stack=t2`, cwd `proj`. The strip: "Claude Code chat | >_", then "2 zsh proj".
     `herdr-app check` passed on 0.1.18; `errors: []`.
   - AC6, released path: from tab 1, the command again selected `proj` and started no
-    terminal (still `t1 t2 t3`). The fork path is still to check.
+    terminal (still `t1 t2 t3`).
+- 2026-12-31, mac-laptop (fork): the operator ran New project, shell only and Open on
+  a folder with a project tab (AC5, AC8, AC6). The New dialog's existence check
+  (`existsCommand`) run as is: macOS `test -e` exit 0 for an existing folder, 1 for a
+  missing one; win-vm's PowerShell command the same.
