@@ -2,7 +2,7 @@
 
 **Issue**: #84
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
