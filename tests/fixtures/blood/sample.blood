@@ -1,0 +1,47 @@
+/// A sample for herdr-mods spec 046 (Blood highlighting in the viewer).
+// Snippets from github.com/anomalyco/blood (README, docs/guide/language.md), MIT.
+namespace shop.cart
+
+pub struct Line { sku: str, qty: u64 = 1 }
+@derive(Copy, Eq, Show) pub enum Status { Open, Paid { at: u64 } }
+pub fn Line.total(l: Line) -> u64 { l.qty * 3 }
+
+fn page_size() -> u64 needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("page_size.txt") ?? ""
+    std.num.parse_u64(text.trim()) ?? 25
+}
+
+fn greet(user: User) -> str {
+    let note = r#"raw "text" stays $as_is"#
+    "hello $name, you owe $$${user.debt + 1_000}\n"
+}
+
+fn receipt(l: Line) -> str {
+    """
+    sku: ${l.sku}
+    total: $total
+    """
+}
+
+fn sum(n: u64) -> u64 {
+    loop (i: u64 = 0, acc: u64 = 0) {
+        if i > n { break acc }
+        continue(i + 1, acc + i)
+    }
+}
+
+fn shape(k: Shape) -> f64 {
+    match k {
+        .Circle { r } => 3.14f64 * r * r,
+        .Square { side } => side * side,
+    }
+}
+
+test "read the page size from a file" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("page_size.txt", "50\n")?
+        assert page_size() == 50 && true != false
+        let mask = 0xffu8 | 0b1010 | 0o17
+        let c = '\n'
+    }
+}

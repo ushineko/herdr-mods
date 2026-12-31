@@ -8,6 +8,8 @@
 # A mod's mod.json may list shared files from ./lib ("lib": ["x.js"]); they
 # are copied into the installed mod as lib/x.js.
 #
+# Editor grammars (./syntaxes) are copied into each home's syntaxes/ folder.
+#
 # The agent commands (./bin) and Claude Code skills (./skills) are symlinked, not
 # copied (they need no hot reload): into ~/.local/bin and ~/.claude/skills.
 #
@@ -122,6 +124,21 @@ for home in ${links[@]+"${links[@]}"}; do
   mkdir -p "${home:?}/mods"
   for m in "${mods[@]}"; do
     ln -sfn "${homes[0]:?}/mods/${m:?}" "${home:?}/mods/${m:?}"
+  done
+done
+
+# Editor grammars (spec 046): ./syntaxes/* into each app home's syntaxes/ (the app
+# fork reads *.sublime-syntax there at start), copied when they differ. Other files
+# there (a person's own grammars) are left alone. A --link home gets copies too.
+for home in "${homes[@]}" ${links[@]+"${links[@]}"}; do
+  for f in "$repo"/syntaxes/*; do
+    [[ -f $f ]] || continue
+    dst="${home:?}/syntaxes/$(basename -- "$f")"
+    if ! cmp -s -- "$f" "$dst"; then
+      mkdir -p -- "${home:?}/syntaxes"
+      cp -p -- "$f" "$dst"
+      printf 'installed syntaxes/%s -> %s\n' "$(basename -- "$f")" "$home"
+    fi
   done
 done
 

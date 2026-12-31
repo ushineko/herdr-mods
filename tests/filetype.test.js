@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileType, extension, baseName, isBinary, bounded, lineCount } from "../lib/filetype.js";
+import { fileType, extension, baseName, isBinary, bounded, lineCount, editorLanguage } from "../lib/filetype.js";
 
 test("markdown extensions", () => {
   for (const p of ["/a/README.md", "/a/b.markdown", "x.mdx", "NOTES.MD"]) {
@@ -65,4 +65,24 @@ test("lineCount", () => {
   assert.equal(lineCount("a\n"), 1);
   assert.equal(lineCount("a\nb"), 2);
   assert.equal(lineCount("a\nb\n"), 2);
+});
+
+// Spec 046: Blood files, coloured by the app's Blood grammar when it has one.
+
+test("a .blood file is code, in the blood language", () => {
+  assert.deepEqual(fileType("/g/shop/cart.blood"), { kind: "code", lang: "blood" });
+});
+
+test("blood: its own grammar when the app lists one, else Rust's", () => {
+  const fork = [{ name: "Rust", extensions: ["rs"], user: false }, { name: "Blood", extensions: ["blood"], user: true }];
+  assert.equal(editorLanguage("blood", fork), "blood");
+  assert.equal(editorLanguage("blood", [{ name: "blood", extensions: [] }]), "blood", "claimed by name");
+  assert.equal(editorLanguage("blood", [{ name: "Rust", extensions: ["rs"] }]), "rs", "fork without the grammar installed");
+  assert.equal(editorLanguage("blood", null), "rs", "released app: no syntaxes()");
+});
+
+test("languages the app always has pass through unchanged", () => {
+  assert.equal(editorLanguage("js", null), "js");
+  assert.equal(editorLanguage("rust", []), "rust");
+  assert.equal(editorLanguage("text", null), "text");
 });
