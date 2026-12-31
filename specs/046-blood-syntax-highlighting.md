@@ -88,3 +88,5 @@ spec is about Anomaly's (operator, 2026-12-31).
 - 2026-12-31, AC6: `install.sh` (841d278) put `blood.sublime-syntax` and its licence
   in `syntaxes/` of linux-desktop's default and work homes, mac-laptop's and
   win-vm's; a second run printed nothing on each.
+- 2026-12-31, after the fork build (43fd18f) went onto every machine: the operator
+  opened a .blood file in the viewer: "syntax highlighting works".
