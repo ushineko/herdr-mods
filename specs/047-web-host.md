@@ -109,26 +109,34 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
 
 ## Acceptance criteria
 
-- [ ] `node web/server.js --allow <login>` starts on macOS and Linux and listens
-      on 127.0.0.1 only (`lsof`/`ss` shows no other address).
-- [ ] Without `--allow`, it exits with an error.
-- [ ] A request with a missing or other `Tailscale-User-Login` gets a 403;
-      WebSocket upgrades are refused the same way.
-- [ ] `mods/hayami` draws in the browser, unchanged, from the installed copy,
-      and its readings update live.
+- [x] `node web/server.js --allow <login>` starts on macOS and Linux and listens
+      on 127.0.0.1 only (`lsof`/`ss` shows no other address). (2027-01-01:
+      `lsof` on mac-laptop, `ss` on linux-desktop: 127.0.0.1 only.)
+- [x] Without `--allow`, it exits with an error. (Exit code 2.)
+- [x] A request with a missing or other `Tailscale-User-Login` gets a 403,
+      the event stream included (D2: no WebSocket). (curl, and
+      `tests/web-access.test.js`.)
+- [x] `mods/hayami` draws in the browser, unchanged, from the installed copy,
+      and its readings update live. (Chromium on mac-laptop; the operator's
+      iPad over `tailscale serve`, 2027-01-01.)
 - [ ] Style mapping unit tests pass (`npm test`, `./run-tests.sh`,
       `tools/test-windows.sh`).
 - [ ] The bridge starts on Windows (win-vm) and serves the page there.
-- [ ] A call with `on: <machine from hc machine ls>` runs on that machine
+- [x] A call with `on: <machine from hc machine ls>` runs on that machine
       (`exec("uname", ["-n"], { on })` prints its name); an unknown machine
-      rejects within the call's timeout.
-- [ ] The page makes no request to any origin other than the bridge's (the
+      rejects within the call's timeout. (curl; hayami following each machine
+      from the page's picker, in Chromium and on the iPad.)
+- [x] The page makes no request to any origin other than the bridge's (the
       browser's network log shows only the bridge), and the CSP header is on
-      every response.
-- [ ] `web/README.md` covers R7.
-- [ ] `shellcheck` is clean on any script added.
+      every response. (Chromium network log, 2027-01-01.)
+- [x] `web/README.md` covers R7.
+- [x] `shellcheck` is clean on any script added. (No script added.)
 
 ## E2E
+
+Done 2027-01-01: the iPad, over `tailscale serve` from linux-desktop: hayami
+draws and updates, and follows each machine picked (the operator). Still to do:
+the iPhone, Android, a 403 for another tailnet user, `herdr-app status`.
 
 - The iPhone and the iPad open the `tailscale serve` URL, add it to the home
   screen, open hayami: the Usage readings match the desktop dock's, and the
