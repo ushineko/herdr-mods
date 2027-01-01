@@ -1,0 +1,105 @@
+# 050 — Web host: device layouts with tabs and the dock; images in the chat
+
+**Issue**: #91
+
+## Status: INCOMPLETE
+
+## Context
+
+The web host runs the chat and terminals on the operator's iPad and iPhone
+(specs 047–049). On 2027-01-01 the operator asked for the desktop's structure on
+the devices, laid out per device. An inventory of the remaining mods the same day
+found:
+
+- **git** loads in the page but says "Focus a terminal in a repository". On the
+  desktop, git, nav and hayami follow the focused terminal's folder and machine.
+  The page has no focused terminal.
+- **nav** doesn't load: it needs `ScrollHandle` from gpui-base.
+- **nested-tabs, spaces-bar, dock-tabs, terminals-bar-proc, term-menu and
+  dock-follow** drive the desktop window (`run(...)` layout commands, `panes()`).
+  nested-tabs alone makes 59 `run` calls and 47 `panes()` reads. The page needs
+  tabs that show the same structure, not mods that rearrange a window it doesn't
+  have.
+- **Images and Mermaid diagrams in the chat** don't show. The chat copies each
+  picture (from the log or a file) into its cache in the app home,
+  `data/ushi-naruse/<hash>.<ext>`, and draws it by that path. It draws diagrams
+  with `mmdc` into the same folder. The bridge serves only the app home's `mods/`,
+  so those paths return 404.
+- **The desktop's dock** (the operator's layout `terminals-dock`): a bottom dock
+  with nav and git side by side and hayami below them, and a right dock with
+  nav, git and hayami stacked. Each has a tab strip (dock-tabs) for the panels
+  and for other mods' tabs (jira-viewer).
+
+## Decisions (operator, 2027-01-01)
+
+- D1 **Layouts per device** (the layout classes of 049 D3):
+
+  | | Tabs | Dock | Main |
+  |---|---|---|---|
+  | iPad landscape (wide) | the spaces, then the tabs, as on the desktop | a column on the left | the open terminal or chat |
+  | iPad portrait (tablet) | as landscape | along the bottom | as landscape |
+  | iPhone (phone) | a compact dropdown | none beside the main area: a separate Dock entry shows it full screen | full screen |
+
+- D2 **The dock mirrors the desktop's**: its panels (nav, git, hayami) and its
+  other mod tabs, read from the desktop layout's dock blocks (`dock-right` for the
+  column, `dock-bottom` for the bottom: their mods, in order, and whether they sit
+  side by side). If the layout has no dock, nav, git and hayami. To be reassessed
+  after use.
+- D3 **Where you're working** is the open terminal or chat. The page reports it
+  as focused: `focused()` names it, `panes()` has one pane for it, and `spaces()`
+  describes its space (its `where` label, its machine). The dock mods follow it as
+  they follow focus on the desktop. Nothing here writes to the desktop; this only
+  describes the page to the mods in it.
+- D4 **Tabs are the page's own**, built from the core's terminals: spaces and tabs
+  from each terminal's `where` label ("space / tab"), per machine. A tab shows its
+  terminals (an agent as its chat, 049 D2). The desktop's layout mods aren't
+  ported (Context).
+- D5 **Pictures and diagrams through the bridge**: it serves files under the app
+  home's `data/` by a path relative to the app home, image and PDF types only,
+  read-only, inside the app home only (no `..`, no links out). That covers the
+  chat's cache, where it already copies pictures from other machines.
+
+## Requirements
+
+- R1 **Images** (D5): `/home/data/...` serves the app home's `data/` tree for
+  image and PDF types (png, jpg, gif, webp, svg, pdf); anything else is 404. The
+  shim's `image()` and `svg()` map paths relative to the app home to it.
+- R2 **Focus** (D3): `focused()`, `panes()`, `spaces()` follow the open terminal
+  or chat, and wake `nextChange` when it changes.
+- R3 **`ScrollHandle`** in the shim, enough for nav to load and scroll.
+- R4 **Tabs** (D4): on tablet and wide, a spaces row and a tab strip over the main
+  area; on phone, a dropdown of space / tab. Choosing a tab shows its terminals:
+  one at a time, with a switcher when the tab has several.
+- R5 **Dock** (D1, D2): the dock's panels and mod tabs, from the desktop layout, in
+  a left column (wide), along the bottom (tablet), or as a Dock entry (phone).
+  Sizes a person can drag on tablet and wide.
+- R6 **Docs**: `web/README.md` covers tabs, the dock and the layouts.
+
+## Acceptance criteria
+
+- [ ] An image in a chat transcript and a Mermaid diagram draw in the web chat.
+- [ ] A path outside `data/`, a non-image type, or `..` is refused (404).
+- [ ] git and nav in the dock follow the open terminal or chat (its folder and
+      machine), local and remote.
+- [ ] nav loads and scrolls.
+- [ ] iPad landscape: tabs on top, the dock on the left; portrait: tabs on top,
+      the dock along the bottom. iPhone: a tab dropdown and a Dock entry.
+- [ ] The dock's panels match the desktop layout's dock (order, side by side).
+- [ ] Unit tests for the pure parts (tab grouping from `where` labels, the dock
+      from a layout, the path check for `data/`) pass on macOS, Linux and
+      Windows.
+- [ ] The desktop is unchanged (no labels or layout written; `herdr-app status`
+      shows no errors while pages are open).
+
+## E2E
+
+- iPad landscape and portrait, iPhone (operator): switch tabs, open a chat with
+  an image or a diagram, use git and nav in the dock on the open terminal's repo.
+- Chromium at phone, iPad portrait and landscape sizes through `tailscale serve`.
+
+## Test strategy
+
+- Unit (`node --test`): the pure parts: spaces and tabs from `where` labels, the
+  dock's composition from a layout file, the `data/` path and type check.
+- No mock of the host or the core: the page is checked against the real bridge,
+  desktop layout and terminals, in Chromium and on the devices.
