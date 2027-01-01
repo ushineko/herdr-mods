@@ -114,6 +114,13 @@ From its code, as of 2027-01-01:
 - Chromium at phone (390×844) and iPad portrait (820×1180) and landscape
   (1180×820) sizes, through `tailscale serve`.
 
+## On the devices (operator)
+
+- 2027-01-01, the iPad, through `tailscale serve` from linux-desktop: the
+  operator found the chat after reloading the home-screen app (it kept the
+  previous page), and sent a message to a working Claude Code session from it,
+  which arrived.
+
 ## Found while building (2027-01-01)
 
 - **Redraws patch the DOM.** The shim rebuilt the DOM on every redraw, which
