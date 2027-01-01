@@ -145,6 +145,8 @@ found:
   never loaded. Those calls now answer at once with an id, and their result comes
   on the page's event stream. (`tailscale serve` speaks HTTP/2, which doesn't have
   the limit, but the page no longer depends on that.)
+- Confirmed on the iPad (operator, 2027-01-01): the icons draw, resizing refills,
+  and Safari passes Cmd +/− to the page, which sizes the text.
 
 ## E2E
 
