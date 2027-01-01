@@ -3,6 +3,7 @@
 # Install (see web/README.md):
 #   mkdir -p ~/.config/herdr-web ~/.config/systemd/user
 #   printf 'HERDR_WEB_ALLOW=you@example.com\nHERDR_WEB_HOST=box.tailnet.ts.net\n' > ~/.config/herdr-web/env
+#   (optional, a second window's session: HERDR_WEB_ARGS=--session work=~/.config/herdr-app-work,work)
 #   cp web/herdr-web.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now herdr-web
 #   sudo tailscale serve --bg 7788
@@ -16,7 +17,8 @@ Description=herdr web host bridge (mods and terminals in a browser)
 
 [Service]
 EnvironmentFile=%h/.config/herdr-web/env
-ExecStart=/usr/bin/env node %h/git/herdr-mods/web/server.js --allow ${HERDR_WEB_ALLOW} --host ${HERDR_WEB_HOST}
+# $HERDR_WEB_ARGS unbraced: split into words, and nothing when unset.
+ExecStart=/usr/bin/env node %h/git/herdr-mods/web/server.js --allow ${HERDR_WEB_ALLOW} --host ${HERDR_WEB_HOST} $HERDR_WEB_ARGS
 Restart=on-failure
 RestartSec=5
 

@@ -7,6 +7,7 @@
 import { styleFor } from "./style.js";
 import { runtime, withCurrent, ignored, schedule } from "./runtime.js";
 import { Fling, keystrokeMatches, contextMatches } from "./touch.js";
+import { homeBase } from "./bridge.js";
 
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -98,8 +99,9 @@ function assetUrl(p) {
   if (/^(data|blob|https?):/.test(s)) return s;
   if (s.startsWith("/")) return `/api/file?path=${encodeURIComponent(s)}`;
   // Relative to the app home: a mod's own files, or the pictures under data/ (050).
-  if (s.startsWith("mods/") || s.startsWith("data/")) return `/home/${s.split("/").map(encodeURIComponent).join("/")}`;
-  return `/home/mods/${s.split("/").map(encodeURIComponent).join("/")}`;
+  // A session's own (050 D6): /home/... for the default, /session/<name>/... otherwise.
+  if (s.startsWith("mods/") || s.startsWith("data/")) return `${homeBase()}/${s.split("/").map(encodeURIComponent).join("/")}`;
+  return `${homeBase()}/mods/${s.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 let hoverSheet = null;

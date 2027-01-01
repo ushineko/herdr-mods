@@ -59,6 +59,14 @@ found:
   read-only, inside the app home only (no `..`, no links out). That covers the
   chat's cache, where it already copies pictures from other machines.
 
+- D6 **Sessions** (operator, 2027-01-01): linux-desktop runs two herdr sessions
+  (default and work), each a desktop window with its own app home and herdr-core
+  session. The page shows one at a time, chosen in a dropdown, since a phone
+  shows one view rather than two windows. The bridge takes each with `--session
+  name=appHome[,coreSession]`; a page picks its session when it connects, and
+  everything it does (terminals, the chat, mods, pictures, shared values) is that
+  session's.
+
 ## Requirements
 
 - R1 **Images** (D5): `/home/data/...` serves the app home's `data/` tree for
@@ -73,7 +81,10 @@ found:
 - R5 **Dock** (D1, D2): the dock's panels and mod tabs, from the desktop layout, in
   a left column (wide), along the bottom (tablet), or as a Dock entry (phone).
   Sizes a person can drag on tablet and wide.
-- R6 **Docs**: `web/README.md` covers tabs, the dock and the layouts.
+- R6 **Docs**: `web/README.md` covers tabs, the dock, the layouts and sessions.
+- R7 **Sessions** (D6): `--session`, a per-page session, a session dropdown in the
+  bar when there's more than one, `/session/<name>/mods|data/...` for a named
+  session's files.
 
 ## Acceptance criteria
 
@@ -86,6 +97,8 @@ found:
 - [ ] git and nav in the dock follow the open terminal or chat (its folder and
       machine), local and remote.
 - [ ] nav loads and scrolls.
+- [ ] R7: the work session's terminals and chats show when Work is chosen, and
+      the default's when Default is; unit tests for `--session`.
 - [ ] iPad landscape: tabs on top, the dock on the left; portrait: tabs on top,
       the dock along the bottom. iPhone: a tab dropdown and a Dock entry.
 - [ ] The dock's panels match the desktop layout's dock (order, side by side).

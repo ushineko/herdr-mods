@@ -1,7 +1,7 @@
 // Web host page (spec 047 R6): pick a mod and the machine it follows, and draw it.
 // Mods come from the bridge (D6): /home/mods/<name>/main.js, the installed copy.
 
-import { connect, ready, state, on } from "/web/shim/bridge.js";
+import { connect, ready, state, on, chooseSession, homeBase } from "/web/shim/bridge.js";
 import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
 import { TerminalsView } from "/web/page/terminals.js";
 
@@ -27,6 +27,15 @@ function fillMachines() {
   runtime.machine = sel.value || null;
 }
 
+// The herdr sessions the bridge knows (050 D6): a dropdown when there's more than one.
+function fillSessions() {
+  const sel = $("session");
+  sel.hidden = state.sessions.length < 2;
+  const label = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+  sel.replaceChildren(...state.sessions.map((n) => new Option(label(n), n)));
+  sel.value = state.session;
+}
+
 let shown = null, terms = null;
 async function show(name) {
   if (shown) { unmount(shown); shown = null; }
@@ -44,7 +53,7 @@ async function show(name) {
   }
   status(`loading ${name}…`);
   try {
-    const mod = await import(`/home/mods/${encodeURIComponent(name)}/main.js`);
+    const mod = await import(`${homeBase()}/mods/${encodeURIComponent(name)}/main.js`);
     const Class = mod.default;
     if (typeof Class !== "function") throw new Error(`${name} has no default View`);
     runtime.classes.set(name, Class);
@@ -66,12 +75,19 @@ async function start() {
   connect();
   status("connecting…");
   on("offline", () => status("offline: retrying", true));
-  on("snapshot", (m) => { status(""); applyTheme(); fillMachines(); redrawAll(); checkVersion(m.version); });
+  on("snapshot", (m) => { status(""); applyTheme(); fillMachines(); fillSessions(); redrawAll(); checkVersion(m.version); });
   on("version", (m) => checkVersion(m.version));
   on("shared", () => redrawAll());
   on("machines", () => fillMachines());
   await ready;
-  const mods = await (await fetch("/api/mods", { credentials: "same-origin" })).json();
+  const mods = await (await fetch(`/api/mods?session=${encodeURIComponent(state.session)}`, { credentials: "same-origin" })).json();
+  // Another session is another set of terminals, chats and settings: the page starts
+  // again in it, with nothing open (050 D6).
+  $("session").addEventListener("change", (e) => {
+    chooseSession(e.target.value);
+    sessionStorage.removeItem("herdr-web.open");
+    location.reload();
+  });
   const sel = $("mod");
   const views = document.createElement("optgroup");
   views.label = "Views";

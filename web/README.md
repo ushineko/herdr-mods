@@ -40,6 +40,7 @@ node web/server.js --allow you@example.com
 | `--home <dir>` | `$HERDR_APP_HOME`, else `~/.config/herdr-app` | the app home whose mods are served |
 | `--host <name>` | any `*.ts.net` name | the machine's Tailscale name, e.g. `box.tailnet.ts.net` |
 | `--theme <file.json>` | a built-in dark palette | colours by theme name (`background`, `accent`, ...) |
+| `--session <name>=<appHome>[,<core session>]` | none | another herdr session, as a second desktop window has (repeatable), e.g. `work=~/.config/herdr-app-work,work` |
 
 Your login is the `LoginName` of your user in `tailscale status --json`.
 
@@ -88,6 +89,15 @@ copy of it that a client sent. The bridge also refuses:
 The bar at the top picks the mod and the machine it follows: this machine, or
 one that herdr-core here reaches (`hc machine ls`). A long press stands in for
 a right click.
+
+## Sessions
+
+A second desktop window (linux-desktop's work window) is another herdr session: its
+own app home and herdr-core session. Give each to the bridge with `--session`
+(with the service: `HERDR_WEB_ARGS=--session work=~/.config/herdr-app-work,work` in
+`~/.config/herdr-web/env`). The page then has a session dropdown in its bar; the
+page shows one session at a time, with its terminals, chats, mods and settings,
+and remembers the choice per device.
 
 ## Terminals
 

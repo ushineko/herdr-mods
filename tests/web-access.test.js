@@ -88,3 +88,12 @@ test("pictures under the app home's data/ only, image and PDF types only (050 D5
   assert.equal(dataFile("/h", "a/%2e%2e/%2e%2e/x.png"), null);
   assert.equal(dataFile("C:\\h", "ushi-naruse\\x.jpg", "\\"), "C:\\h\\data\\ushi-naruse\\x.jpg");
 });
+
+test("--session: other herdr sessions, each an app home and a core session (050 D6)", () => {
+  const a = parseArgs(["--allow", "a@x", "--session", "work=/h/work,work", "--session=lab=/h/lab"]);
+  assert.deepEqual(a.sessions, [{ name: "work", home: "/h/work", hcSession: "work" }, { name: "lab", home: "/h/lab", hcSession: null }]);
+  assert.throws(() => parseArgs(["--allow", "a@x", "--session", "default=/h"]), /twice/);
+  assert.throws(() => parseArgs(["--allow", "a@x", "--session", "work=/a", "--session", "work=/b"]), /twice/);
+  assert.throws(() => parseArgs(["--allow", "a@x", "--session", "Bad Name=/h"]), /name=appHome/);
+  assert.deepEqual(parseArgs(["--allow", "a@x"]).sessions, []);
+});

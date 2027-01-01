@@ -3,6 +3,7 @@
 // getters return, shared changes, socket messages) comes on one event stream.
 
 export const state = {
+  session: "default", sessions: ["default"],
   client: null, theme: {}, settings: {}, shared: {}, machines: [], terminals: null,
   home: "", appHome: "", platform: "linux", hostname: "",
 };
@@ -24,9 +25,18 @@ const RECONNECT_MS = 3000;
 const SILENT_MS = 40_000;
 let es = null, lastHeard = 0, snapshotWaiters = [];
 
+// The herdr session this page works in (050 D6), chosen before connecting; kept per
+// device. The bridge falls back to its default for a name it doesn't know.
+const SESSION_KEY = "herdr-web.session";
+let wanted = localStorage.getItem(SESSION_KEY) || "default";
+export function chooseSession(name) { localStorage.setItem(SESSION_KEY, name); wanted = name; }
+
+/** Where a session's files are served: its mods and the chat's pictures. */
+export const homeBase = () => (state.session && state.session !== "default" ? `/session/${encodeURIComponent(state.session)}` : "/home");
+
 export function connect() {
   es?.close();
-  const mine = (es = new EventSource("/api/events"));
+  const mine = (es = new EventSource(`/api/events?session=${encodeURIComponent(wanted)}`));
   lastHeard = Date.now();
   mine.onmessage = (e) => {
     if (mine !== es) return;

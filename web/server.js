@@ -5,6 +5,7 @@
 //
 //   node web/server.js --allow you@example.com [--port 7788] [--home ~/.config/herdr-app]
 //                      [--host box.tailnet.ts.net] [--theme colours.json]
+//                      [--session work=~/.config/herdr-app-work,work]...
 
 import * as http from "node:http";
 import * as fsp from "node:fs/promises";
@@ -26,22 +27,38 @@ try { cfg = parseArgs(process.argv.slice(2), process.env); } catch (e) {
   console.error(`herdr-web: ${e.message}`);
   process.exit(2);
 }
-const appHome = path.resolve(cfg.home ?? path.join(os.homedir(), ".config", "herdr-app"));
-const modsRoot = path.join(appHome, "mods");
-
-// ---- state the page reads synchronously (R4) --------------------------------------
-
 const readJson = async (file, fallback) => {
   try { return JSON.parse(await fsp.readFile(file, "utf8")); } catch { return fallback; }
 };
-// shared(): seeded from the desktop app's values; the page's changes stay in the
-// bridge (the desktop's shared.json is the desktop's).
-const shared = await readJson(path.join(appHome, "shared.json"), {});
+const expandHome = (p) => (p === "~" || p.startsWith("~/") ? path.join(os.homedir(), p.slice(1)) : p);
+
+// ---- sessions (spec 050 D6) -----------------------------------------------------------
+// Each is a herdr session as a desktop window sees it: an app home (its mods, settings,
+// shared values, the chat's cache) and a herdr-core session (HC_SESSION; the default
+// session keeps the bridge's own). A page works in one, chosen when it connects.
+const SESSIONS = new Map();
+async function addSession(name, home, core) {
+  const appHome = path.resolve(expandHome(home));
+  SESSIONS.set(name, {
+    name, appHome, core, modsRoot: path.join(appHome, "mods"),
+    // shared(): seeded from the desktop app's values; the page's changes stay in the
+    // bridge (the desktop's shared.json is the desktop's).
+    shared: await readJson(path.join(appHome, "shared.json"), {}),
+    machines: await host.machines(core),
+    terminals: null, terminalsJson: "", polling: null,
+  });
+}
+await addSession("default", cfg.home ?? path.join(os.homedir(), ".config", "herdr-app"), null);
+for (const x of cfg.sessions) await addSession(x.name, x.home, x.hcSession);
+const DEFAULT = SESSIONS.get("default");
+const sessionNames = [...SESSIONS.keys()];
+
 const themeOverride = cfg.theme ? await readJson(path.resolve(cfg.theme), {}) : {};
-let machineList = await host.machines();
 setInterval(async () => {
-  const next = await host.machines();
-  if (JSON.stringify(next) !== JSON.stringify(machineList)) { machineList = next; broadcast({ type: "machines", machines: next }); }
+  for (const s of SESSIONS.values()) {
+    const next = await host.machines(s.core);
+    if (JSON.stringify(next) !== JSON.stringify(s.machines)) { s.machines = next; broadcastTo(s, { type: "machines", machines: next }); }
+  }
 }, 30_000).unref();
 
 // What the page runs, as one id (049): the page, the shim, lib/ and the installed
@@ -59,7 +76,7 @@ async function computeVersion() {
       try { const st = await fsp.stat(p); h.update(`${p}\0${st.size}\0${st.mtimeMs}\n`); } catch { /* gone meanwhile */ }
     }
   };
-  for (const dir of [path.join(HERE, "page"), path.join(HERE, "shim"), path.join(HERE, "vendor"), path.join(HERE, "..", "lib"), modsRoot]) await walk(dir);
+  for (const dir of [path.join(HERE, "page"), path.join(HERE, "shim"), path.join(HERE, "vendor"), path.join(HERE, "..", "lib"), ...[...SESSIONS.values()].map((x) => x.modsRoot)]) await walk(dir);
   return h.digest("hex").slice(0, 16);
 }
 version = await computeVersion();
@@ -68,13 +85,13 @@ setInterval(async () => {
   if (next !== version) { version = next; broadcast({ type: "version", version }); }
 }, 10_000).unref();
 
-async function snapshot(client) {
+async function snapshot(client, s) {
   return {
-    type: "snapshot", client, version,
+    type: "snapshot", client, version, session: s.name, sessions: sessionNames,
     theme: { ...DEFAULT_THEME, ...themeOverride },
-    settings: await readJson(path.join(appHome, "settings.json"), {}),
-    shared, machines: machineList,
-    home: os.homedir(), appHome, platform: host.platform(), hostname: os.hostname(),
+    settings: await readJson(path.join(s.appHome, "settings.json"), {}),
+    shared: s.shared, machines: s.machines,
+    home: os.homedir(), appHome: s.appHome, platform: host.platform(), hostname: os.hostname(),
   };
 }
 
@@ -83,13 +100,15 @@ async function snapshot(client) {
 const clients = new Map(); // id -> { res, sockets: Map<id, WebSocket> }
 const send = (res, msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
 function broadcast(msg) { for (const c of clients.values()) send(c.res, msg); }
+function broadcastTo(s, msg) { for (const c of clients.values()) if (c.session === s) send(c.res, msg); }
 
-async function events(req, res) {
+async function events(req, res, url) {
   const id = randomBytes(12).toString("hex");
+  const s = SESSIONS.get(url.searchParams.get("session")) ?? DEFAULT;
   res.writeHead(200, { ...HEADERS, "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
-  const c = { res, sockets: new Map(), terms: new Map(), watches: new Map(), folders: new Map(), follows: false };
+  const c = { res, session: s, sockets: new Map(), terms: new Map(), watches: new Map(), folders: new Map(), follows: false };
   clients.set(id, c);
-  send(res, await snapshot(id));
+  send(res, await snapshot(id, s));
   // A data ping, not a comment: the page can see it, and reconnects when they stop.
   const ping = setInterval(() => send(res, { type: "ping" }), 15_000);
   let gone = false;
@@ -137,7 +156,7 @@ async function openTerminal(c, { terminal, cols, rows }) {
     if (m.data) send(c.res, { type: "term-data", id, base64: m.data.toString("base64") });
     else if (m.resize) send(c.res, { type: "term-resize", id, ...m.resize });
     else if (m.closed) { c.terms.delete(id); send(c.res, { type: "term-closed", id, reason: m.closed }); }
-  });
+  }, c.session.core);
   c.terms.set(id, a);
   try {
     const at = await a.open({ cols: Number(cols) || 0, rows: Number(rows) || 0 });
@@ -156,26 +175,26 @@ const clampSize = (n) => Math.min(Math.max(Math.round(Number(n) || 0), 2), 1000)
 
 // ---- terminal facts and output, for the chat (spec 049 D5) ------------------------------
 
-// terminals(): the core's list, pushed to the pages that follow it when it changes.
-let snapshot_ = null, snapshotJson = "", polling = null;
+// terminals(): a session's core's list, pushed to its pages that follow it when it changes.
 const FOLLOW_MS = 1500;
-async function pollTerminals() {
+async function pollTerminals(s) {
   try {
-    const list = (await rawTerminals()).map(asDesktop);
+    const list = (await rawTerminals(s.core)).map(asDesktop);
     const json = JSON.stringify(list);
-    if (json === snapshotJson) return;
-    snapshot_ = list;
-    snapshotJson = json;
-    for (const c of clients.values()) if (c.follows) send(c.res, { type: "terminals", terminals: list });
+    if (json === s.terminalsJson) return;
+    s.terminals = list;
+    s.terminalsJson = json;
+    for (const c of clients.values()) if (c.follows && c.session === s) send(c.res, { type: "terminals", terminals: list });
   } catch { /* the core didn't answer: the next poll tries again */ }
 }
 function follow(c) {
+  const s = c.session;
   c.follows = true;
-  if (!polling) polling = setInterval(() => {
-    if (![...clients.values()].some((x) => x.follows)) { clearInterval(polling); polling = null; snapshot_ = null; snapshotJson = ""; return; }
-    pollTerminals();
+  if (!s.polling) s.polling = setInterval(() => {
+    if (![...clients.values()].some((x) => x.follows && x.session === s)) { clearInterval(s.polling); s.polling = null; s.terminals = null; s.terminalsJson = ""; return; }
+    pollTerminals(s);
   }, FOLLOW_MS);
-  return snapshot_ ?? pollTerminals().then(() => snapshot_ ?? []);
+  return s.terminals ?? pollTerminals(s).then(() => s.terminals ?? []);
 }
 
 // watchTerminal(t): resolves on the terminal's next output, from an observe-only
@@ -200,7 +219,7 @@ async function watchTerminal(c, terminal) {
         w.last = Date.now();
         for (const f of w.waiters.splice(0)) f.resolve(null);
       }, wait);
-    });
+    }, c.session.core);
     c.watches.set(terminal, w);
     await w.a.open({ observe: true, history: 0 });
     w.ready = Date.now() + WATCH_QUIET_MS;
@@ -247,9 +266,9 @@ function watchFolder(c, dir) {
 // ---- calls --------------------------------------------------------------------------
 
 const OPS = {
-  exec: ({ command, args, options }) => host.exec(String(command), args ?? [], options ?? {}),
-  hc: ({ args }) => host.hc(args ?? []),
-  readTextFile: ({ path: p, options }) => host.readTextFile(String(p), options ?? {}),
+  exec: ({ command, args, options }, c) => host.exec(String(command), args ?? [], options ?? {}, c.session.core),
+  hc: ({ args }, c) => host.hc(args ?? [], c.session.core),
+  readTextFile: ({ path: p, options }, c) => host.readTextFile(String(p), options ?? {}, c.session.core),
   writeTextFile: ({ path: p, text, expected }) => host.writeTextFile(String(p), String(text), expected ?? null),
   "fs.readFile": ({ path: p, encoding }) => host.fs.readFile(String(p), encoding),
   "fs.writeFile": ({ path: p, text, base64 }) => host.fs.writeFile(String(p), base64 !== undefined ? Buffer.from(base64, "base64") : String(text)),
@@ -257,11 +276,11 @@ const OPS = {
   "fs.exists": ({ path: p }) => host.fs.exists(String(p)),
   "fs.unlink": ({ path: p }) => host.fs.unlink(String(p)),
   "fs.mkdir": ({ path: p, recursive }) => host.fs.mkdir(String(p), recursive),
-  machines: () => machineList,
-  setShared: ({ key, value }) => {
+  machines: (_a, c) => c.session.machines,
+  setShared: ({ key, value }, c) => {
     const k = typeof key === "string" ? key : JSON.stringify(key);
-    shared[k] = value;
-    broadcast({ type: "shared", key: k, value });
+    c.session.shared[k] = value;
+    broadcastTo(c.session, { type: "shared", key: k, value });
     return null;
   },
   "ws.open": ({ url }, c) => openSocket(c, String(url)),
@@ -272,7 +291,7 @@ const OPS = {
     return null;
   },
   "ws.close": ({ id }, c) => { c.sockets.get(id)?.close(); return null; },
-  "term.list": () => listTerminals(),
+  "term.list": (_a, c) => listTerminals(c.session.core),
   "term.open": (args, c) => openTerminal(c, args),
   "term.keys": ({ id, text, base64 }, c) => { term(c, id).keys(base64 !== undefined ? Buffer.from(base64, "base64") : Buffer.from(String(text), "utf8")); return null; },
   "term.resize": ({ id, cols, rows }, c) => { term(c, id).resize(clampSize(cols), clampSize(rows)); return null; },
@@ -324,10 +343,10 @@ async function file(res, p) {
 }
 
 // The installed mods a page can show: a folder with main.js and mod.json.
-async function modList() {
+async function modList(s) {
   const out = [];
-  for (const name of (await fsp.readdir(modsRoot).catch(() => [])).sort()) {
-    const dir = path.join(modsRoot, name);
+  for (const name of (await fsp.readdir(s.modsRoot).catch(() => [])).sort()) {
+    const dir = path.join(s.modsRoot, name);
     const meta = await readJson(path.join(dir, "mod.json"), null);
     if (meta && await host.fs.exists(path.join(dir, "main.js"))) out.push({ name, title: meta.title ?? name });
   }
@@ -373,16 +392,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/call") return await call(req, res);
     if (req.method === "POST") return reply(res, 404, "not found");
     if (p === "/" || p === "/index.html") return await page(res);
-    if (p === "/api/events") return await events(req, res);
-    if (p === "/api/mods") return reply(res, 200, await modList());
+    if (p === "/api/events") return await events(req, res, url);
+    if (p === "/api/mods") return reply(res, 200, await modList(SESSIONS.get(url.searchParams.get("session")) ?? DEFAULT));
     if (p.startsWith("/web/page/")) return await file(res, within(path.join(HERE, "page"), p.slice(10), path.sep));
     if (p.startsWith("/web/shim/")) return await file(res, within(path.join(HERE, "shim"), p.slice(10), path.sep));
     if (p.startsWith("/web/vendor/")) return await file(res, within(path.join(HERE, "vendor"), p.slice(12), path.sep));
     if (p.startsWith("/web/lib/")) return await file(res, within(path.join(HERE, "..", "lib"), p.slice(9), path.sep));
-    // A mod's files, under the app home's mods/ only (icons are named from the app home).
-    if (p.startsWith("/home/mods/")) return await file(res, within(modsRoot, p.slice(11), path.sep));
-    // The chat's pictures and diagrams, from its cache in the app home (spec 050 D5).
-    if (p.startsWith("/home/data/")) return await file(res, dataFile(appHome, p.slice(11), path.sep));
+    // A mod's files, under the app home's mods/ only (icons are named from the app home),
+    // and the chat's pictures and diagrams from its cache (050 D5): /home/... for the
+    // default session, /session/<name>/... for another (050 D6).
+    const at = /^\/(?:home|session\/([a-z0-9][a-z0-9_-]*))\/(mods|data)\/(.*)$/.exec(p);
+    if (at) {
+      const s = at[1] ? SESSIONS.get(at[1]) : DEFAULT;
+      if (!s) return reply(res, 404, "not found");
+      return await file(res, at[2] === "mods" ? within(s.modsRoot, at[3], path.sep) : dataFile(s.appHome, at[3], path.sep));
+    }
     if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));
     return reply(res, 404, "not found");
   } catch (e) {
@@ -391,6 +415,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(cfg.port, "127.0.0.1", () => {
-  console.log(`herdr-web: http://127.0.0.1:${cfg.port} (mods from ${modsRoot}); allowed: ${cfg.allow.join(", ")}`);
+  for (const s of SESSIONS.values()) console.log(`herdr-web: session ${s.name}: ${s.appHome}${s.core ? `, core session ${s.core}` : ""}`);
+  console.log(`herdr-web: http://127.0.0.1:${cfg.port}; allowed: ${cfg.allow.join(", ")}`);
   console.log(`publish it: tailscale serve --bg ${cfg.port}`);
 });

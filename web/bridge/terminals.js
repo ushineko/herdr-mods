@@ -12,7 +12,7 @@ const rpc = (id, method, params) => Buffer.from(JSON.stringify({ jsonrpc: "2.0",
 const rpcError = (e) => new Error(e?.data?.kind ? `${e.data.kind}: ${e.message}` : (e?.message ?? "failed"));
 
 /** The terminals the core reaches, grouped for the page (048 D3). */
-export const listTerminals = async (timeoutMs) => groupTerminals(await rawTerminals(timeoutMs));
+export const listTerminals = async (core, timeoutMs) => groupTerminals(await rawTerminals(core, timeoutMs));
 
 /**
  * A core terminal as the desktop's terminals() gives it (049 D5): `status` a plain
@@ -24,9 +24,9 @@ export function asDesktop(t) {
 }
 
 /** The core's live terminals, as terminal.list gives them. */
-export function rawTerminals(timeoutMs = 15_000) {
+export function rawTerminals(core, timeoutMs = 15_000) {
   return new Promise((resolve, reject) => {
-    const hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], env: cleanEnv(), windowsHide: true });
+    const hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], env: cleanEnv(core), windowsHide: true });
     let out = "";
     const timer = setTimeout(() => { hc.kill(); reject(new Error("the core didn't answer")); }, timeoutMs);
     hc.on("error", (e) => { clearTimeout(timer); reject(e); });
@@ -52,8 +52,9 @@ export function rawTerminals(timeoutMs = 15_000) {
  * own unless a size is given (D2).
  */
 export class Attachment {
-  constructor(address, on) {
+  constructor(address, on, core) {
     this.address = address;
+    this.core = core; // the herdr-core session (050 D6)
     this.on = on;
     this.channel = null;
     this.closed = false;
@@ -63,7 +64,7 @@ export class Attachment {
   }
 
   async open({ cols, rows, history = 1000, observe = false } = {}) {
-    this.hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], env: cleanEnv(), windowsHide: true });
+    this.hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], env: cleanEnv(this.core), windowsHide: true });
     this.hc.on("error", (e) => this.end(`hc: ${e.message}`));
     this.hc.on("close", () => this.end("the stream ended"));
     const reader = new FrameReader();

@@ -30,18 +30,21 @@ export function hcProgram() {
 // sends as that agent's ("from t5r"). Programs the bridge runs get the environment
 // without it.
 const AGENT_VARS = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_CALLER"]; // not HC_SESSION: which core is deliberate
-export function cleanEnv() {
+// `core` names the herdr-core session a page works in (050 D6): set as HC_SESSION for
+// what runs for it. Without one (the default session) the bridge's own is kept.
+export function cleanEnv(core) {
   const env = { ...process.env };
   for (const k of AGENT_VARS) delete env[k];
+  if (core) env.HC_SESSION = core;
   return env;
 }
 
 /** Runs a program (no shell): { code, stdout, stderr }, or rejects when it can't start. */
-export function run(command, args = [], { cwd, timeout, input } = {}) {
+export function run(command, args = [], { cwd, timeout, input, core } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(command, args.map(String), { cwd: cwd || os.homedir(), env: cleanEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawn(command, args.map(String), { cwd: cwd || os.homedir(), env: cleanEnv(core), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch (e) { reject(e); return; }
     const out = [], err = [];
     let size = 0;
@@ -79,23 +82,23 @@ async function hcJson(args, opts) {
 const b64 = (s) => (s ? Buffer.from(s, "base64").toString("utf8") : "");
 
 /** herdr's exec: here, or on `on` through the core. */
-export async function exec(command, args = [], options = {}) {
+export async function exec(command, args = [], options = {}, core) {
   const { cwd, on, timeout } = options ?? {};
-  if (!on) return run(command, args, { cwd, timeout });
+  if (!on) return run(command, args, { cwd, timeout, core });
   const secs = Math.ceil(clampTimeout(timeout) / 1000);
   const j = await hcJson(["exec", "--on", on, ...(cwd ? ["--cwd", cwd] : []), "--timeout", String(secs), "--", command, ...args.map(String)],
-    { timeout: clampTimeout(timeout) + 5000 });
+    { timeout: clampTimeout(timeout) + 5000, core });
   return { code: j.code ?? (j.timed_out ? 124 : 1), stdout: b64(j.stdout), stderr: b64(j.stderr) };
 }
 
 /** herdr's hc. */
-export const hc = (args) => run(hcProgram(), args.map(String), { timeout: MAX_TIMEOUT });
+export const hc = (args, core) => run(hcProgram(), args.map(String), { timeout: MAX_TIMEOUT, core });
 
 /** herdr's readTextFile: the text, or null if absent. */
-export async function readTextFile(file, options = {}) {
+export async function readTextFile(file, options = {}, core) {
   if (options?.on) {
     try {
-      const j = await hcJson(["file", "read", "--on", options.on, file], { timeout: DEFAULT_TIMEOUT });
+      const j = await hcJson(["file", "read", "--on", options.on, file], { timeout: DEFAULT_TIMEOUT, core });
       return String(j.text ?? "").slice(0, MAX_TEXT);
     } catch (e) {
       if (e.kind === "not_found") return null;
@@ -142,9 +145,9 @@ export const fs = {
 };
 
 /** The core's machines, as herdr's machines() names them. */
-export async function machines() {
+export async function machines(core) {
   try {
-    const j = await hcJson(["machine", "ls"], { timeout: DEFAULT_TIMEOUT });
+    const j = await hcJson(["machine", "ls"], { timeout: DEFAULT_TIMEOUT, core });
     return (j.machines ?? []).map((m) => ({ name: m.name, state: m.state, layout: m.state === "connected" ? "ready" : "unavailable" }));
   } catch { return []; }
 }

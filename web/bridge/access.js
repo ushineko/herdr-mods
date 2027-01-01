@@ -17,7 +17,7 @@ export const DEFAULT_PORT = 7788;
 
 /** { allow, port, home, host, theme } from argv, or throws with what's wrong. */
 export function parseArgs(argv, env = {}) {
-  const out = { allow: [], port: DEFAULT_PORT, home: null, host: null, theme: null };
+  const out = { allow: [], port: DEFAULT_PORT, home: null, host: null, theme: null, sessions: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const [flag, inline] = a.startsWith("--") && a.includes("=") ? [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a, null];
@@ -38,6 +38,16 @@ export function parseArgs(argv, env = {}) {
       case "--home": out.home = value(); break;
       case "--host": out.host = value().toLowerCase(); break;
       case "--theme": out.theme = value(); break;
+      // Another herdr session (050 D6): `name=appHome[,hcSession]`, e.g. a work window's
+      // `work=~/.config/herdr-app-work,work`. The default session is --home's.
+      case "--session": {
+        const v = value();
+        const m = /^([a-z0-9][a-z0-9_-]{0,31})=([^,]+)(?:,([A-Za-z0-9_.-]+))?$/.exec(v);
+        if (!m) throw new Error(`--session takes name=appHome[,hcSession], not ${v}`);
+        if (m[1] === "default" || out.sessions.some((x) => x.name === m[1])) throw new Error(`--session ${m[1]} is given twice`);
+        out.sessions.push({ name: m[1], home: m[2], hcSession: m[3] ?? null });
+        break;
+      }
       default: throw new Error(`unknown argument: ${a}`);
     }
   }

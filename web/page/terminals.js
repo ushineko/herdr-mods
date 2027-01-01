@@ -5,7 +5,7 @@
 
 import { Terminal } from "/web/vendor/xterm/xterm.mjs";
 import { FitAddon } from "/web/vendor/xterm/addon-fit.mjs";
-import { call, on, state, toBase64, fromBase64 } from "/web/shim/bridge.js";
+import { call, on, state, toBase64, fromBase64, homeBase } from "/web/shim/bridge.js";
 import { runtime, mount, unmount } from "/web/shim/runtime.js";
 import { layoutFor } from "/web/shim/touch.js";
 
@@ -170,7 +170,7 @@ export class TerminalsView {
     try {
       let Class = runtime.classes.get(CHAT_MOD);
       if (!Class) {
-        Class = (await import(`/home/mods/${CHAT_MOD}/main.js`)).default;
+        Class = (await import(`${homeBase()}/mods/${CHAT_MOD}/main.js`)).default;
         runtime.classes.set(CHAT_MOD, Class);
       }
       if (this.current?.t !== t || this.current.mode !== "chat") return;
