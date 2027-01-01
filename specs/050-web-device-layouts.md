@@ -97,8 +97,10 @@ found:
 - [ ] git and nav in the dock follow the open terminal or chat (its folder and
       machine), local and remote.
 - [ ] nav loads and scrolls.
-- [ ] R7: the work session's terminals and chats show when Work is chosen, and
-      the default's when Default is; unit tests for `--session`.
+- [x] R7: the work session's terminals and chats show when Work is chosen, and
+      the default's when Default is; unit tests for `--session`. (2027-01-01,
+      through `tailscale serve` on linux-desktop: Default lists 15 agents, Work 6
+      from the work core; a work chat opened with its history.)
 - [ ] iPad landscape: tabs on top, the dock on the left; portrait: tabs on top,
       the dock along the bottom. iPhone: a tab dropdown and a Dock entry.
 - [ ] The dock's panels match the desktop layout's dock (order, side by side).
