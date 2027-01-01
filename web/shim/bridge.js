@@ -97,6 +97,20 @@ export async function call(op, args = {}, retried = false) {
   return body.value;
 }
 
+/** A file's bytes from the bridge, here or on `on` (051): an ArrayBuffer, or rejects with why not. */
+export async function fetchFile(path, on = null, retried = false) {
+  await ready;
+  const res = await fetch("/api/file", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-herdr-web": "1" },
+    body: JSON.stringify({ client: state.client, path, on }),
+    credentials: "same-origin",
+  });
+  if (res.status === 409 && !retried) { await reconnect(); return fetchFile(path, on, true); }
+  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `the bridge answered ${res.status}`);
+  return res.arrayBuffer();
+}
+
 const waits = new Map(); // id -> { resolve, reject }
 const doneEarly = new Map(); // a result that came before its id was known
 function waitFor(id) {

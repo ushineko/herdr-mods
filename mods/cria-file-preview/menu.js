@@ -7,11 +7,15 @@ import { props, theme, openOverlay, closeOverlay, notify, exec, home, window } f
 import { openInEditor } from "./editor.js";
 import { dirname, native, relativePath } from "./paths.js";
 import { systemOf, commands, revealLabel } from "./platform.js";
+import { editFile } from "./lib/edit-open.js"; // herdr-mods
+import { openExternal } from "./external-open.js"; // herdr-mods
 
 const ROW = 30;
 
-export function openMenu(file, on) {
-  openOverlay({ mod: "cria-file-preview", kind: "popup", width: 240, props: { part: "menu", file, on } });
+// herdr-mods (051): `header` carries the header's own actions when it is too narrow to
+// show them, { edit, external: the external app's name or null }; they lead the menu.
+export function openMenu(file, on, header = null) {
+  openOverlay({ mod: "cria-file-preview", kind: "popup", width: 240, props: { part: "menu", file, on, header } });
 }
 
 export class FileMenu {
@@ -32,7 +36,7 @@ export class FileMenu {
   }
 
   render() {
-    const t = theme(), { file, on, overlay } = props(), can = commands(this.system, this.tools), reveal = revealLabel(this.system);
+    const t = theme(), { file, on, overlay, header } = props(), can = commands(this.system, this.tools), reveal = revealLabel(this.system);
     const failed = (what) => (e) => notify({ title: `Couldn't ${what}`, body: String(e?.message ?? e), level: "error" });
     const desktop = ([program, args], what) => exec(program, args).then((r) => { if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim()); }).catch(failed(what));
     const copy = (cx, text, what) => { cx.write_to_clipboard(text); notify({ title: `${what} copied to the clipboard`, body: text, level: "success", timeout: 2500 }); };
@@ -40,6 +44,8 @@ export class FileMenu {
       .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { closeOverlay(overlay); run(cx); })
       .child(label);
     const opens = [
+      header?.edit && item("edit", "Edit in a new tab", () => editFile({ path: file, on })),
+      header?.external && item("external", `Open in ${header.external}`, () => openExternal(file, on)),
       can.editor && item("editor", "Open in editor", () => openInEditor(file, on).catch(failed("open the editor"))),
       can.open && item("default", "Open with default app", () => desktop(can.open(file), "open the file")),
       can.reveal && item("reveal", reveal, () => desktop(can.reveal(file), reveal.toLowerCase())),

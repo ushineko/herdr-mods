@@ -10,6 +10,7 @@ import { runtime, mount, unmount, redrawAll, withCurrent, schedule } from "/web/
 import { layoutFor } from "/web/shim/touch.js";
 import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf } from "/web/shim/tabs.js";
 import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
+import { showPicture } from "/web/page/device-open.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
 const CHAT_MOD = "ushi-naruse";
@@ -51,41 +52,6 @@ function xtermTheme(t) {
     black: a(0), red: a(1), green: a(2), yellow: a(3), blue: a(4), magenta: a(5), cyan: a(6), white: a(7),
     brightBlack: a(8), brightRed: a(9), brightGreen: a(10), brightYellow: a(11), brightBlue: a(12), brightMagenta: a(13), brightCyan: a(14), brightWhite: a(15),
   };
-}
-
-// ---- a picture, full screen (050) ------------------------------------------------------
-
-// Share (the system's share sheet: Save Image, Photos, AirDrop...), download, close.
-async function showPicture(src) {
-  const name = decodeURIComponent(String(src).split("/").pop().split("?")[0]) || "picture.png";
-  const back = el("div", "pic-back");
-  const img = el("img", "pic-img");
-  img.src = src;
-  img.alt = name;
-  const bar = el("div", "pic-bar");
-  const close = el("button", "terms-btn", "Close");
-  const save = el("a", "terms-btn", "Download");
-  save.href = src;
-  save.download = name;
-  bar.append(save);
-  let file = null;
-  try {
-    const blob = await (await fetch(src, { credentials: "same-origin" })).blob();
-    file = new File([blob], name, { type: blob.type || "image/png" });
-  } catch { /* sharing needs the file; download still works */ }
-  if (file && navigator.canShare?.({ files: [file] })) {
-    const share = el("button", "terms-btn", "Share");
-    share.addEventListener("click", () => navigator.share({ files: [file] }).catch(() => {}));
-    bar.prepend(share);
-  }
-  bar.append(close);
-  back.append(img, bar);
-  const done = () => { back.remove(); removeEventListener("keydown", onKey, true); };
-  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(); } };
-  close.addEventListener("click", done);
-  back.addEventListener("click", (e) => { if (e.target === back) done(); });
-  addEventListener("keydown", onKey, true);
-  document.body.append(back);
 }
 
 export class TerminalsView {

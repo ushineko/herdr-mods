@@ -1,0 +1,66 @@
+// Web host (spec 050, 051): a mod's "open it with the desktop's app". The desktop's
+// apps would show the file on the desktop's screen, not the person's (a picture opened
+// Gwenview on linux-desktop), so the page opens the file on the person's device
+// instead, when it can tell which file; otherwise it refuses. Pure, for the tests.
+
+const OPENERS = /^(open|xdg-open|gio|gnome-open|kde-open5?|exo-open|wslview|start|explorer)(\.exe)?$/i;
+const SHELLS = /^(sh|bash|zsh|dash|powershell|pwsh|cmd)(\.exe)?$/i;
+// Programs that start another one detached from the caller: on the web host that is
+// an app for the desktop (the Zettlr rule runs `setsid -f zettlr <file>`).
+const DETACHERS = /^(setsid|nohup)(\.exe)?$/i;
+
+const base = (command) => String(command).split(/[\\/]/).pop();
+
+/** Whether running `command args` would open something on the desktop's screen. */
+export function opensOnDesktop(command, args = []) {
+  const name = base(command);
+  if (OPENERS.test(name) || DETACHERS.test(name)) return true;
+  if (!SHELLS.test(name)) return false;
+  // cmd's `start` as its own argument (`cmd /c start "" <file>`, the default-app rule).
+  if (/^cmd(\.exe)?$/i.test(name) && args.some((a) => /^start$/i.test(String(a)))) return true;
+  return /\bxdg-open\b|\bgio open\b|(^|[;&|\s])open\s+("|-a\b|\$)|Invoke-Item|Start-Process|\bstart\s+""/.test(args.map(String).join(" "));
+}
+
+const absolute = (p) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(p);
+
+// PowerShell commands from the viewer carry each value as character codes,
+// `(-join [char[]]@(47,116,...))` (cria-file-preview/platform.js): the last one.
+function powershellValue(script) {
+  const all = [...String(script).matchAll(/\(-join \[char\[\]\]@\(([\d,\s]*)\)\)/g)];
+  if (!all.length) return null;
+  return String.fromCharCode(...all.at(-1)[1].split(",").map((n) => Number(n.trim())).filter((n) => n >= 0));
+}
+
+/**
+ * The file an opener command names, or null: its last argument when that is an
+ * absolute path (`open -a Zettlr <file>`, `sh -c '…"$1"…' open <file>`,
+ * `cmd /c start "" <file>`), or the last value a PowerShell command carries.
+ */
+export function openedFile(command, args = []) {
+  if (!opensOnDesktop(command, args)) return null;
+  const list = args.map(String);
+  const last = list.at(-1) ?? "";
+  if (absolute(last)) return last;
+  if (/^(powershell|pwsh)(\.exe)?$/i.test(base(command))) {
+    const v = powershellValue(list.join(" "));
+    if (v && absolute(v)) return v;
+  }
+  return null;
+}
+
+/**
+ * What the page may show a file as when it opens it on the device (a blob in the
+ * bridge's origin): pictures, PDFs and text. Anything else (HTML, SVG, scripts) would
+ * run in the page's origin if opened, so it is only ever downloaded.
+ */
+const SHOWN = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", heic: "image/heic",
+  pdf: "application/pdf",
+  txt: "text/plain", md: "text/plain", markdown: "text/plain", log: "text/plain", csv: "text/plain", json: "text/plain",
+  yaml: "text/plain", yml: "text/plain", toml: "text/plain", js: "text/plain", ts: "text/plain", py: "text/plain",
+  rs: "text/plain", go: "text/plain", sh: "text/plain", c: "text/plain", h: "text/plain", java: "text/plain",
+};
+export function deviceType(file) {
+  const m = /\.([A-Za-z0-9]+)$/.exec(String(file).split(/[\\/]/).pop());
+  return (m && SHOWN[m[1].toLowerCase()]) || "application/octet-stream";
+}

@@ -4,6 +4,7 @@
 import { connect, ready, state, on, chooseSession, homeBase } from "/web/shim/bridge.js";
 import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
 import { TerminalsView } from "/web/page/terminals.js";
+import "/web/page/device-open.js"; // a mod's "open with the desktop's app" opens here (051)
 
 const TERMINALS = "terminals"; // the view picker's value for spec 048's Terminals view
 const CHATS = "chats"; // spec 049: the agents only, each opening as a chat

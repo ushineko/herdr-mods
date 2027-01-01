@@ -191,6 +191,11 @@ body {
 .pic-img { max-width: 100%; max-height: calc(100% - 60px); object-fit: contain; background: #fff0; -webkit-touch-callout: default; }
 .pic-bar { display: flex; gap: 10px; }
 .pic-bar a.terms-btn { text-decoration: none; }
+/* A file opened on the device (spec 051): its name and size, above the sheet's buttons. */
+.dev-card { background: var(--raised, #2a2e36); color: var(--foreground, #eee); border-radius: 12px; padding: 18px 22px;
+  max-width: min(92vw, 420px); text-align: center; }
+.dev-name { font-weight: 600; overflow-wrap: anywhere; }
+.dev-note { margin-top: 6px; font-size: 13px; opacity: .7; }
 
 /* ---- Editor: the viewer's code view (spec 051) ---- */
 .herdr-editor { display: flex; min-height: 0; min-width: 0; background: var(--background); overflow: hidden; }

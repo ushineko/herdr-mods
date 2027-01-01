@@ -50,7 +50,7 @@ export function appProgram() {
 }
 
 /** Runs a program (no shell): { code, stdout, stderr }, or rejects when it can't start. */
-export function run(command, args = [], { cwd, timeout, input, core, env = null } = {}) {
+export function run(command, args = [], { cwd, timeout, input, core, env = null, maxOutput = MAX_OUTPUT } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -58,7 +58,7 @@ export function run(command, args = [], { cwd, timeout, input, core, env = null 
     } catch (e) { reject(e); return; }
     const out = [], err = [];
     let size = 0;
-    const take = (list) => (b) => { size += b.length; if (size <= MAX_OUTPUT) list.push(b); };
+    const take = (list) => (b) => { size += b.length; if (size <= maxOutput) list.push(b); };
     child.stdout.on("data", take(out));
     child.stderr.on("data", take(err));
     const timer = setTimeout(() => child.kill("SIGKILL"), clampTimeout(timeout));
@@ -92,12 +92,12 @@ async function hcJson(args, opts) {
 const b64 = (s) => (s ? Buffer.from(s, "base64").toString("utf8") : "");
 
 /** herdr's exec: here, or on `on` through the core. */
-export async function exec(command, args = [], options = {}, core) {
+export async function exec(command, args = [], options = {}, core, maxOutput = MAX_OUTPUT) {
   const { cwd, on, timeout } = options ?? {};
-  if (!on) return run(command, args, { cwd, timeout, core });
+  if (!on) return run(command, args, { cwd, timeout, core, maxOutput });
   const secs = Math.ceil(clampTimeout(timeout) / 1000);
   const j = await hcJson(["exec", "--on", on, ...(cwd ? ["--cwd", cwd] : []), "--timeout", String(secs), "--", command, ...args.map(String)],
-    { timeout: clampTimeout(timeout) + 5000, core });
+    { timeout: clampTimeout(timeout) + 5000, core, maxOutput: maxOutput * 2 });
   return { code: j.code ?? (j.timed_out ? 124 : 1), stdout: b64(j.stdout), stderr: b64(j.stderr) };
 }
 
@@ -163,3 +163,25 @@ export async function machines(core) {
 }
 
 export const platform = () => ({ darwin: "macos", win32: "windows" })[process.platform] ?? "linux";
+
+// ---- a file for the person's device (spec 051) --------------------------------------
+
+export const MAX_DEVICE_FILE = 50 * 1024 * 1024;
+const FETCH = String.raw`[ -f "$1" ] || { echo "Not a file" >&2; exit 1; }
+[ "$(wc -c < "$1")" -le ${MAX_DEVICE_FILE} ] || { echo "Too large to send (over 50 MB)" >&2; exit 1; }
+base64 < "$1"`;
+
+/** A file's bytes, here or on `on` (through the core; remote files are sh, as the viewer's). */
+export async function readForDevice(file, on, core) {
+  if (!on) {
+    if (!path.isAbsolute(file)) throw new Error("Not an absolute path");
+    const st = await fsp.stat(file).catch(() => null);
+    if (!st?.isFile()) throw new Error("Not a file");
+    if (st.size > MAX_DEVICE_FILE) throw new Error("Too large to send (over 50 MB)");
+    return fsp.readFile(file);
+  }
+  if (!String(file).startsWith("/")) throw new Error("Not an absolute path");
+  const r = await exec("sh", ["-c", FETCH, "fetch", file], { on, timeout: 120_000 }, core, Math.ceil(MAX_DEVICE_FILE * 1.4));
+  if (r.code !== 0) throw new Error(r.stderr.trim() || "Cannot read this file");
+  return Buffer.from(r.stdout.replace(/\s+/g, ""), "base64");
+}

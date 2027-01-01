@@ -21,6 +21,9 @@ import { externalRule, openExternal } from "./external-open.js"; // herdr-mods
 import { editFile } from "./lib/edit-open.js"; // herdr-mods
 import { loadCoreMap, resolveOn } from "./lib/machine-ids.js"; // herdr-mods
 
+// herdr-mods (051): below this width (drawing units) the header takes two rows.
+const NARROW = 600;
+
 export class Preview {
   init(_props, cx) {
     const { file, on = null, core = null } = props() ?? {};
@@ -126,23 +129,32 @@ export class Preview {
 
   render() {
     const t = theme(), env = this.env(), viewer = this.viewer, state = this.state;
+    // herdr-mods (051): narrower than NARROW (a phone, a thin split), the header is the
+    // name and ⋯ on one row and the viewer's controls on their own row under it; Edit and
+    // the external app move into the ⋯ menu.
+    const narrow = this.size.width < NARROW;
     const control = (id, label, tip, action) => div().id(id).h(26).px(9).flex().items_center().rounded(6).cursor_pointer().text_size(12)
       .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click(action).child(label);
+    const edit = Boolean(this.file) && !props()?.diff, external = Boolean(this.external && this.file);
+    const tools = Boolean(state && viewer?.toolbar);
+    const more = () => openMenu(this.file, this.on, narrow ? { edit, external: external ? this.external.app : null } : null);
     return v_flex().id("cria-file-preview").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border)
         .when(this.history.length > 0, (el) => el.child(control("cria-file-preview-back", "←", `Back to ${basename(this.history.at(-1))}`, (_e, cx) => this.back(cx))))
         .child(h_flex().flex_1().min_w(0).gap(8).items_center().pl(this.history.length ? 0 : 4)
-          .child(this.copier("cria-file-preview-name", basename(this.file ?? ""), "name", t).flex_none().max_w(320).font_semibold())
-          .child(this.copier("cria-file-preview-path", this.file ? native(dirname(this.file), this.system) : "", "path", t).flex_shrink(1).text_size(12).text_color(t.dim))
+          .child(this.copier("cria-file-preview-name", basename(this.file ?? ""), "name", t).when(!narrow, (el) => el.flex_none().max_w(320)).when(narrow, (el) => el.flex_shrink(1)).font_semibold())
+          .when(!narrow, (el) => el.child(this.copier("cria-file-preview-path", this.file ? native(dirname(this.file), this.system) : "", "path", t).flex_shrink(1).text_size(12).text_color(t.dim)))
           .when(this.bytes != null, (el) => el.child(div().flex_none().text_size(12).text_color(t.dim).child(formatSize(this.bytes))))
           .child(div().flex_1()))
-        .when(Boolean(state && viewer?.toolbar), (el) => el.child(viewer.toolbar(state, env)))
+        .when(tools && !narrow, (el) => el.child(viewer.toolbar(state, env)))
         // herdr-mods: the person's editor ($VISUAL/$EDITOR, else nvim) in a new tab, on the file's machine.
-        .when(Boolean(this.file) && !props()?.diff, (el) => el.child(control("cria-file-preview-edit", "Edit ↗",
+        .when(edit && !narrow, (el) => el.child(control("cria-file-preview-edit", "Edit ↗",
           this.on ? `Edit in a new tab on ${this.on}` : "Edit in a new tab", () => editFile({ path: this.file, on: this.on }))))
-        .when(Boolean(this.external && this.file), (el) => el.child(control("cria-file-preview-external", `Open in ${this.external.app} ↗`,
+        .when(external && !narrow, (el) => el.child(control("cria-file-preview-external", `Open in ${this.external.app} ↗`,
           this.on ? `Opens on ${this.on}'s desktop` : `Open in ${this.external.app}`, () => openExternal(this.file, this.on))))
-        .when(Boolean(this.file), (el) => el.child(iconButton("more", "more", "Open in editor, reveal, copy the path…", false, () => openMenu(this.file, this.on)))))
+        .when(Boolean(this.file), (el) => el.child(iconButton("more", "more", "Open in editor, reveal, copy the path…", false, more))))
+      .when(tools && narrow, (el) => el.child(div().id("cria-file-preview-tools").h(38).flex_none().px(10).flex().items_center()
+        .border_b(1).border_color(t.border).overflow_x_scrollbar().child(viewer.toolbar(state, env))))
       .child(v_flex().id("cria-file-preview-body").flex_1().min_h(0).on_size_change((size, cx) => { this.size = size; cx.notify(); })
         .child(state ? viewer.render(state, env) : div().p(14).text_color(this.error ? t.ansi1 : t.dim).child(this.error ?? "Loading…")));
   }

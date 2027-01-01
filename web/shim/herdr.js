@@ -7,6 +7,7 @@
 
 import { call, state, on } from "./bridge.js";
 import { runtime, ignored, mount, unmount, currentCopy } from "./runtime.js";
+import { opensOnDesktop, openedFile } from "./openers.js";
 
 const never = () => new Promise(() => {});
 
@@ -14,17 +15,18 @@ const never = () => new Promise(() => {});
 
 // Opening a file with the desktop's own apps (open, xdg-open, Invoke-Item...) would show
 // it on the desktop's screen, not the person's (a picture opened Gwenview on
-// linux-desktop, 050): the page refuses it, and says so. Pure, for the tests.
-const OPENERS = /^(open|xdg-open|gio|gnome-open|kde-open5?|exo-open|wslview|start|explorer)(\.exe)?$/i;
-const SHELLS = /^(sh|bash|zsh|dash|powershell|pwsh|cmd)(\.exe)?$/i;
-export function opensOnDesktop(command, args = []) {
-  const base = String(command).split(/[\\/]/).pop();
-  if (OPENERS.test(base)) return true;
-  if (!SHELLS.test(base)) return false;
-  return /\bxdg-open\b|\bgio open\b|(^|[;&|\s])open\s+("|-a\b|\$)|Invoke-Item|Start-Process|\bstart\s+""/.test(args.join(" "));
-}
+// linux-desktop, 050). The page opens the file on the person's device instead (051),
+// through the handler it sets; what names no file (a folder, a script) is refused.
+export { opensOnDesktop } from "./openers.js";
+let deviceOpener = null;
+export function setDeviceOpener(fn) { deviceOpener = fn; }
 export function exec(command, args = [], options = {}) {
   if (opensOnDesktop(command, args)) {
+    const file = openedFile(command, args);
+    if (file && deviceOpener) {
+      return deviceOpener(file, options?.on ?? null).then(() => ({ code: 0, stdout: "", stderr: "" }),
+        (e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+    }
     notify({ title: "Not opened", body: "The web host doesn't open files with the desktop's apps." });
     return Promise.reject(new Error("the web host doesn't open files on the desktop's screen"));
   }

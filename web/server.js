@@ -374,16 +374,21 @@ const OPS = {
 // their result comes on the page's event stream.
 const WAITING = new Set(["term.watch", "watchFolder"]);
 
-async function call(req, res) {
+// A call's JSON body, or null after answering the error.
+async function jsonBody(req, res) {
   const chunks = [];
   let size = 0;
   for await (const b of req) {
     size += b.length;
-    if (size > MAX_BODY) return reply(res, 413, { ok: false, error: "too large" });
+    if (size > MAX_BODY) { reply(res, 413, { ok: false, error: "too large" }); return null; }
     chunks.push(b);
   }
-  let body;
-  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return reply(res, 400, { ok: false, error: "not JSON" }); }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { reply(res, 400, { ok: false, error: "not JSON" }); return null; }
+}
+
+async function call(req, res) {
+  const body = await jsonBody(req, res);
+  if (!body) return;
   const op = OPS[body?.op];
   const c = clients.get(body?.client);
   if (!op) return reply(res, 400, { ok: false, error: `unknown call ${body?.op}` });
@@ -401,6 +406,22 @@ async function call(req, res) {
     reply(res, 200, { ok: true, value: (await op(body.args ?? {}, c)) ?? null });
   } catch (e) {
     reply(res, 200, { ok: false, error: String(e?.message ?? e) });
+  }
+}
+
+// A file a mod opened "with the desktop's app", for the person's device instead (051):
+// its bytes, which the page shows or shares as a blob. POST with the calls' checks.
+async function deviceFile(req, res) {
+  const body = await jsonBody(req, res);
+  if (!body) return;
+  const c = clients.get(body?.client);
+  if (!c) return reply(res, 409, "no event stream: reload the page");
+  try {
+    const bytes = await host.readForDevice(String(body.path ?? ""), body.on ? String(body.on) : null, c.session.core);
+    res.writeHead(200, { ...HEADERS, "content-type": "application/octet-stream", "content-length": bytes.length, "cache-control": "no-store" });
+    res.end(bytes);
+  } catch (e) {
+    reply(res, 422, String(e?.message ?? e));
   }
 }
 
@@ -471,6 +492,7 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
   try {
     if (req.method === "POST" && p === "/api/call") return await call(req, res);
+    if (req.method === "POST" && p === "/api/file") return await deviceFile(req, res);
     if (req.method === "POST") return reply(res, 404, "not found");
     if (p === "/" || p === "/index.html") return await page(res);
     if (p === "/api/events") return await events(req, res, url);
