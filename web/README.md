@@ -43,11 +43,21 @@ node web/server.js --allow you@example.com
 
 Your login is the `LoginName` of your user in `tailscale status --json`.
 
-To keep it running on Linux as a user service:
+To keep it running on Linux as a user service, use `web/herdr-web.service`. It
+runs from the checkout at `~/git/herdr-mods`, and reads your login and host
+name from `~/.config/herdr-web/env`, which stays out of the repository:
 
 ```sh
-systemd-run --user --unit herdr-web node "$PWD/web/server.js" --allow you@example.com --host "$(tailscale status --json | jq -r .Self.DNSName | sed 's/\.$//')"
+mkdir -p ~/.config/herdr-web ~/.config/systemd/user
+printf 'HERDR_WEB_ALLOW=you@example.com\nHERDR_WEB_HOST=box.tailnet.ts.net\n' > ~/.config/herdr-web/env
+cp web/herdr-web.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now herdr-web
 ```
+
+With lingering on (`loginctl enable-linger`), it starts at boot and keeps
+running after logout. After a `git pull` in the checkout:
+`systemctl --user restart herdr-web`. Logs: `journalctl --user -u herdr-web`.
 
 ## Publish it on the tailnet
 

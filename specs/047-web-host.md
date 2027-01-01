@@ -134,9 +134,11 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
 
 ## E2E
 
-Done 2027-01-01: the iPad, over `tailscale serve` from linux-desktop: hayami
-draws and updates, and follows each machine picked (the operator). Still to do:
-the iPhone, Android, a 403 for another tailnet user, `herdr-app status`.
+Done 2027-01-01, over `tailscale serve` from linux-desktop (the operator):
+the iPad (hayami draws and updates, and follows each machine picked) and the
+iPhone. Still to do: Android, a 403 for another tailnet user, `herdr-app
+status`. The bridge runs as a user service on linux-desktop
+(`web/herdr-web.service`).
 
 - The iPhone and the iPad open the `tailscale serve` URL, add it to the home
   screen, open hayami: the Usage readings match the desktop dock's, and the

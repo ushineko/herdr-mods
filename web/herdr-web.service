@@ -1,0 +1,24 @@
+# Web host bridge (spec 047) as a systemd user service (Linux).
+#
+# Install (see web/README.md):
+#   mkdir -p ~/.config/herdr-web ~/.config/systemd/user
+#   printf 'HERDR_WEB_ALLOW=you@example.com\nHERDR_WEB_HOST=box.tailnet.ts.net\n' > ~/.config/herdr-web/env
+#   cp web/herdr-web.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now herdr-web
+#   sudo tailscale serve --bg 7788
+#
+# It runs from the checkout at ~/git/herdr-mods: after a `git pull` there,
+# `systemctl --user restart herdr-web`. With lingering on
+# (`loginctl enable-linger`), it starts at boot and keeps running after logout.
+
+[Unit]
+Description=herdr web host bridge (mods and terminals in a browser)
+
+[Service]
+EnvironmentFile=%h/.config/herdr-web/env
+ExecStart=/usr/bin/env node %h/git/herdr-mods/web/server.js --allow ${HERDR_WEB_ALLOW} --host ${HERDR_WEB_HOST}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
