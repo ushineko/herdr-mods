@@ -113,7 +113,7 @@ async function openTerminal(c, { terminal, cols, rows }) {
   c.terms.set(id, a);
   try {
     const at = await a.open({ cols: Number(cols) || 0, rows: Number(rows) || 0 });
-    return { id, cols: at.cols, rows: at.rows, title: at.terminal?.title ?? "" };
+    return { id, cols: at.cols, rows: at.rows, nativeCols: at.nativeCols, nativeRows: at.nativeRows, title: at.terminal?.title ?? "" };
   } catch (e) {
     a.close();
     throw e;

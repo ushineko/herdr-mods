@@ -74,18 +74,19 @@ export class Attachment {
     });
     this.hc.stdin.write(HELLO(true));
     await hello;
-    if (!cols || !rows) {
-      const t = await this.call("terminal.get", { terminal: this.address });
-      cols = t.cols || 80;
-      rows = t.rows || 24;
-    }
+    // Its size before this page: kept to put back when the page leaves (048 D2).
+    const t = await this.call("terminal.get", { terminal: this.address });
+    this.native = { cols: t.cols || 80, rows: t.rows || 24 };
+    if (!cols || !rows) ({ cols, rows } = this.native);
+    this.ours = { cols, rows }; // the size this page last set
+    this.taken = false; // another viewer has resized it since
     // frame() takes the stream's channel from this call's answer as soon as it is
     // read: the first frames on it can come in the same chunk, before this resumes.
     this.attachId = this.nextId;
     const r = await this.call("terminal.attach", { terminal: this.address, cols, rows, history, observe: false, resize_notifications: true });
     this.channel = r.channel;
     this.send(KIND.FOCUS, Buffer.from([1]));
-    return { cols, rows, terminal: r.terminal };
+    return { cols, rows, nativeCols: this.native.cols, nativeRows: this.native.rows, terminal: r.terminal };
   }
 
   call(method, params) {
@@ -120,7 +121,9 @@ export class Attachment {
       this.on({ data: payload });
     } else if (kind === KIND.RESIZE) {
       const s = readSize(payload);
-      if (s) this.on({ resize: s });
+      if (!s) return;
+      if (s.cols !== this.ours?.cols || s.rows !== this.ours?.rows) this.taken = true;
+      this.on({ resize: s });
     } else if (kind === KIND.CLOSE) this.end("the terminal closed");
   }
 
@@ -130,11 +133,19 @@ export class Attachment {
   }
 
   keys(bytes) { this.send(KIND.DATA, bytes); }
-  resize(cols, rows) { this.send(KIND.RESIZE, size(cols, rows)); }
+  resize(cols, rows) {
+    this.ours = { cols, rows };
+    this.taken = false;
+    this.send(KIND.RESIZE, size(cols, rows));
+  }
   focus(on) { this.send(KIND.FOCUS, Buffer.from([on ? 1 : 0])); }
 
+  // Leaving: a terminal this page resized goes back to the size it had, unless
+  // another viewer (the desktop, sat at again) has resized it since.
   close() {
     if (this.closed) return;
+    const n = this.native, o = this.ours;
+    if (n && o && !this.taken && (n.cols !== o.cols || n.rows !== o.rows)) this.send(KIND.RESIZE, size(n.cols, n.rows));
     this.send(KIND.CLOSE);
     this.end("closed");
   }

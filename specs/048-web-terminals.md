@@ -38,11 +38,18 @@ Prototype defaults (2027-01-01). The usability assessment revisits D2–D4.
   back as calls, batched over a few milliseconds. A terminal on another
   machine is attached by its address (`machine/t7`) and relayed by the core
   (spec 047 D5).
-- D2 **Size.** A terminal opens at its own size: the page attaches as an active
-  viewer with the terminal's current cols and rows, so typing never resizes it
-  under a desktop window showing it too. The font scales to fit the width.
-  "Fit" resizes the terminal to the device's screen, for when the desktop
-  isn't watching.
+- D2 **Size** (revised 2027-01-01 after the operator's first iPad run: at its
+  own size, a terminal didn't fill the pane). Two modes, remembered per device:
+  - **Fit** (the default on touch screens): the terminal opens at the pane's
+    size at a 14 px font, and refits on rotation and when the keyboard opens.
+  - **Desktop size** (the default with a mouse): the terminal keeps its own
+    size, and the font shrinks (down to 5 px) until all of it fits the pane,
+    both ways.
+  When another viewer resizes the terminal (the desktop, sat at again), the
+  page follows that size instead of fighting it, until Fit is pressed again.
+  When the page leaves, the bridge puts a terminal it resized back to the size
+  it had before, unless another viewer has resized it since. So the desktop
+  finds it as it left it.
 - D3 **List.** The terminals come from the core's `terminal.list`, every
   machine it reaches. They are grouped by machine, then by the desktop's space,
   from each terminal's `where` label ("space / tab"), which the desktop app
@@ -112,8 +119,12 @@ Prototype defaults (2027-01-01). The usability assessment revisits D2–D4.
   answers with its id, so it is held until then.
 - Through `tailscale serve`, the bridge hears that a page left only when its
   ping fails (about 45 s). The page therefore closes its terminal on `pagehide`.
-- D2 at a 200-column terminal in a narrow pane scales the font to about 5 px:
-  readable on an iPad in landscape at most. For the assessment.
+- D2 as first built (the terminal's own size, the font scaled to the width)
+  didn't fill the iPad's pane: a 200×120 shell overflowed it, and a 175×54
+  agent left it half empty. Revised to the two modes above. Checked at iPad size
+  (1180×820, touch): fit filled the pane at 14 px (102×40 on the core);
+  Desktop size put back 200×120; leaving a fitted terminal restored 200×120
+  within 2 s.
 
 ## Usability assessment (operator, after the build)
 

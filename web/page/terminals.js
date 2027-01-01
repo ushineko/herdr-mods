@@ -11,6 +11,12 @@ const BASE_FONT = 14;
 const LIST_REFRESH_MS = 5000;
 const KEY_BATCH_MS = 6;
 const touch = matchMedia("(pointer: coarse)").matches;
+const REFIT_MS = 250;
+// How a terminal opens (D2, revised after the iPad): "fit" takes this screen's size,
+// "native" keeps the terminal's own and scales the font. Per device; touch screens
+// start on fit.
+const SIZE_KEY = "herdr-web.term-size";
+const sizeMode = () => localStorage.getItem(SIZE_KEY) ?? (touch ? "fit" : "native");
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
@@ -48,7 +54,12 @@ export class TerminalsView {
       on("term-closed", (m) => { if (m.id === this.open?.id) this.closedBy(m.reason); }),
       on("snapshot", () => { if (this.open) this.closedBy("the bridge reconnected"); }),
     ];
-    this.onResize = () => this.scale();
+    // Rotation, the on-screen keyboard, a window resize: refit, or rescale.
+    this.onResize = () => {
+      clearTimeout(this.refitTimer);
+      this.refitTimer = setTimeout(() => (this.open?.mode === "fit" ? this.fitToScreen() : this.scale()), REFIT_MS);
+    };
+    window.visualViewport?.addEventListener("resize", this.onResize);
     addEventListener("resize", this.onResize);
     // Leaving the page ends its terminal at once; otherwise the bridge only notices
     // when its event stream's ping fails through tailscale serve (about 45 s).
@@ -68,6 +79,8 @@ export class TerminalsView {
   destroy() {
     clearInterval(this.listTimer);
     removeEventListener("resize", this.onResize);
+    window.visualViewport?.removeEventListener("resize", this.onResize);
+    clearTimeout(this.refitTimer);
     removeEventListener("pagehide", this.onHide);
     for (const off of this.offs) off();
     this.closeTerminal();
@@ -119,10 +132,9 @@ export class TerminalsView {
     const back = el("button", "terms-btn terms-back", "‹ List");
     back.addEventListener("click", () => { this.closeTerminal(); this.root.classList.remove("showing"); this.refresh(); });
     const title = el("span", "terms-title", t.title || t.tab || t.address);
-    const fitBtn = el("button", "terms-btn", "Fit");
-    fitBtn.title = "Resize the terminal to this screen (the desktop's view of it changes too)";
-    fitBtn.addEventListener("click", () => this.fitToScreen());
-    head.append(back, title, fitBtn);
+    const sizeBtn = el("button", "terms-btn terms-size");
+    sizeBtn.addEventListener("click", () => this.setMode(this.open?.mode === "fit" ? "native" : "fit"));
+    head.append(back, title, sizeBtn);
     const box = el("div", "terms-box");
     const status = el("div", "terms-note", `Opening ${t.address}…`);
     this.pane.replaceChildren(head, box, status);
@@ -136,16 +148,22 @@ export class TerminalsView {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box);
-    const o = { id: null, address: t.address, term, fit, box, status, cols: t.cols || 80, rows: t.rows || 24, ctrl: false, queue: "", timer: null };
+    const o = { id: null, address: t.address, term, fit, box, status, cols: t.cols || 80, rows: t.rows || 24, ctrl: false, queue: "", timer: null, mode: sizeMode(), native: null };
     this.open = o;
+    this.showMode();
     term.onData((d) => this.type(d));
     term.onBinary((d) => { if (o.id) call("term.keys", { id: o.id, base64: toBase64(Uint8Array.from(d, (c) => c.charCodeAt(0) & 255)) }).catch(() => {}); });
     try {
-      const r = await call("term.open", { terminal: t.address });
+      // Fit: attach at this screen's size straight away (one resize, not two).
+      const want = o.mode === "fit" ? o.fit.proposeDimensions() : null;
+      const r = await call("term.open", { terminal: t.address, ...(want?.cols && want?.rows ? { cols: want.cols, rows: want.rows } : {}) });
       if (this.open !== o) { call("term.close", { id: r.id }).catch(() => {}); return; }
       o.id = r.id;
       status.remove();
-      this.sized(r.cols, r.rows);
+      // The size the terminal had before this screen: what "Desktop size" and
+      // leaving a fitted terminal put back.
+      o.native = { cols: r.nativeCols ?? r.cols, rows: r.nativeRows ?? r.rows };
+      this.sized(r.cols, r.rows, true);
       for (const bytes of this.early.get(r.id) ?? []) term.write(bytes);
       this.early.clear();
       if (!touch) term.focus();
@@ -173,26 +191,38 @@ export class TerminalsView {
     }, KEY_BATCH_MS);
   }
 
-  sized(cols, rows) {
+  // The terminal's size: from opening it, or from the core when a viewer resized it.
+  // In fit mode a size that isn't ours means another screen took the terminal (the
+  // desktop, sat at again): follow it, scaled, rather than fight over it, until Fit
+  // is pressed again.
+  sized(cols, rows, opening = false) {
     const o = this.open;
     if (!o) return;
+    if (!opening && o.mode === "fit" && (cols !== o.cols || rows !== o.rows)) {
+      o.mode = "native";
+      this.showMode();
+    }
     o.cols = cols;
     o.rows = rows;
     o.term.resize(cols, rows);
-    this.scale();
+    if (o.mode === "fit") o.term.options.fontSize = BASE_FONT;
+    else this.scale();
   }
 
-  // D2: the terminal keeps its size; the font follows the width of the screen.
+  // Native size: the font shrinks until the whole terminal fits the pane, both ways.
   scale() {
     const o = this.open;
     if (!o) return;
     const screen = o.box.querySelector(".xterm-screen");
-    if (!screen) return;
-    const width = o.box.clientWidth - 4;
+    if (!screen?.offsetWidth || !screen.offsetHeight) return;
     const now = o.term.options.fontSize;
-    const fits = screen.offsetWidth ? (now * width) / screen.offsetWidth : BASE_FONT;
-    const size = Math.max(5, Math.min(BASE_FONT, Math.floor(fits * 10) / 10));
-    if (Math.abs(size - now) >= 0.1) o.term.options.fontSize = size;
+    const byWidth = (now * (o.box.clientWidth - 4)) / screen.offsetWidth;
+    const byHeight = (now * (o.box.clientHeight - 4)) / screen.offsetHeight;
+    const size = Math.max(5, Math.min(BASE_FONT, Math.floor(Math.min(byWidth, byHeight) * 10) / 10));
+    if (Math.abs(size - now) >= 0.1) {
+      o.term.options.fontSize = size;
+      requestAnimationFrame(() => this.scale()); // line height doesn't scale exactly
+    }
   }
 
   // Fit: the terminal takes this screen's size, at the base font.
@@ -201,11 +231,38 @@ export class TerminalsView {
     if (!o?.id) return;
     o.term.options.fontSize = BASE_FONT;
     const d = o.fit.proposeDimensions();
-    if (!d?.cols || !d?.rows) return;
+    if (!d?.cols || !d?.rows || (d.cols === o.cols && d.rows === o.rows && o.term.cols === d.cols)) return;
     o.term.resize(d.cols, d.rows);
     o.cols = d.cols;
     o.rows = d.rows;
     call("term.resize", { id: o.id, cols: d.cols, rows: d.rows }).catch((e) => console.error(e));
+  }
+
+  // Switches between fit and native size, and remembers it for this device.
+  async setMode(mode) {
+    const o = this.open;
+    if (!o?.id) return;
+    localStorage.setItem(SIZE_KEY, mode);
+    o.mode = mode;
+    this.showMode();
+    if (mode === "fit") { this.fitToScreen(); return; }
+    // Native: put back the size it had before this screen fitted it.
+    const n = o.native;
+    if (n?.cols && n?.rows && (n.cols !== o.cols || n.rows !== o.rows)) {
+      o.cols = n.cols;
+      o.rows = n.rows;
+      o.term.resize(n.cols, n.rows);
+      call("term.resize", { id: o.id, cols: n.cols, rows: n.rows }).catch((e) => console.error(e));
+    }
+    this.scale();
+  }
+
+  showMode() {
+    const b = this.pane.querySelector(".terms-size");
+    if (!b || !this.open) return;
+    const fit = this.open.mode === "fit";
+    b.textContent = fit ? "Desktop size" : "Fit";
+    b.title = fit ? "Show the terminal at its own size, the font scaled to fit" : "Resize the terminal to this screen (the desktop's view of it changes too)";
   }
 
   closedBy(reason) {
@@ -225,6 +282,7 @@ export class TerminalsView {
     this.open = null;
     this.early.clear();
     clearTimeout(o.timer);
+    // The bridge puts a fitted terminal back to its own size as it closes.
     if (o.id) call("term.close", { id: o.id }).catch(() => {});
     o.term.dispose();
     this.pane.replaceChildren();
