@@ -149,7 +149,8 @@ found:
   machine. The page now takes the tap first and shows the picture full screen, with
   Share (the system's share sheet, through the Web Share API: save to Photos,
   AirDrop…), Download and Close; nothing runs on the desktop. Checked in Chromium:
-  the overlay opened on a pasted screenshot and no `exec` call was made.
+  the overlay opened on a pasted screenshot and no `exec` call was made. On the
+  operator's iPad, Share saved a picture to Photos.
 - Confirmed on the iPad (operator, 2027-01-01): the icons draw, resizing refills,
   and Safari passes Cmd +/− to the page, which sizes the text.
 
