@@ -39,10 +39,11 @@ body {
 .toast { background: var(--popover, #2a2f37); border: 1px solid var(--border, #3a3f4b); border-radius: 6px; padding: 8px 12px; max-width: 80vw; }
 [tabindex]:focus { outline: none; }
 
-/* ---- Terminals view (spec 048) ---- */
-.terms { display: flex; height: 100%; min-height: 0; }
-.terms-list { flex: none; width: 300px; overflow-y: auto; border-right: 1px solid var(--border, #3a3f4b); padding-bottom: 24px; -webkit-overflow-scrolling: touch; }
-.terms-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+/* ---- Terminals and Chats views (specs 048-050) ---- */
+.terms { display: flex; flex-direction: column; height: 100%; min-height: 0; position: relative; }
+.terms-body { flex: 1; min-height: 0; display: flex; position: relative; }
+.terms-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.terms-list { overflow-y: auto; padding-bottom: 24px; -webkit-overflow-scrolling: touch; background: var(--background); }
 .terms-machine { padding: 10px 12px 4px; font-weight: 600; color: var(--foreground); position: sticky; top: 0; background: var(--background); }
 .terms-space { padding: 6px 12px 2px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
 .terms-item { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; padding: 7px 12px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -55,36 +56,78 @@ body {
 .terms-dot.s-blocked { background: var(--blocked); }
 .terms-dot.s-idle { background: var(--idle); }
 .terms-dot.s-done { background: var(--done); }
-.terms-head { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.terms-head { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); min-width: 0; }
 .terms-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-.terms-btn { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-.terms-back { display: none; }
+.terms-btn { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; flex: none; }
+.terms-btn.on { background: var(--accent); color: var(--accent-foreground); border-color: var(--accent); }
 .terms-box { flex: 1; min-height: 0; overflow: hidden; padding: 2px; background: var(--background); }
 .terms-box .xterm { height: 100%; }
 .terms-note { padding: 12px; color: var(--dim); }
 .terms-keys { flex: none; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; background: var(--chrome); border-top: 1px solid var(--border); }
 .terms-key { flex: none; min-width: 44px; height: 36px; font: inherit; font-size: 15px; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; touch-action: manipulation; }
 .terms-key.armed { background: var(--accent); color: var(--accent-foreground); }
-/* ---- Layout by device class (spec 049 D3), set on .terms as data-layout ---- */
-.terms { position: relative; }
-.terms-listbtn { display: none; min-width: 36px; }
-.terms-switch { display: inline-flex; gap: 0; }
+.terms-peers { display: inline-flex; gap: 4px; overflow-x: auto; max-width: 45%; }
+.terms-peers .terms-btn { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terms-tabpick { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: inherit; background: var(--input); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+
+/* ---- Tabs (050 D4): spaces, then the chosen space's tabs ---- */
+.terms-tabs { flex: none; background: var(--chrome); border-bottom: 1px solid var(--border); }
+.terms-tabs:empty { display: none; }
+.terms-spaces, .terms-tabrow { display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; }
+.terms-spaces::-webkit-scrollbar, .terms-tabrow::-webkit-scrollbar { display: none; }
+.terms-tabrow { padding-top: 0; }
+.terms-space-btn, .terms-tab-btn { flex: none; font: inherit; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.terms-space-btn.on { color: var(--foreground); background: var(--raised); }
+.terms-space-btn.blocked::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--blocked); }
+.terms-space-machine { font-size: 10px; color: var(--dim); }
+.terms-tab-btn.on { color: var(--foreground); border-color: var(--accent); }
+.terms-tab-btn .terms-dot { margin-top: 0; }
+
+/* ---- The dock (050 D1, D2) ---- */
+.terms-dock { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--background); }
+.terms-handle { flex: none; background: var(--border); touch-action: none; }
+.terms-dock-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.terms-dock-strip { flex: none; display: flex; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.terms-dock-tabbtn { flex: none; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+.terms-dock-tabbtn.on { color: var(--foreground); background: var(--raised); }
+.terms-dock-panels { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.terms-dock-row { flex: 1 1 0; min-height: 0; display: flex; border-top: 1px solid var(--border); }
+.terms-dock-row:first-child { border-top: 0; }
+.terms-dock-row.natural { flex: none; }
+.terms-dock-cell { flex: 1 1 0; min-width: 0; min-height: 0; position: relative; overflow: hidden; border-left: 1px solid var(--border); }
+.terms-dock-cell:first-child { border-left: 0; }
+.terms-dock-cell.natural { flex: none; }
+.terms-dock-mod { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.terms-dock-mod > div { flex: 1; min-height: 0; }
+.terms-dock-cell.natural .terms-dock-mod { position: static; }
+.terms-dock-tab { flex: 1; }
+
+/* iPad landscape and wide screens: the dock in a column on the left. */
+.terms[data-layout="wide"] .terms-body { flex-direction: row; }
+.terms[data-layout="wide"] .terms-handle { width: 5px; cursor: col-resize; }
+/* iPad portrait: the dock along the bottom. */
+.terms[data-layout="tablet"] .terms-body { flex-direction: column; }
+.terms[data-layout="tablet"] .terms-pane { order: 0; }
+.terms[data-layout="tablet"] .terms-handle { order: 1; height: 5px; cursor: row-resize; }
+.terms[data-layout="tablet"] .terms-dock { order: 2; }
+/* iPhone: no dock beside the main area; Dock shows it over it. */
+.terms[data-layout="phone"] .terms-handle, .terms[data-layout="phone"] .terms-dock { display: none; }
+.terms[data-layout="phone"].dock-open .terms-dock { display: flex; position: absolute; inset: 0; z-index: 25; }
+
+.terms-listbtn { min-width: 36px; }
+.terms-switch { display: inline-flex; gap: 0; flex: none; }
 .terms-switch .terms-btn { border-radius: 0; }
 .terms-switch .terms-btn:first-child { border-radius: 6px 0 0 6px; }
 .terms-switch .terms-btn:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
-.terms-switch .terms-btn.on { background: var(--accent); color: var(--accent-foreground); border-color: var(--accent); }
-/* Phone: the list and the open terminal or chat take turns. */
-.terms[data-layout="phone"] .terms-list { width: 100%; border-right: 0; }
-.terms[data-layout="phone"] .terms-pane { display: none; }
+/* The list: a drawer from the left on an iPad; on a phone it takes turns with the rest. */
+.terms:not([data-layout="phone"]) .terms-list { position: absolute; left: 0; top: 0; bottom: 0; width: 320px; z-index: 30;
+  transform: translateX(-100%); transition: transform .18s ease; border-right: 1px solid var(--border); }
+.terms:not([data-layout="phone"]).drawer .terms-list { transform: none; box-shadow: 0 0 30px rgba(0, 0, 0, .5); }
+.terms[data-layout="phone"] .terms-list { flex: 1; min-height: 0; }
+.terms[data-layout="phone"] .terms-body { display: none; }
 .terms[data-layout="phone"].showing .terms-list { display: none; }
-.terms[data-layout="phone"].showing .terms-pane { display: flex; }
-.terms[data-layout="phone"] .terms-listbtn { display: inline-block; }
+.terms[data-layout="phone"].showing .terms-body { display: flex; }
 .terms[data-layout="phone"] .terms-head { padding: 4px 6px; gap: 6px; }
-/* Tablet: the open one takes the width; the list is a drawer from the left. */
-.terms[data-layout="tablet"] .terms-list { position: absolute; left: 0; top: 0; bottom: 0; width: 320px; z-index: 30;
-  background: var(--background); transform: translateX(-100%); transition: transform .18s ease; box-shadow: none; }
-.terms[data-layout="tablet"].drawer .terms-list { transform: none; box-shadow: 0 0 30px rgba(0, 0, 0, .5); }
-.terms[data-layout="tablet"] .terms-listbtn { display: inline-block; }
 
 /* ---- The chat (spec 049) ---- */
 .terms-chat { flex: 1; min-height: 0; position: relative; overflow: hidden; }

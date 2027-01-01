@@ -18,6 +18,7 @@ import { parseArgs, checkRequest, socketAllowed, within, dataFile } from "./brid
 import * as host from "./bridge/host.js";
 import { DEFAULT_THEME } from "./bridge/theme.js";
 import { listTerminals, rawTerminals, asDesktop, Attachment } from "./bridge/terminals.js";
+import { dockFromLayout } from "./bridge/dock.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BODY = 16 * 1024 * 1024;
@@ -300,6 +301,13 @@ const OPS = {
   "terminals.follow": (_a, c) => follow(c),
   "term.watch": ({ terminal }, c) => watchTerminal(c, String(terminal)),
   watchFolder: ({ path: p }, c) => watchFolder(c, String(p)),
+  // The desktop's dock, from the session's layout (050 D2).
+  dock: async (_a, c) => {
+    const s = c.session;
+    const name = String(s.shared.layout ?? (await readJson(path.join(s.appHome, "shared.json"), {})).layout ?? "");
+    const layout = /^[\w.-]+$/.test(name) ? await readJson(path.join(s.appHome, "layouts", `${name}.json`), null) : null;
+    return dockFromLayout(layout);
+  },
 };
 
 async function call(req, res) {

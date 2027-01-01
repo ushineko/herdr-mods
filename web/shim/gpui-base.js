@@ -233,3 +233,28 @@ class PopoverNode extends Node_ {
 }
 
 export const Popover = { new: (id) => el(new PopoverNode(id)) };
+
+// ---- ScrollHandle (050 R3) ------------------------------------------------------------
+// A scroll area's position, attached with track_scroll. scroll_to_item reveals a
+// direct child with the least scrolling, in this area only (not the page).
+class ScrollState {
+  constructor() { this.node = null; this.pending = null; }
+  offset() { return { x: this.node?.scrollLeft ?? 0, y: this.node?.scrollTop ?? 0 }; }
+  content_size() { return { width: this.node?.scrollWidth ?? 0, height: this.node?.scrollHeight ?? 0 }; }
+  viewport_size() { return { width: this.node?.clientWidth ?? 0, height: this.node?.clientHeight ?? 0 }; }
+  scroll_to_item(index) { this.pending = index; this.apply(); }
+  apply() {
+    const n = this.node, i = this.pending;
+    if (i === null || !n?.isConnected) return;
+    const c = n.children[i];
+    if (!c) return;
+    this.pending = null;
+    const cr = c.getBoundingClientRect(), nr = n.getBoundingClientRect();
+    if (cr.top < nr.top) n.scrollTop -= nr.top - cr.top;
+    else if (cr.bottom > nr.bottom) n.scrollTop += Math.min(cr.bottom - nr.bottom, cr.top - nr.top);
+    if (cr.left < nr.left) n.scrollLeft -= nr.left - cr.left;
+    else if (cr.right > nr.right) n.scrollLeft += Math.min(cr.right - nr.right, cr.left - nr.left);
+  }
+  release() { this.node = null; return true; }
+}
+export const ScrollHandle = { new: () => new ScrollState() };

@@ -45,6 +45,7 @@ export class Node_ {
   on_hover(fn) { this._handlers.hover = fn; return this; }
   on_scroll_wheel(fn) { this._handlers.wheel = fn; return this; }
   track_focus(handle) { this._focus = handle; return this; }
+  track_scroll(handle) { this._scrollHandle = handle; return this; }
   key_context(name) { if (name) this._contexts.push(String(name)); return this; }
   on_action(name, fn) { this._actions[name] = fn; return this; }
 }
@@ -303,6 +304,11 @@ function patch(parent, dom, item, copy, key) {
     const kids = n._kids;
     for (let i = 0; i < kids.length; i++) patch(node, node.childNodes[i] ?? null, kids[i], copy, `${node.dataset.gid}.${i}`);
     while (node.childNodes.length > kids.length) node.removeChild(node.lastChild);
+  }
+  if (n._scrollHandle) {
+    const h = n._scrollHandle;
+    h.node = node;
+    requestAnimationFrame(() => h.apply?.()); // a request made before layout is kept until after it
   }
   n._after?.(node, copy);
   return node;

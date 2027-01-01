@@ -139,6 +139,25 @@ A finger drag scrolls the transcript, with momentum. The page never writes the
 labels the desktop's chats coordinate with (`ushi.chat`, `chat.tab`,
 `herdr.*`), so a web chat doesn't take a chat away from the desktop.
 
+## Tabs and the dock
+
+In Terminals and Chats, the page lays out the desktop's structure per device:
+
+| Device | Tabs | Dock |
+|---|---|---|
+| iPad landscape, desktop (1100 px and up) | spaces in a row, then the chosen space's tabs | a column on the left |
+| iPad portrait (760–1099 px) | the same | along the bottom |
+| iPhone (under 760 px) | a dropdown of space / tab in the header | the Dock button shows it over the main area |
+
+A tab opens to its agent (as a chat) or its first terminal; a tab with several
+terminals has a switcher in the header. The full list is the ☰ drawer on an iPad
+and the first screen on an iPhone.
+
+The dock mirrors the desktop's: its panels (nav, git, hayami) and its other mod
+tabs, read from the desktop layout's `dock-right` (the column) and `dock-bottom`
+(the bottom). Drag its edge to resize it. Its mods follow the open terminal or
+chat, as they follow the focused terminal on the desktop.
+
 ## Updates
 
 The bridge names what it serves (the page, the shim, `lib/`, the installed mods)

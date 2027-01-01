@@ -6,8 +6,10 @@
 import { Terminal } from "/web/vendor/xterm/xterm.mjs";
 import { FitAddon } from "/web/vendor/xterm/addon-fit.mjs";
 import { call, on, state, toBase64, fromBase64, homeBase } from "/web/shim/bridge.js";
-import { runtime, mount, unmount } from "/web/shim/runtime.js";
+import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
 import { layoutFor } from "/web/shim/touch.js";
+import { tabsModel, whereIs } from "/web/shim/tabs.js";
+import { focusChanged } from "/web/shim/herdr.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
 const CHAT_MOD = "ushi-naruse";
@@ -23,6 +25,12 @@ const REFIT_MS = 250;
 // start on fit.
 const SIZE_KEY = "herdr-web.term-size";
 const sizeMode = () => localStorage.getItem(SIZE_KEY) ?? (touch ? "fit" : "native");
+
+// The dock's size, per device class (050 R5): a column's width, the bottom's height.
+const DOCK_W_KEY = "herdr-web.dock-width", DOCK_H_KEY = "herdr-web.dock-height";
+const DOCK_W = 340, DOCK_H = 0.38; // px; a share of the body's height
+// A dock panel that sizes itself (hayami fits its readings); the others share the rest.
+const NATURAL = new Set(["hayami"]);
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
@@ -47,9 +55,19 @@ export class TerminalsView {
     this.current = null; // the list entry shown, and how: { t, mode: "chat" | "terminal" }
     this.listTimer = null;
     root.classList.add("terms");
+    this.model = []; // spaces and tabs (050 D4)
+    this.selSpace = null; // the space whose tabs the strip shows
+    this.dockCopies = []; // the dock's mounted mods
+    this.dockSpec = null; // the desktop's dock, from its layout (050 D2)
     this.listBox = el("div", "terms-list");
     this.pane = el("div", "terms-pane");
-    root.append(this.listBox, this.pane);
+    this.tabsBar = el("div", "terms-tabs");
+    this.dockBox = el("div", "terms-dock");
+    this.handle = el("div", "terms-handle");
+    this.body = el("div", "terms-body");
+    this.body.append(this.dockBox, this.handle, this.pane);
+    root.append(this.tabsBar, this.body, this.listBox);
+    this.wireHandle();
     // Layout by device class (049 D3): phone, tablet (the list is a drawer) or wide.
     this.setLayout();
     this.pane.addEventListener("pointerdown", () => { if (this.root.classList.contains("drawer")) this.setDrawer(false); }, true);
@@ -99,8 +117,12 @@ export class TerminalsView {
     removeEventListener("pagehide", this.onHide);
     for (const off of this.offs) off();
     this.closeTerminal();
+    if (this.chat) { unmount(this.chat); this.chat = null; }
+    this.clearDock();
+    runtime.focus = null;
+    focusChanged();
     this.root.replaceChildren();
-    this.root.classList.remove("terms", "showing", "drawer");
+    this.root.classList.remove("terms", "showing", "drawer", "dock-open");
   }
 
   // ---- layout (049 D3) -------------------------------------------------------------
@@ -110,12 +132,175 @@ export class TerminalsView {
     if (this.root.dataset.layout === layout) return;
     this.root.dataset.layout = layout;
     for (const b of this.root.querySelectorAll(".terms-listbtn")) b.textContent = layout === "phone" ? "‹" : "☰";
-    // A tablet with nothing open shows the list; once something opens, it's a drawer.
-    if (layout === "tablet") this.setDrawer(!this.current);
-    else this.setDrawer(false);
+    // On an iPad the tabs lead, and the list is a drawer (050 D1): open while nothing is.
+    this.setDrawer(!this.current);
+    this.root.classList.remove("dock-open");
+    this.applyDockSize();
+    this.buildDock();
+    this.replaceHeader(); // the header differs per device; what's open stays open
+    this.renderTabs();
   }
 
-  setDrawer(open) { this.root.classList.toggle("drawer", open && this.root.dataset.layout === "tablet"); }
+  setDrawer(open) { this.root.classList.toggle("drawer", open && this.root.dataset.layout !== "phone"); }
+
+  replaceHeader() {
+    const old = this.pane.querySelector(".terms-head");
+    if (!old || !this.current) return;
+    const head = this.header(this.current.t, this.current.mode);
+    if (this.current.mode === "terminal") { head.append(this.sizeButton()); }
+    old.replaceWith(head);
+    this.showMode();
+  }
+
+  sizeButton() {
+    const b = el("button", "terms-btn terms-size");
+    b.addEventListener("click", () => this.setMode(this.open?.mode === "fit" ? "native" : "fit"));
+    return b;
+  }
+
+  // ---- the dock (050 D1, D2) ---------------------------------------------------------
+
+  clearDock() {
+    for (const c of this.dockCopies) unmount(c);
+    this.dockCopies = [];
+    this.dockBox.replaceChildren();
+  }
+
+  // The desktop's dock: a column on a wide screen and on a phone (shown on its own),
+  // along the bottom on a tablet. Each panel is the installed mod, given the dock it
+  // sits in as the desktop gives it (props.dock).
+  async buildDock() {
+    const layout = this.root.dataset.layout;
+    const gen = (this.dockGen = (this.dockGen ?? 0) + 1);
+    try { this.dockSpec ??= await call("dock"); } catch { this.dockSpec = { column: { rows: [["nav"], ["git"], ["hayami"]], tabs: [] }, bottom: { rows: [["nav", "git"], ["hayami"]], tabs: [] } }; }
+    if (gen !== this.dockGen) return;
+    this.clearDock();
+    const bottom = layout === "tablet";
+    const spec = bottom ? this.dockSpec.bottom : this.dockSpec.column;
+    const props = { dock: bottom ? "dock-bottom" : "dock-right" };
+    if (layout === "phone") {
+      const bar = el("div", "terms-dock-bar");
+      const close = el("button", "terms-btn", "Done");
+      close.addEventListener("click", () => this.root.classList.remove("dock-open"));
+      bar.append(el("span", "terms-title", "Dock"), close);
+      this.dockBox.append(bar);
+    }
+    const panels = el("div", `terms-dock-panels ${bottom ? "bottom" : "column"}`);
+    const views = [["Panels", panels]];
+    for (const row of spec.rows) {
+      const r = el("div", "terms-dock-row");
+      if (row.some((m) => NATURAL.has(m)) && row.length === 1) r.classList.add("natural");
+      for (const m of row) {
+        const cell = el("div", `terms-dock-cell${NATURAL.has(m) ? " natural" : ""}`);
+        cell.dataset.mod = m;
+        r.append(cell);
+        this.mountDockMod(m, cell, props);
+      }
+      panels.append(r);
+    }
+    for (const m of spec.tabs) {
+      const cell = el("div", "terms-dock-cell terms-dock-tab");
+      views.push([m, cell, () => this.mountDockMod(m, cell, props)]);
+    }
+    if (views.length > 1) {
+      const strip = el("div", "terms-dock-strip");
+      const show = (i) => {
+        views.forEach(([, node, lazy], j) => {
+          node.hidden = i !== j;
+          if (i === j && lazy && !node.dataset.mounted) { node.dataset.mounted = "1"; lazy(); }
+        });
+        strip.querySelectorAll("button").forEach((b, j) => b.classList.toggle("on", i === j));
+      };
+      views.forEach(([name], i) => {
+        const b = el("button", "terms-dock-tabbtn", name);
+        b.addEventListener("click", () => show(i));
+        strip.append(b);
+      });
+      this.dockBox.append(strip, ...views.map(([, node]) => node));
+      show(0);
+    } else this.dockBox.append(panels);
+  }
+
+  async mountDockMod(name, cell, props) {
+    // After the rest of the dock is built: buildDock attaches the panels once it has
+    // laid them all out, and a mod already loaded would otherwise mount before that.
+    await null;
+    try {
+      let Class = runtime.classes.get(name);
+      if (!Class) {
+        Class = (await import(`${homeBase()}/mods/${encodeURIComponent(name)}/main.js`)).default;
+        runtime.classes.set(name, Class);
+      }
+      if (!cell.isConnected) return;
+      const node = el("div", "terms-dock-mod");
+      cell.replaceChildren(node);
+      this.dockCopies.push(mount(Class, node, props));
+    } catch (e) {
+      cell.replaceChildren(el("div", "terms-note", `${name} didn't load: ${e?.message ?? e}`));
+    }
+  }
+
+  applyDockSize() {
+    const layout = this.root.dataset.layout;
+    this.dockBox.style.width = layout === "wide" ? `${Number(localStorage.getItem(DOCK_W_KEY)) || DOCK_W}px` : "";
+    const h = Number(localStorage.getItem(DOCK_H_KEY));
+    this.dockBox.style.height = layout === "tablet" ? (h ? `${h}px` : `${Math.round(DOCK_H * 100)}%`) : "";
+  }
+
+  // Dragging the edge between the dock and the main area resizes the dock.
+  wireHandle() {
+    this.handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.handle.setPointerCapture(e.pointerId);
+      const layout = this.root.dataset.layout;
+      const box = this.body.getBoundingClientRect();
+      const move = (ev) => {
+        if (layout === "wide") {
+          const w = Math.round(Math.min(Math.max(ev.clientX - box.left, 220), box.width * 0.6));
+          this.dockBox.style.width = `${w}px`;
+          localStorage.setItem(DOCK_W_KEY, String(w));
+        } else if (layout === "tablet") {
+          const h = Math.round(Math.min(Math.max(box.bottom - ev.clientY, 140), box.height * 0.75));
+          this.dockBox.style.height = `${h}px`;
+          localStorage.setItem(DOCK_H_KEY, String(h));
+        }
+      };
+      const up = () => { this.handle.removeEventListener("pointermove", move); this.handle.removeEventListener("pointerup", up); };
+      this.handle.addEventListener("pointermove", move);
+      this.handle.addEventListener("pointerup", up);
+    });
+  }
+
+  // ---- tabs (050 D4) -----------------------------------------------------------------
+
+  // On an iPad: the spaces in a row, the chosen space's tabs under it. A tab opens to
+  // its agent (as a chat) or its first terminal.
+  renderTabs() {
+    const bar = this.tabsBar;
+    if (this.root.dataset.layout === "phone" || !this.model.length) { bar.replaceChildren(); return; }
+    const here = this.current ? whereIs(this.model, this.current.t.address) : null;
+    const space = this.model.find((x) => x.key === this.selSpace) ?? here?.space ?? this.model[0];
+    const spacesRow = el("div", "terms-spaces");
+    for (const sp of this.model) {
+      const b = el("button", `terms-space-btn${sp === space ? " on" : ""}`);
+      b.append(el("span", "", sp.name));
+      if (sp.machine) b.append(el("span", "terms-space-machine", sp.machine));
+      if (sp.tabs.some((t) => t.terminals.some((x) => x.status === "blocked"))) b.classList.add("blocked");
+      b.addEventListener("click", () => { this.selSpace = sp.key; this.renderTabs(); });
+      spacesRow.append(b);
+    }
+    const tabsRow = el("div", "terms-tabrow");
+    for (const tab of space.tabs) {
+      const b = el("button", `terms-tab-btn${here?.tab.key === tab.key ? " on" : ""}`);
+      const lead = tab.terminals[0];
+      b.append(el("span", `terms-dot s-${lead.status ?? "none"}`), el("span", "", tab.name));
+      b.addEventListener("click", () => this.show(lead));
+      tabsRow.append(b);
+    }
+    const scroll = [spacesRow.scrollLeft, tabsRow.scrollLeft];
+    bar.replaceChildren(spacesRow, tabsRow);
+    [spacesRow.scrollLeft, tabsRow.scrollLeft] = scroll;
+  }
 
   // The header every open terminal has: the list button (‹ on a phone, ☰ on a tablet),
   // its name, and Chat | Terminal for an agent.
@@ -129,7 +314,35 @@ export class TerminalsView {
       else this.setDrawer(!this.root.classList.contains("drawer"));
     });
     const title = el("span", "terms-title", t.title || t.tab || t.address);
-    head.append(list, title);
+    head.append(list);
+    const where = whereIs(this.model, t.address);
+    if (layout === "phone" && this.model.length) {
+      // The phone's tabs (050 D1): one compact dropdown of space / tab.
+      const pick = el("select", "terms-tabpick");
+      for (const sp of this.model) {
+        const g = document.createElement("optgroup");
+        g.label = sp.machine ? `${sp.name} · ${sp.machine}` : sp.name;
+        for (const tab of sp.tabs) g.append(new Option(tab.name, tab.key));
+        pick.append(g);
+      }
+      if (where) pick.value = where.tab.key;
+      pick.addEventListener("change", () => {
+        const tab = this.model.flatMap((sp) => sp.tabs).find((x) => x.key === pick.value);
+        if (tab) this.show(tab.terminals[0]);
+      });
+      head.append(pick);
+    } else head.append(title);
+    // A tab with several terminals: a switcher between them.
+    if (where && where.tab.terminals.length > 1 && layout !== "phone") {
+      const sw = el("span", "terms-peers");
+      for (const x of where.tab.terminals) {
+        const b = el("button", `terms-btn${x.address === t.address ? " on" : ""}`, x.app ? (x.title || x.app) : (x.title || x.address));
+        b.title = x.address;
+        b.addEventListener("click", () => { if (x.address !== t.address) this.show(x); });
+        sw.append(b);
+      }
+      head.append(sw);
+    }
     if (t.app) {
       const sw = el("span", "terms-switch");
       for (const [m, label] of [["chat", "Chat"], ["terminal", "Terminal"]]) {
@@ -138,6 +351,11 @@ export class TerminalsView {
         sw.append(b);
       }
       head.append(sw);
+    }
+    if (layout === "phone") {
+      const dock = el("button", "terms-btn", "Dock");
+      dock.addEventListener("click", () => this.root.classList.toggle("dock-open"));
+      head.append(dock);
     }
     return head;
   }
@@ -149,6 +367,14 @@ export class TerminalsView {
     sessionStorage.setItem(OPEN_KEY, JSON.stringify({ address: t.address, mode }));
     this.root.classList.add("showing");
     this.setDrawer(false);
+    // Where the person is working (050 D3): what the dock's mods follow.
+    if (runtime.focus?.address !== t.address || runtime.focus?.cwd !== t.cwd) {
+      runtime.focus = t;
+      focusChanged();
+      redrawAll();
+    }
+    this.selSpace = null;
+    this.renderTabs();
     for (const row of this.listBox.querySelectorAll(".terms-item")) row.classList.toggle("active", row.dataset.address === t.address);
     return mode === "chat" ? this.openChat(t) : this.openTerminal(t);
   }
@@ -208,6 +434,15 @@ export class TerminalsView {
     if (!items.length) items.push(el("div", "terms-note", this.agentsOnly ? "No agents running." : "No live terminals."));
     this.listBox.replaceChildren(...items);
     this.listBox.scrollTop = scroll;
+    this.model = tabsModel(groups, { agentsOnly: this.agentsOnly });
+    this.renderTabs();
+    // The open one's folder may have moved (a cd, the agent's work): the dock follows.
+    const now = this.current && all.find((x) => x.address === this.current.t.address);
+    if (now && runtime.focus?.address === now.address && runtime.focus.cwd !== now.cwd) {
+      runtime.focus = now;
+      focusChanged();
+      redrawAll();
+    }
     // After a reload: the one that was open, if it's still there.
     if (this.reopen && !this.current) {
       const t = all.find((x) => x.address === this.reopen.address);
@@ -235,9 +470,7 @@ export class TerminalsView {
 
   async openTerminal(t) {
     const head = this.header(t, "terminal");
-    const sizeBtn = el("button", "terms-btn terms-size");
-    sizeBtn.addEventListener("click", () => this.setMode(this.open?.mode === "fit" ? "native" : "fit"));
-    head.append(sizeBtn);
+    head.append(this.sizeButton());
     const box = el("div", "terms-box");
     const status = el("div", "terms-note", `Opening ${t.address}…`);
     this.pane.replaceChildren(head, box, status);

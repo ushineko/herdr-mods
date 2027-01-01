@@ -95,20 +95,33 @@ found:
 - [x] A path outside `data/`, a non-image type, or `..` is refused (404). (curl,
       and `tests/web-access.test.js`.)
 - [ ] git and nav in the dock follow the open terminal or chat (its folder and
-      machine), local and remote.
-- [ ] nav loads and scrolls.
+      machine), local and remote. (2027-01-01, Chromium: local, a terminal in
+      herdr-mods: nav lists the folder, git shows the repository. Remote not yet.)
+- [ ] nav loads and scrolls. (Loads and lists a folder; scrolling not yet tried.)
 - [x] R7: the work session's terminals and chats show when Work is chosen, and
       the default's when Default is; unit tests for `--session`. (2027-01-01,
       through `tailscale serve` on linux-desktop: Default lists 15 agents, Work 6
       from the work core; a work chat opened with its history.)
-- [ ] iPad landscape: tabs on top, the dock on the left; portrait: tabs on top,
+- [x] iPad landscape: tabs on top, the dock on the left; portrait: tabs on top,
       the dock along the bottom. iPhone: a tab dropdown and a Dock entry.
-- [ ] The dock's panels match the desktop layout's dock (order, side by side).
+      (Chromium at 1180×820, 820×1180 and 390×844, and rotating without a
+      reload: the dock rebuilds and what's open stays open.)
+- [x] The dock's panels match the desktop layout's dock (order, side by side).
+      (The operator's `terminals-dock`: column nav, git, hayami; bottom nav | git,
+      then hayami; jira-viewer as a dock tab.)
 - [ ] Unit tests for the pure parts (tab grouping from `where` labels, the dock
       from a layout, the path check for `data/`) pass on macOS, Linux and
       Windows.
 - [ ] The desktop is unchanged (no labels or layout written; `herdr-app status`
       shows no errors while pages are open).
+
+## Known (2027-01-01)
+
+- git's narrow layout gives its recent commits a fixed-height pane: in a short
+  dock cell its sections need more height than they get, and the pane runs under
+  git's footer. gpui would lay it out the same way; the desktop's docks are taller.
+- The terminal draws Nerd Font icons (in shell prompts) as boxes: the devices
+  don't have the font. Vendoring Symbols Nerd Font (OFL) would fix it.
 
 ## E2E
 

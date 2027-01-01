@@ -49,15 +49,41 @@ export function watchFolder(path) {
 
 export const machines = () => state.machines.map((m) => ({ name: m.name, layout: m.layout }));
 const SPACE = "web";
-export const spaces = () => [{
-  id: SPACE, name: runtime.machine ?? state.hostname, folder: "", machine: runtime.machine ?? null,
-  active: true, tabs: [{ id: "web-tab", name: "1", active: true, settled: false, terminals: [] }],
-}];
-export const focused = () => null;
+// Where the person is working (050 D3): the terminal or chat the page has open, as the
+// desktop would describe a focused terminal pane: its space (with its machine), its
+// tab and one pane holding it. The dock's mods (git, nav, hayami) follow it as they
+// follow focus on the desktop. Nothing is written anywhere: this only describes the
+// page. The pane holds the terminal, never a chat mod, so a chat still finds no pane of
+// its own and leaves the desktop's labels and tabs alone (049).
+const WEB_PANE = "web-pane";
+const onMachine = (f, id) => (f.machine ? `${f.machine}/${id}` : id);
+const spaceIdOf = (f) => onMachine(f, f.spaceId ?? `web-${f.space ?? "space"}`);
+const tabIdOf = (f) => onMachine(f, f.tabId ?? `web-${f.tab ?? "tab"}`);
+export const spaces = () => {
+  const f = runtime.focus;
+  if (f) return [{
+    id: spaceIdOf(f), name: f.space ?? "", folder: "", machine: f.machine ?? null, active: true,
+    tabs: [{ id: tabIdOf(f), name: f.tab ?? "", active: true, settled: false, terminals: [f.address] }],
+  }];
+  return [{
+    id: SPACE, name: runtime.machine ?? state.hostname, folder: "", machine: runtime.machine ?? null,
+    active: true, tabs: [{ id: "web-tab", name: "1", active: true, settled: false, terminals: [] }],
+  }];
+};
+export const focused = () => {
+  const f = runtime.focus;
+  if (!f) return null;
+  return { space: spaceIdOf(f), tab: tabIdOf(f), pane: WEB_PANE, terminal: f.address, shown: null, agent: f.app ? f.address : null, cwd: f.cwd || null, selection: null };
+};
 export const agents = () => [];
-// No panes: the page isn't the desktop's layout. A chat that finds no pane of its own
-// leaves the desktop's labels and tabs alone (049).
-export const panes = () => [];
+export const panes = () => {
+  const f = runtime.focus;
+  if (!f) return [];
+  return [{ pane: WEB_PANE, terminal: f.address, cwd: f.cwd || null, tab: tabIdOf(f), space: spaceIdOf(f), focused: true, zoomed: false, mod: null }];
+};
+
+/** The page opened another terminal or chat (or none): the mods that follow focus look again. */
+export function focusChanged() { wake("focused"); wake("panes"); wake("spaces"); }
 
 // The core's terminals as the desktop gives them, pushed by the bridge once asked for.
 let following = false;
