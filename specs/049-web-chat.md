@@ -82,6 +82,13 @@ From its code, as of 2027-01-01:
 - R5 **Page: open as chat** (D2) and the **layouts** (D3), with the composer
   above the on-screen keyboard on iOS.
 - R6 **Docs**: `web/README.md` covers the chat and the layouts.
+- R7 **Chats view** (added 2027-01-01, the operator couldn't find the chat behind
+  Terminals): a Chats entry in the view menu lists only the agents, each opening
+  as a chat.
+- R8 **Updates** (added 2027-01-01, the operator's home-screen app kept the old
+  page): the bridge reports a version of what it serves, checked every 10 s;
+  an open page reloads itself when it changes and reopens what was open, or
+  shows "Updated · tap to reload" while the person is typing.
 
 ## Acceptance criteria
 
@@ -102,6 +109,9 @@ From its code, as of 2027-01-01:
 - [ ] iPad portrait: chat full width, list as a drawer. iPad landscape: list
       beside the chat.
 - [x] A chat's hidden agent terminal opens as a chat. (Read only.)
+- [x] R7: Chats lists only agents (Chromium: 17 entries, all agents).
+- [x] R8: a changed served file reloads an open page within 10 s and reopens its
+      chat; with a draft in the composer, the notice shows and the draft stays.
 - [ ] The page makes no request to another origin.
 - [ ] The desktop chat is unchanged: `herdr-app check` passes on
       `mods/ushi-naruse` (if D1 needed a change), and a desktop chat still works.
@@ -120,6 +130,7 @@ From its code, as of 2027-01-01:
   operator found the chat after reloading the home-screen app (it kept the
   previous page), and sent a message to a working Claude Code session from it,
   which arrived.
+- 2027-01-01, the iPhone: working (operator).
 
 ## Found while building (2027-01-01)
 

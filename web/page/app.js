@@ -6,6 +6,7 @@ import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
 import { TerminalsView } from "/web/page/terminals.js";
 
 const TERMINALS = "terminals"; // the view picker's value for spec 048's Terminals view
+const CHATS = "chats"; // spec 049: the agents only, each opening as a chat
 
 const $ = (id) => document.getElementById(id);
 const status = (text, offline = false) => { $("status").textContent = text; $("status").classList.toggle("offline", offline); };
@@ -33,11 +34,11 @@ async function show(name) {
   location.hash = name;
   localStorage.setItem("herdr-web.mod", name);
   // The machine picker is for mods; the terminal list has every machine already.
-  $("machine").hidden = name === TERMINALS;
-  if (name === TERMINALS) {
+  $("machine").hidden = name === TERMINALS || name === CHATS;
+  if (name === TERMINALS || name === CHATS) {
     const node = document.createElement("div");
     $("view").replaceChildren(node);
-    terms = new TerminalsView(node);
+    terms = new TerminalsView(node, { agentsOnly: name === CHATS });
     status("");
     return;
   }
@@ -65,7 +66,8 @@ async function start() {
   connect();
   status("connecting…");
   on("offline", () => status("offline: retrying", true));
-  on("snapshot", () => { status(""); applyTheme(); fillMachines(); redrawAll(); });
+  on("snapshot", (m) => { status(""); applyTheme(); fillMachines(); redrawAll(); checkVersion(m.version); });
+  on("version", (m) => checkVersion(m.version));
   on("shared", () => redrawAll());
   on("machines", () => fillMachines());
   await ready;
@@ -73,7 +75,7 @@ async function start() {
   const sel = $("mod");
   const views = document.createElement("optgroup");
   views.label = "Views";
-  views.append(new Option("Terminals", TERMINALS));
+  views.append(new Option("Chats", CHATS), new Option("Terminals", TERMINALS));
   const modGroup = document.createElement("optgroup");
   modGroup.label = "Mods";
   modGroup.append(...mods.map((m) => new Option(m.name, m.name)));
@@ -85,8 +87,32 @@ async function start() {
   });
   sel.addEventListener("change", (e) => show(e.target.value));
   const first = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("herdr-web.mod") || TERMINALS;
-  const pick = first === TERMINALS || mods.some((m) => m.name === first) ? first : TERMINALS;
+  const pick = first === TERMINALS || first === CHATS || mods.some((m) => m.name === first) ? first : TERMINALS;
   if (pick) { sel.value = pick; show(pick); } else status("no mods installed in the bridge's app home");
+}
+
+// ---- updates (spec 049) ----------------------------------------------------------------
+// The bridge names what it serves with a version. A home-screen app keeps the page it
+// loaded until it's closed, so when the version changes the page reloads itself,
+// unless the person is typing, when a notice offers the reload instead.
+let loadedVersion = null;
+function typing() {
+  const a = document.activeElement;
+  if (a?.closest?.(".xterm")) return true; // a terminal with the keyboard
+  return (a?.tagName === "TEXTAREA" || a?.tagName === "INPUT") && a.value.trim() !== "";
+}
+function checkVersion(v) {
+  if (!v) return;
+  if (!loadedVersion) { loadedVersion = v; return; }
+  if (v === loadedVersion) return;
+  if (!typing()) { location.reload(); return; }
+  if (document.getElementById("update-note")) return;
+  const b = document.createElement("button");
+  b.id = "update-note";
+  b.className = "update-note";
+  b.textContent = "Updated · tap to reload";
+  b.addEventListener("click", () => location.reload());
+  document.body.append(b);
 }
 
 // iOS: the on-screen keyboard shrinks the visual viewport, not the layout one. Follow

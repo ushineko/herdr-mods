@@ -44,9 +44,33 @@ setInterval(async () => {
   if (JSON.stringify(next) !== JSON.stringify(machineList)) { machineList = next; broadcast({ type: "machines", machines: next }); }
 }, 30_000).unref();
 
+// What the page runs, as one id (049): the page, the shim, lib/ and the installed
+// mods, by path, size and time. Looked at every 10 s, so an install is noticed
+// without restarting the bridge; open pages are told, and reload.
+let version = "";
+async function computeVersion() {
+  const h = createHash("sha256");
+  const walk = async (dir, depth = 0) => {
+    let names;
+    try { names = (await fsp.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name)); } catch { return; }
+    for (const d of names) {
+      const p = path.join(dir, d.name);
+      if (d.isDirectory()) { if (depth < 4 && !d.name.startsWith(".") && d.name !== "node_modules") await walk(p, depth + 1); continue; }
+      try { const st = await fsp.stat(p); h.update(`${p}\0${st.size}\0${st.mtimeMs}\n`); } catch { /* gone meanwhile */ }
+    }
+  };
+  for (const dir of [path.join(HERE, "page"), path.join(HERE, "shim"), path.join(HERE, "vendor"), path.join(HERE, "..", "lib"), modsRoot]) await walk(dir);
+  return h.digest("hex").slice(0, 16);
+}
+version = await computeVersion();
+setInterval(async () => {
+  const next = await computeVersion();
+  if (next !== version) { version = next; broadcast({ type: "version", version }); }
+}, 10_000).unref();
+
 async function snapshot(client) {
   return {
-    type: "snapshot", client,
+    type: "snapshot", client, version,
     theme: { ...DEFAULT_THEME, ...themeOverride },
     settings: await readJson(path.join(appHome, "settings.json"), {}),
     shared, machines: machineList,

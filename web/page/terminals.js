@@ -11,6 +11,7 @@ import { layoutFor } from "/web/shim/touch.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
 const CHAT_MOD = "ushi-naruse";
+const OPEN_KEY = "herdr-web.open"; // sessionStorage: { address, mode } of the open one
 
 const BASE_FONT = 14;
 const LIST_REFRESH_MS = 5000;
@@ -36,8 +37,11 @@ function xtermTheme(t) {
 }
 
 export class TerminalsView {
-  constructor(root) {
+  constructor(root, { agentsOnly = false } = {}) {
     this.root = root;
+    this.agentsOnly = agentsOnly; // the Chats view (049): agents only
+    // What was open before a reload (an update reloads the page): opened again.
+    try { this.reopen = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "null"); } catch { this.reopen = null; }
     this.open = null; // { id, address, term, fit, cols, rows, box }
     this.chat = null; // the mounted chat copy, when the open agent shows as a chat
     this.current = null; // the list entry shown, and how: { t, mode: "chat" | "terminal" }
@@ -121,7 +125,7 @@ export class TerminalsView {
     const list = el("button", "terms-btn terms-listbtn", layout === "phone" ? "‹" : "☰");
     list.title = "Terminals";
     list.addEventListener("click", () => {
-      if (this.root.dataset.layout === "phone") { this.closeAll(); this.current = null; this.root.classList.remove("showing"); this.refresh(); }
+      if (this.root.dataset.layout === "phone") { this.closeAll(); this.current = null; sessionStorage.removeItem(OPEN_KEY); this.root.classList.remove("showing"); this.refresh(); }
       else this.setDrawer(!this.root.classList.contains("drawer"));
     });
     const title = el("span", "terms-title", t.title || t.tab || t.address);
@@ -142,6 +146,7 @@ export class TerminalsView {
   show(t, mode = t.app ? "chat" : "terminal") {
     this.closeAll();
     this.current = { t, mode };
+    sessionStorage.setItem(OPEN_KEY, JSON.stringify({ address: t.address, mode }));
     this.root.classList.add("showing");
     this.setDrawer(false);
     for (const row of this.listBox.querySelectorAll(".terms-item")) row.classList.toggle("active", row.dataset.address === t.address);
@@ -188,16 +193,28 @@ export class TerminalsView {
     }
     const scroll = this.listBox.scrollTop;
     const items = [];
+    const all = [];
     for (const g of groups) {
+      const spaces = g.spaces
+        .map((s) => ({ ...s, terminals: this.agentsOnly ? s.terminals.filter((t) => t.app) : s.terminals }))
+        .filter((s) => s.terminals.length);
+      if (!spaces.length) continue;
       items.push(el("div", "terms-machine", g.machine ?? `${state.hostname} (this machine)`));
-      for (const s of g.spaces) {
+      for (const s of spaces) {
         items.push(el("div", "terms-space", s.name));
-        for (const t of s.terminals) items.push(this.item(t));
+        for (const t of s.terminals) { items.push(this.item(t)); all.push(t); }
       }
     }
-    if (!items.length) items.push(el("div", "terms-note", "No live terminals."));
+    if (!items.length) items.push(el("div", "terms-note", this.agentsOnly ? "No agents running." : "No live terminals."));
     this.listBox.replaceChildren(...items);
     this.listBox.scrollTop = scroll;
+    // After a reload: the one that was open, if it's still there.
+    if (this.reopen && !this.current) {
+      const t = all.find((x) => x.address === this.reopen.address);
+      const mode = this.reopen.mode;
+      this.reopen = null;
+      if (t) this.show(t, mode === "terminal" || !t.app ? "terminal" : "chat");
+    }
   }
 
   item(t) {

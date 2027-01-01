@@ -109,6 +109,33 @@ it's listed even while the chat has hidden it.
 The bridge runs one `hc connect` per open terminal and ends it when you leave
 the terminal or close the page.
 
+## Chats
+
+Pick **Chats** in the first menu for the running agents (Claude Code, Codex,
+Antigravity), each opening as a chat: the same chat as the desktop's, from the
+installed `ushi-naruse`. **Chat | Terminal** in the header switches a chat to
+its agent's terminal and back. In Terminals, tapping an agent opens it as a
+chat too.
+
+The layout follows the screen's width:
+
+| Width | Layout |
+|---|---|
+| under 760 px (phone) | the list and the chat take turns (‹ back to the list) |
+| 760–1099 px (iPad portrait) | the chat takes the width; ☰ opens the list as a drawer |
+| 1100 px and up (iPad landscape, desktop) | the list beside the chat |
+
+A finger drag scrolls the transcript, with momentum. The page never writes the
+labels the desktop's chats coordinate with (`ushi.chat`, `chat.tab`,
+`herdr.*`), so a web chat doesn't take a chat away from the desktop.
+
+## Updates
+
+The bridge names what it serves (the page, the shim, `lib/`, the installed mods)
+with a version and checks it every 10 s. When it changes (a `git pull` and
+restart, an `install.sh`), open pages reload by themselves and reopen what was
+open. If you're typing, a notice offers the reload instead.
+
 ## What works
 
 - Mods that draw with gpui-kit's builders and use `exec`, `hc`,
