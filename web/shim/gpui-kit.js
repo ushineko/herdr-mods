@@ -97,7 +97,8 @@ function assetUrl(p) {
   const s = String(p ?? "");
   if (/^(data|blob|https?):/.test(s)) return s;
   if (s.startsWith("/")) return `/api/file?path=${encodeURIComponent(s)}`;
-  if (s.startsWith("mods/")) return `/home/${s.split("/").map(encodeURIComponent).join("/")}`;
+  // Relative to the app home: a mod's own files, or the pictures under data/ (050).
+  if (s.startsWith("mods/") || s.startsWith("data/")) return `/home/${s.split("/").map(encodeURIComponent).join("/")}`;
   return `/home/mods/${s.split("/").map(encodeURIComponent).join("/")}`;
 }
 

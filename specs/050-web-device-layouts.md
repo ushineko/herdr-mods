@@ -78,7 +78,11 @@ found:
 ## Acceptance criteria
 
 - [ ] An image in a chat transcript and a Mermaid diagram draw in the web chat.
-- [ ] A path outside `data/`, a non-image type, or `..` is refused (404).
+      (2027-01-01: a Mermaid diagram from a throwaway agent drew in Chromium, from
+      the chat's cache through `/home/data/`; a cached picture serves 200. A
+      picture in a transcript not yet seen drawing.)
+- [x] A path outside `data/`, a non-image type, or `..` is refused (404). (curl,
+      and `tests/web-access.test.js`.)
 - [ ] git and nav in the dock follow the open terminal or chat (its folder and
       machine), local and remote.
 - [ ] nav loads and scrolls.

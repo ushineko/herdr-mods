@@ -13,7 +13,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { parseArgs, checkRequest, socketAllowed, within } from "./bridge/access.js";
+import { parseArgs, checkRequest, socketAllowed, within, dataFile } from "./bridge/access.js";
 import * as host from "./bridge/host.js";
 import { DEFAULT_THEME } from "./bridge/theme.js";
 import { listTerminals, rawTerminals, asDesktop, Attachment } from "./bridge/terminals.js";
@@ -310,7 +310,7 @@ const TYPES = {
   ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json",
   ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
   ".webp": "image/webp", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8",
-  ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8",
+  ".webmanifest": "application/manifest+json", ".pdf": "application/pdf", ".woff2": "font/woff2", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8",
 };
 
 async function file(res, p) {
@@ -381,6 +381,8 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/web/lib/")) return await file(res, within(path.join(HERE, "..", "lib"), p.slice(9), path.sep));
     // A mod's files, under the app home's mods/ only (icons are named from the app home).
     if (p.startsWith("/home/mods/")) return await file(res, within(modsRoot, p.slice(11), path.sep));
+    // The chat's pictures and diagrams, from its cache in the app home (spec 050 D5).
+    if (p.startsWith("/home/data/")) return await file(res, dataFile(appHome, p.slice(11), path.sep));
     if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));
     return reply(res, 404, "not found");
   } catch (e) {

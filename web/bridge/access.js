@@ -92,3 +92,14 @@ export function within(root, rel, sep = "/") {
   if (parts.some((p) => p === ".." || p === "." || p.includes("\0") || /^[a-zA-Z]:$/.test(p))) return null;
   return [root.replace(/[\\/]+$/, ""), ...parts].join(sep);
 }
+
+// Pictures a mod draws from the app home (spec 050 D5): the chat's cache of images and
+// diagrams is under data/. Served read-only, these types only.
+export const DATA_TYPES = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf"]);
+
+/** The file under `<appHome>/data` that `rel` names, if it's one of DATA_TYPES; else null. */
+export function dataFile(appHome, rel, sep = "/") {
+  const ext = String(rel).split(/[?#]/)[0].split(".").pop().toLowerCase();
+  if (!DATA_TYPES.has(ext)) return null;
+  return within(`${String(appHome).replace(/[\\/]+$/, "")}${sep}data`, rel, sep);
+}

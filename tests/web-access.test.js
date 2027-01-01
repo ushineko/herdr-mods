@@ -1,7 +1,7 @@
 // Who may use the web host's bridge, and its command line (spec 047 R2, R9).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, checkRequest, socketAllowed, within, DEFAULT_PORT } from "../web/bridge/access.js";
+import { parseArgs, checkRequest, socketAllowed, within, dataFile, DEFAULT_PORT } from "../web/bridge/access.js";
 
 const cfg = { allow: ["person@example.com"], host: null };
 const ok = (extra = {}) => ({ "tailscale-user-login": "person@example.com", host: "linux-desktop.tail0.ts.net", ...extra });
@@ -77,4 +77,14 @@ test("a served path can't leave its folder", () => {
   assert.equal(within("/h/mods", "a\\..\\..\\x"), null);
   assert.equal(within("C:\\h\\mods", "C:/x", "\\"), null);
   assert.equal(within("C:\\h\\mods", "hayami/main.js", "\\"), "C:\\h\\mods\\hayami\\main.js");
+});
+
+test("pictures under the app home's data/ only, image and PDF types only (050 D5)", () => {
+  assert.equal(dataFile("/h", "ushi-naruse/ab12.png"), "/h/data/ushi-naruse/ab12.png");
+  assert.equal(dataFile("/h/", "ushi-naruse/diagram.SVG"), "/h/data/ushi-naruse/diagram.SVG");
+  assert.equal(dataFile("/h", "ushi-naruse/trace-x.log"), null);
+  assert.equal(dataFile("/h", "ushi-naruse/settings.json"), null);
+  assert.equal(dataFile("/h", "../settings.png"), null);
+  assert.equal(dataFile("/h", "a/%2e%2e/%2e%2e/x.png"), null);
+  assert.equal(dataFile("C:\\h", "ushi-naruse\\x.jpg", "\\"), "C:\\h\\data\\ushi-naruse\\x.jpg");
 });
