@@ -51,6 +51,19 @@ export function openedFile(command, args = []) {
 }
 
 /**
+ * The text a command puts on the desktop's clipboard, or null: a shell script that
+ * pipes its first argument into a clipboard tool (`printf "%s" "$1" | wl-copy`, the
+ * chat's copyText), whose text is the last argument. From the page it would land on
+ * the bridge's machine; the page copies it on the device instead.
+ */
+export function copiedText(command, args = []) {
+  if (!SHELLS.test(base(command)) || String(args[0]) !== "-c" || args.length < 3) return null;
+  const script = String(args[1]);
+  if (!/\b(pbcopy|wl-copy|xclip|xsel)\b/.test(script) || !/"\$1"\s*\|/.test(script)) return null;
+  return String(args.at(-1));
+}
+
+/**
  * What the page may show a file as when it opens it on the device (a blob in the
  * bridge's origin): pictures, PDFs and text. Anything else (HTML, SVG, scripts) would
  * run in the page's origin if opened, so it is only ever downloaded.

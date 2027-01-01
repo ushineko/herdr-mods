@@ -157,9 +157,13 @@ for rollback). Both came back without errors. Through `tailscale serve`:
 - **Taking the display away doesn't work**: running mods' programs without
   `DISPLAY`/`WAYLAND_DISPLAY` would stop any desktop app from showing, but it also
   stops the chat's copy (`wl-copy`). So the openers are caught by their command.
-- **The chat's Copy copies on the bridge's machine**: the chat copies with `wl-copy`
-  (or `pbcopy`) through `exec`, so from the page it lands on linux-desktop's
-  clipboard, not the device's. Not fixed here.
+- **The chat's Copy copied on the bridge's machine**: the chat copies with `wl-copy`
+  (or `pbcopy`) through `exec`, so from the page it landed on linux-desktop's
+  clipboard. The page now recognises a shell script that pipes its argument into a
+  clipboard tool (`copiedText`, tested against the chat's own script) and copies that
+  text with the browser's clipboard. The chat's copies run in the tap's task
+  (`cx.spawn` is a microtask), which the browser's clipboard needs. Pasting an image
+  from the device's clipboard still reads the bridge's machine.
 
 - **`props()` after an await returned nothing.** In the desktop app each copy of a
   mod has its own module; in the page modules are shared between copies, so

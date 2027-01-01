@@ -2,7 +2,8 @@
 // the desktop's screen; the file it names opens on the person's device instead.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { opensOnDesktop, openedFile, deviceType } from "../web/shim/openers.js";
+import { opensOnDesktop, openedFile, deviceType, copiedText } from "../web/shim/openers.js";
+import { readFileSync } from "node:fs";
 
 // The viewer's Windows commands carry values as character codes (cria-file-preview/platform.js).
 const psValue = (text) => `(-join [char[]]@(${Array.from(text, (c) => c.charCodeAt(0)).join(",")}))`;
@@ -52,4 +53,18 @@ test("only pictures, PDFs and text are shown in the page's origin", () => {
   assert.equal(deviceType("/a/doc.pdf"), "application/pdf");
   assert.equal(deviceType("/a/README.md"), "text/plain");
   for (const f of ["/a/page.html", "/a/icon.svg", "/a/x.xhtml", "/a/noext", "/a/archive.zip"]) assert.equal(deviceType(f), "application/octet-stream", f);
+});
+
+test("the chat's copy is the device's: its text, from the script it runs", () => {
+  // The chat's own copyText script (mods/ushi-naruse/platform.js), as it runs it.
+  const src = readFileSync(new URL("../mods/ushi-naruse/platform.js", import.meta.url), "utf8");
+  const script = /copyText[\s\S]*?sh\(`([\s\S]*?)`, text\)/.exec(src)[1];
+  assert.equal(copiedText("sh", ["-c", script, "sh", "line 1\nline \"2\""]), "line 1\nline \"2\"");
+  assert.equal(copiedText("sh", ["-c", 'printf "%s" "$1" | pbcopy', "sh", ""]), "");
+});
+
+test("other scripts and clipboard reads are not copies", () => {
+  assert.equal(copiedText("sh", ["-c", "command -v wl-copy"]), null);
+  assert.equal(copiedText("sh", ["-c", 'wl-paste --type image/png > "$1"', "sh", "/tmp/x.png"]), null);
+  assert.equal(copiedText("git", ["-c", "x", "y"]), null);
 });

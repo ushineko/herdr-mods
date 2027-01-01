@@ -7,7 +7,7 @@
 
 import { call, state, on } from "./bridge.js";
 import { runtime, ignored, mount, unmount, currentCopy } from "./runtime.js";
-import { opensOnDesktop, openedFile } from "./openers.js";
+import { opensOnDesktop, openedFile, copiedText } from "./openers.js";
 
 const never = () => new Promise(() => {});
 
@@ -21,6 +21,13 @@ export { opensOnDesktop } from "./openers.js";
 let deviceOpener = null;
 export function setDeviceOpener(fn) { deviceOpener = fn; }
 export function exec(command, args = [], options = {}) {
+  // The desktop's clipboard tools copy on the bridge's machine: this device's instead.
+  const copied = options?.on ? null : copiedText(command, args);
+  if (copied !== null) {
+    if (!navigator.clipboard?.writeText) return Promise.resolve({ code: 3, stdout: "", stderr: "no clipboard in this browser" });
+    return navigator.clipboard.writeText(copied).then(() => ({ code: 0, stdout: "", stderr: "" }),
+      (e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+  }
   if (opensOnDesktop(command, args)) {
     const file = openedFile(command, args);
     if (file && deviceOpener) {
