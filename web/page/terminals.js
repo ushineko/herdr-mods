@@ -53,6 +53,41 @@ function xtermTheme(t) {
   };
 }
 
+// ---- a picture, full screen (050) ------------------------------------------------------
+
+// Share (the system's share sheet: Save Image, Photos, AirDrop...), download, close.
+async function showPicture(src) {
+  const name = decodeURIComponent(String(src).split("/").pop().split("?")[0]) || "picture.png";
+  const back = el("div", "pic-back");
+  const img = el("img", "pic-img");
+  img.src = src;
+  img.alt = name;
+  const bar = el("div", "pic-bar");
+  const close = el("button", "terms-btn", "Close");
+  const save = el("a", "terms-btn", "Download");
+  save.href = src;
+  save.download = name;
+  bar.append(save);
+  let file = null;
+  try {
+    const blob = await (await fetch(src, { credentials: "same-origin" })).blob();
+    file = new File([blob], name, { type: blob.type || "image/png" });
+  } catch { /* sharing needs the file; download still works */ }
+  if (file && navigator.canShare?.({ files: [file] })) {
+    const share = el("button", "terms-btn", "Share");
+    share.addEventListener("click", () => navigator.share({ files: [file] }).catch(() => {}));
+    bar.prepend(share);
+  }
+  bar.append(close);
+  back.append(img, bar);
+  const done = () => { back.remove(); removeEventListener("keydown", onKey, true); };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(); } };
+  close.addEventListener("click", done);
+  back.addEventListener("click", (e) => { if (e.target === back) done(); });
+  addEventListener("keydown", onKey, true);
+  document.body.append(back);
+}
+
 export class TerminalsView {
   constructor(root, { agentsOnly = false } = {}) {
     this.root = root;
@@ -447,6 +482,17 @@ export class TerminalsView {
       if (this.current?.t !== t || this.current.mode !== "chat") return;
       const node = el("div", "terms-chat-root");
       body.replaceChildren(node);
+      // A picture tapped in the chat opens here, full screen, to share or save (050).
+      // The chat's own action opens it with the system's viewer on the bridge's
+      // machine, which from a phone put it on the desktop's screen: the tap is taken
+      // before the chat sees it.
+      node.addEventListener("click", (e) => {
+        const img = e.target?.closest?.("img");
+        if (!img || !node.contains(img)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        showPicture(img.currentSrc || img.src);
+      }, true);
       this.chat = mount(Class, node, { terminal: t.address });
     } catch (e) {
       console.error(e);

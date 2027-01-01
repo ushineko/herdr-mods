@@ -88,10 +88,9 @@ found:
 
 ## Acceptance criteria
 
-- [ ] An image in a chat transcript and a Mermaid diagram draw in the web chat.
-      (2027-01-01: a Mermaid diagram from a throwaway agent drew in Chromium, from
-      the chat's cache through `/home/data/`; a cached picture serves 200. A
-      picture in a transcript not yet seen drawing.)
+- [x] An image in a chat transcript and a Mermaid diagram draw in the web chat.
+      (2027-01-01: a Mermaid diagram from a throwaway agent drew in Chromium; on
+      the operator's iPad, a Mermaid diagram and a pasted screenshot both drew.)
 - [x] A path outside `data/`, a non-image type, or `..` is refused (404). (curl,
       and `tests/web-access.test.js`.)
 - [x] git and nav in the dock follow the open terminal or chat (its folder and
@@ -145,6 +144,12 @@ found:
   never loaded. Those calls now answer at once with an id, and their result comes
   on the page's event stream. (`tailscale serve` speaks HTTP/2, which doesn't have
   the limit, but the page no longer depends on that.)
+- **Tapping a picture opened it on the desktop** (operator: Gwenview on
+  linux-desktop). The chat's "open" runs the system's viewer on the bridge's
+  machine. The page now takes the tap first and shows the picture full screen, with
+  Share (the system's share sheet, through the Web Share API: save to Photos,
+  AirDrop…), Download and Close; nothing runs on the desktop. Checked in Chromium:
+  the overlay opened on a pasted screenshot and no `exec` call was made.
 - Confirmed on the iPad (operator, 2027-01-01): the icons draw, resizing refills,
   and Safari passes Cmd +/− to the page, which sizes the text.
 
