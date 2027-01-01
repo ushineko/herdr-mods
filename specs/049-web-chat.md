@@ -136,7 +136,9 @@ From its code, as of 2027-01-01:
   suggestion row is above it, painted its square background over the frame's
   rounded corners and border. A text field touching a rounded ancestor's edge
   now takes that radius, less the border, at the corners it touches (clipping
-  the frame would also clip the menus that open from it).
+  the frame would also clip the menus that open from it). Confirmed fixed on
+  the devices (operator), which picked the update up by themselves: R8's
+  reload works on iOS.
 
 ## Found while building (2027-01-01)
 
