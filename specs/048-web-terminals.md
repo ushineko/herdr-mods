@@ -43,15 +43,20 @@ Prototype defaults (2027-01-01). The usability assessment revisits D2–D4.
   under a desktop window showing it too. The font scales to fit the width.
   "Fit" resizes the terminal to the device's screen, for when the desktop
   isn't watching.
-- D3 **List.** The terminals come from `hc ls`, every machine the core reaches.
-  They are grouped by the desktop's spaces and tabs (`herdr-app ls`) when the
-  app runs on the bridge's machine, else by machine. Each shows its status
-  (working, idle, blocked, done) and its folder.
+- D3 **List.** The terminals come from the core's `terminal.list`, every
+  machine it reaches. They are grouped by machine, then by the desktop's space,
+  from each terminal's `where` label ("space / tab"), which the desktop app
+  keeps on it. So the grouping needs only herdr-core, not the running app.
+  Each shows its status (working, idle, blocked, done), its agent, and "chat"
+  for a chat's agent terminal (`chat.tab`).
 - D4 **Touch keys.** A bar above the on-screen keyboard: esc, tab, shift-tab,
   ctrl (sticky, for the next key), ↑ ↓ ← →, and ctrl-c.
 - D5 **xterm.js** (MIT), the terminal emulator used by VS Code's web terminal,
   is vendored in `web/vendor/xterm/` with its licence and served by the bridge
-  (spec 047 D6/R9: nothing from a CDN).
+  (spec 047 D6/R9: nothing from a CDN). It draws its theme with `<style>`
+  elements, so the CSP allows inline styles (`style-src 'self'
+  'unsafe-inline'`). The one-origin rule holds: CSS could only send data out
+  through `url()`, and `img-src`, `font-src` and `connect-src` stay `'self'`.
 
 ## Requirements
 
@@ -75,21 +80,40 @@ Prototype defaults (2027-01-01). The usability assessment revisits D2–D4.
 
 ## Acceptance criteria
 
-- [ ] Frame encode/decode unit tests pass (`npm test`).
-- [ ] The list shows local and remote terminals grouped by the desktop's
-      spaces, with status; without the desktop app it groups by machine.
-- [ ] Opening a terminal shows its screen and live output; typing reaches the
-      program (checked with a shell: `echo` round trip).
-- [ ] Opening a terminal doesn't resize it (the desktop window's view of it is
-      unchanged); "Fit" does.
-- [ ] A remote terminal (another machine, through the core) opens and takes
-      keys.
-- [ ] A chat's hidden agent terminal (ushi-naruse "Hide terminal") is in the
-      list and opens.
-- [ ] The page makes no request to another origin (xterm.js from the bridge).
+- [x] Frame encode/decode unit tests pass (`npm test`). (mac-laptop; not yet
+      `./run-tests.sh` on linux-desktop or Windows.)
+- [x] The list shows local and remote terminals grouped by machine and the
+      desktop's spaces (the `where` label, D3), with status. (Chromium, through
+      `tailscale serve`: linux-desktop and the four machines its core reaches.)
+- [x] Opening a terminal shows its screen and live output; typing reaches the
+      program (checked with a shell: `echo` round trip). (Throwaway shells, local
+      and through `tailscale serve`.)
+- [x] Opening a terminal doesn't resize it (the desktop window's view of it is
+      unchanged); "Fit" does. (`hc get`: 200×120 after opening, the pane's size
+      after Fit.)
+- [x] A remote terminal (another machine, through the core) opens and takes
+      keys. (From mac-laptop's bridge to a shell on linux-desktop.)
+- [x] A chat's hidden agent terminal (ushi-naruse "Hide terminal") is in the
+      list and opens. (Listed with "chat"; its screen drew. Not typed into.)
+- [x] The page makes no request to another origin (xterm.js from the bridge).
+      (Resource timing through `tailscale serve`: one origin.)
 - [ ] On the iPad: the list, a terminal, the on-screen keyboard and the key bar
       work; Claude Code takes esc and shift-tab from the bar.
-- [ ] Closing the page ends its `hc connect` processes on the bridge's machine.
+- [x] Closing the page ends its `hc connect` processes on the bridge's machine.
+      (Within 2 s through `tailscale serve`, by the page's close on unload; the
+      bridge's own cleanup on a lost stream, about 45 s behind serve.)
+
+## Found while building (2027-01-01)
+
+- The first paint could be lost twice over. In the bridge, the core's attach
+  answer and the stream's first frames come in one chunk, before the awaited
+  call resumes, so the stream channel is now taken from the answer as it is
+  read. In the page, the paint comes on the event stream before `term.open`
+  answers with its id, so it is held until then.
+- Through `tailscale serve`, the bridge hears that a page left only when its
+  ping fails (about 45 s). The page therefore closes its terminal on `pagehide`.
+- D2 at a 200-column terminal in a narrow pane scales the font to about 5 px:
+  readable on an iPad in landscape at most. For the assessment.
 
 ## Usability assessment (operator, after the build)
 

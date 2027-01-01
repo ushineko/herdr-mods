@@ -3,6 +3,9 @@
 
 import { connect, ready, state, on } from "/web/shim/bridge.js";
 import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
+import { TerminalsView } from "/web/page/terminals.js";
+
+const TERMINALS = "terminals"; // the view picker's value for spec 048's Terminals view
 
 const $ = (id) => document.getElementById(id);
 const status = (text, offline = false) => { $("status").textContent = text; $("status").classList.toggle("offline", offline); };
@@ -23,11 +26,21 @@ function fillMachines() {
   runtime.machine = sel.value || null;
 }
 
-let shown = null;
+let shown = null, terms = null;
 async function show(name) {
   if (shown) { unmount(shown); shown = null; }
+  if (terms) { terms.destroy(); terms = null; }
   location.hash = name;
   localStorage.setItem("herdr-web.mod", name);
+  // The machine picker is for mods; the terminal list has every machine already.
+  $("machine").hidden = name === TERMINALS;
+  if (name === TERMINALS) {
+    const node = document.createElement("div");
+    $("view").replaceChildren(node);
+    terms = new TerminalsView(node);
+    status("");
+    return;
+  }
   status(`loading ${name}…`);
   try {
     const mod = await import(`/home/mods/${encodeURIComponent(name)}/main.js`);
@@ -58,16 +71,33 @@ async function start() {
   await ready;
   const mods = await (await fetch("/api/mods", { credentials: "same-origin" })).json();
   const sel = $("mod");
-  sel.replaceChildren(...mods.map((m) => new Option(m.name, m.name)));
+  const views = document.createElement("optgroup");
+  views.label = "Views";
+  views.append(new Option("Terminals", TERMINALS));
+  const modGroup = document.createElement("optgroup");
+  modGroup.label = "Mods";
+  modGroup.append(...mods.map((m) => new Option(m.name, m.name)));
+  sel.replaceChildren(views, modGroup);
   $("machine").addEventListener("change", (e) => {
     localStorage.setItem("herdr-web.machine", e.target.value);
     runtime.machine = e.target.value || null;
     redrawAll();
   });
   sel.addEventListener("change", (e) => show(e.target.value));
-  const first = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("herdr-web.mod") || "hayami";
-  const pick = mods.some((m) => m.name === first) ? first : mods[0]?.name;
+  const first = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("herdr-web.mod") || TERMINALS;
+  const pick = first === TERMINALS || mods.some((m) => m.name === first) ? first : TERMINALS;
   if (pick) { sel.value = pick; show(pick); } else status("no mods installed in the bridge's app home");
+}
+
+// iOS: the on-screen keyboard shrinks the visual viewport, not the layout one. Follow
+// it, so the terminal's key bar sits just above the keyboard.
+if (window.visualViewport) {
+  const follow = () => {
+    document.body.style.height = `${visualViewport.height}px`;
+    window.scrollTo(0, 0);
+  };
+  visualViewport.addEventListener("resize", follow);
+  follow();
 }
 
 start();

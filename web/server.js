@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, checkRequest, socketAllowed, within } from "./bridge/access.js";
 import * as host from "./bridge/host.js";
 import { DEFAULT_THEME } from "./bridge/theme.js";
+import { listTerminals, Attachment } from "./bridge/terminals.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BODY = 16 * 1024 * 1024;
@@ -61,15 +62,21 @@ function broadcast(msg) { for (const c of clients.values()) send(c.res, msg); }
 async function events(req, res) {
   const id = randomBytes(12).toString("hex");
   res.writeHead(200, { ...HEADERS, "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
-  const c = { res, sockets: new Map() };
+  const c = { res, sockets: new Map(), terms: new Map() };
   clients.set(id, c);
   send(res, await snapshot(id));
   const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
-  req.on("close", () => {
+  let gone = false;
+  const bye = () => {
+    if (gone) return;
+    gone = true;
     clearInterval(ping);
     for (const ws of c.sockets.values()) { try { ws.close(); } catch { /* gone */ } }
+    for (const t of c.terms.values()) t.close(); // its hc connect processes end with it (048)
     clients.delete(id);
-  });
+  };
+  req.on("close", bye);
+  res.on("close", bye);
 }
 
 // ---- a mod's sockets, proxied (R5, R9) ----------------------------------------------
@@ -93,6 +100,31 @@ function openSocket(c, url) {
     });
   });
 }
+
+// ---- terminals (spec 048) ------------------------------------------------------------
+
+async function openTerminal(c, { terminal, cols, rows }) {
+  const id = randomBytes(8).toString("hex");
+  const a = new Attachment(String(terminal), (m) => {
+    if (m.data) send(c.res, { type: "term-data", id, base64: m.data.toString("base64") });
+    else if (m.resize) send(c.res, { type: "term-resize", id, ...m.resize });
+    else if (m.closed) { c.terms.delete(id); send(c.res, { type: "term-closed", id, reason: m.closed }); }
+  });
+  c.terms.set(id, a);
+  try {
+    const at = await a.open({ cols: Number(cols) || 0, rows: Number(rows) || 0 });
+    return { id, cols: at.cols, rows: at.rows, title: at.terminal?.title ?? "" };
+  } catch (e) {
+    a.close();
+    throw e;
+  }
+}
+const term = (c, id) => {
+  const t = c.terms.get(id);
+  if (!t) throw new Error("that terminal isn't open");
+  return t;
+};
+const clampSize = (n) => Math.min(Math.max(Math.round(Number(n) || 0), 2), 1000);
 
 // ---- calls --------------------------------------------------------------------------
 
@@ -122,6 +154,12 @@ const OPS = {
     return null;
   },
   "ws.close": ({ id }, c) => { c.sockets.get(id)?.close(); return null; },
+  "term.list": () => listTerminals(),
+  "term.open": (args, c) => openTerminal(c, args),
+  "term.keys": ({ id, text, base64 }, c) => { term(c, id).keys(base64 !== undefined ? Buffer.from(base64, "base64") : Buffer.from(String(text), "utf8")); return null; },
+  "term.resize": ({ id, cols, rows }, c) => { term(c, id).resize(clampSize(cols), clampSize(rows)); return null; },
+  "term.focus": ({ id, on }, c) => { term(c, id).focus(Boolean(on)); return null; },
+  "term.close": ({ id }, c) => { c.terms.get(id)?.close(); return null; },
 };
 
 async function call(req, res) {
@@ -184,7 +222,7 @@ const IMPORTS = {
 const importMap = JSON.stringify({ imports: IMPORTS });
 const mapHash = createHash("sha256").update(importMap).digest("base64");
 const CSP = [
-  "default-src 'self'", `script-src 'self' 'sha256-${mapHash}'`, "style-src 'self'", "img-src 'self' data: blob:",
+  "default-src 'self'", `script-src 'self' 'sha256-${mapHash}'`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
   "connect-src 'self'", "font-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'",
   "frame-ancestors 'none'", "form-action 'none'",
 ].join("; ");
@@ -218,6 +256,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/mods") return reply(res, 200, await modList());
     if (p.startsWith("/web/page/")) return await file(res, within(path.join(HERE, "page"), p.slice(10), path.sep));
     if (p.startsWith("/web/shim/")) return await file(res, within(path.join(HERE, "shim"), p.slice(10), path.sep));
+    if (p.startsWith("/web/vendor/")) return await file(res, within(path.join(HERE, "vendor"), p.slice(12), path.sep));
     // A mod's files, under the app home's mods/ only (icons are named from the app home).
     if (p.startsWith("/home/mods/")) return await file(res, within(modsRoot, p.slice(11), path.sep));
     if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));

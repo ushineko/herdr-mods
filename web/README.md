@@ -79,6 +79,26 @@ The bar at the top picks the mod and the machine it follows: this machine, or
 one that herdr-core here reaches (`hc machine ls`). A long press stands in for
 a right click.
 
+## Terminals
+
+Pick **Terminals** in the bar's first menu. The list has every live terminal
+that herdr-core on the bridge's machine reaches, on every machine. It is
+grouped by machine, then by the desktop's space, with a dot for each agent's
+status (working, idle, blocked, done). A chat's agent terminal says "chat", and
+it's listed even while the chat has hidden it.
+
+- **Opening a terminal doesn't resize it.** It opens at its own size, and the
+  font shrinks to fit your screen, so a desktop window showing the same
+  terminal keeps its layout.
+- **Fit** resizes the terminal to your screen. The desktop's view of it
+  changes too.
+- On a touch screen, a key bar sits above the keyboard: esc, tab, ⇧tab, ctrl
+  (applies to the next key), arrows and ^C.
+- On a narrow screen the list and the terminal take turns (‹ List goes back).
+
+The bridge runs one `hc connect` per open terminal and ends it when you leave
+the terminal or close the page.
+
 ## What works
 
 - Mods that draw with gpui-kit's builders and use `exec`, `hc`,
@@ -89,5 +109,5 @@ a right click.
 - Shared values start from the desktop app's `shared.json`. Changes made in a
   page stay in the bridge; the desktop's file isn't touched.
 
-Not yet: nested views (`cx.new`), `watchFolder`, terminals, text inputs, and
-the desktop app's own theme (see `--theme`).
+Not yet: nested views (`cx.new`), `watchFolder`, text inputs in mods, and the
+desktop app's own theme (see `--theme`).
