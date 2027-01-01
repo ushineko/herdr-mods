@@ -4,17 +4,29 @@
 // of its own, kept while the page shows it.
 
 import { spawn } from "node:child_process";
-import { hcProgram } from "./host.js";
+import { hcProgram, cleanEnv } from "./host.js";
 import { encode, FrameReader, KIND, u32, size, readSize, groupTerminals } from "./frames.js";
 
 const HELLO = (framed) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: 1, framed } }) + "\n";
 const rpc = (id, method, params) => Buffer.from(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
 const rpcError = (e) => new Error(e?.data?.kind ? `${e.data.kind}: ${e.message}` : (e?.message ?? "failed"));
 
-/** The terminals the core reaches, grouped for the page (D3). */
-export function listTerminals(timeoutMs = 15_000) {
+/** The terminals the core reaches, grouped for the page (048 D3). */
+export const listTerminals = async (timeoutMs) => groupTerminals(await rawTerminals(timeoutMs));
+
+/**
+ * A core terminal as the desktop's terminals() gives it (049 D5): `status` a plain
+ * word, the agent's report under `report`, and no screen text.
+ */
+export function asDesktop(t) {
+  const { screen: _, status, ...rest } = t;
+  return { ...rest, status: status?.state ?? null, report: status ?? null, selection: null };
+}
+
+/** The core's live terminals, as terminal.list gives them. */
+export function rawTerminals(timeoutMs = 15_000) {
   return new Promise((resolve, reject) => {
-    const hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    const hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], env: cleanEnv(), windowsHide: true });
     let out = "";
     const timer = setTimeout(() => { hc.kill(); reject(new Error("the core didn't answer")); }, timeoutMs);
     hc.on("error", (e) => { clearTimeout(timer); reject(e); });
@@ -27,7 +39,7 @@ export function listTerminals(timeoutMs = 15_000) {
       try {
         const r = JSON.parse(lines[1]);
         if (r.error) throw rpcError(r.error);
-        resolve(groupTerminals(r.result?.terminals ?? r.result ?? []));
+        resolve(r.result?.terminals ?? r.result ?? []);
       } catch (e) { reject(e); }
     });
     hc.stdin.write(HELLO(false) + JSON.stringify({ jsonrpc: "2.0", id: 2, method: "terminal.list", params: {} }) + "\n");
@@ -50,8 +62,8 @@ export class Attachment {
     this.attachId = null;
   }
 
-  async open({ cols, rows, history = 1000 } = {}) {
-    this.hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+  async open({ cols, rows, history = 1000, observe = false } = {}) {
+    this.hc = spawn(hcProgram(), ["connect"], { stdio: ["pipe", "pipe", "ignore"], env: cleanEnv(), windowsHide: true });
     this.hc.on("error", (e) => this.end(`hc: ${e.message}`));
     this.hc.on("close", () => this.end("the stream ended"));
     const reader = new FrameReader();
@@ -83,9 +95,10 @@ export class Attachment {
     // frame() takes the stream's channel from this call's answer as soon as it is
     // read: the first frames on it can come in the same chunk, before this resumes.
     this.attachId = this.nextId;
-    const r = await this.call("terminal.attach", { terminal: this.address, cols, rows, history, observe: false, resize_notifications: true });
+    const r = await this.call("terminal.attach", { terminal: this.address, cols, rows, history, observe, resize_notifications: true });
     this.channel = r.channel;
-    this.send(KIND.FOCUS, Buffer.from([1]));
+    this.observe = observe;
+    if (!observe) this.send(KIND.FOCUS, Buffer.from([1]));
     return { cols, rows, nativeCols: this.native.cols, nativeRows: this.native.rows, terminal: r.terminal };
   }
 
@@ -145,7 +158,7 @@ export class Attachment {
   close() {
     if (this.closed) return;
     const n = this.native, o = this.ours;
-    if (n && o && !this.taken && (n.cols !== o.cols || n.rows !== o.rows)) this.send(KIND.RESIZE, size(n.cols, n.rows));
+    if (!this.observe && n && o && !this.taken && (n.cols !== o.cols || n.rows !== o.rows)) this.send(KIND.RESIZE, size(n.cols, n.rows));
     this.send(KIND.CLOSE);
     this.end("closed");
   }

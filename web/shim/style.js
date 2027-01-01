@@ -27,6 +27,7 @@ const SIDES = {
   inset: ["top", "right", "bottom", "left"], flex_basis: ["flexBasis"],
 };
 
+const SIDE_NAMES = Object.keys(SIDES).sort((a, b) => b.length - a.length);
 const spread = (props, value) => Object.fromEntries(props.map((p) => [p, value]));
 
 const FIXED = {
@@ -37,11 +38,14 @@ const FIXED = {
   flex_none: { flex: "none" },
   flex_auto: { flex: "1 1 auto" },
   flex_shrink_0: { flexShrink: 0 },
+  flex_shrink_1: { flexShrink: 1 },
+  flex_grow_0: { flexGrow: 0 },
   flex_wrap: { flexWrap: "wrap" },
   items_center: { alignItems: "center" },
   items_start: { alignItems: "flex-start" },
   items_end: { alignItems: "flex-end" },
   items_stretch: { alignItems: "stretch" },
+  items_baseline: { alignItems: "baseline" },
   justify_center: { justifyContent: "center" },
   justify_start: { justifyContent: "flex-start" },
   justify_end: { justifyContent: "flex-end" },
@@ -82,6 +86,11 @@ const FIXED = {
   border_b: { borderBottomWidth: "1px", borderBottomStyle: "solid" },
   border_l: { borderLeftWidth: "1px", borderLeftStyle: "solid" },
   border_r: { borderRightWidth: "1px", borderRightStyle: "solid" },
+  border_0: { borderWidth: 0 },
+  border_t_2: { borderTopWidth: "2px", borderTopStyle: "solid" },
+  border_b_2: { borderBottomWidth: "2px", borderBottomStyle: "solid" },
+  border_l_2: { borderLeftWidth: "2px", borderLeftStyle: "solid" },
+  border_r_2: { borderRightWidth: "2px", borderRightStyle: "solid" },
   rounded_none: { borderRadius: 0 },
   rounded_sm: { borderRadius: "2px" },
   rounded_md: { borderRadius: "6px" },
@@ -115,11 +124,12 @@ export function styleFor(name, args = []) {
     case "flex_shrink": return { flexShrink: a === undefined ? 1 : Number(a) };
     case "z_index": return { zIndex: Number(a) };
   }
-  // Preset forms: p_2, gap_1p5, w_full, h_8, text_xs.
-  const m = /^([a-z]+(?:_[xy])?)_(\w+)$/.exec(name);
-  if (m && SIDES[m[1]]) {
-    const v = scale(m[2]);
-    if (v !== null) return spread(SIDES[m[1]], v);
+  // Preset forms: p_2, gap_1p5, w_full, h_8, max_w_full, min_w_0: the longest
+  // side name the method starts with, then a Tailwind-scale suffix.
+  for (const side of SIDE_NAMES) {
+    if (!name.startsWith(`${side}_`)) continue;
+    const v = scale(name.slice(side.length + 1));
+    if (v !== null) return spread(SIDES[side], v);
   }
   const TEXT = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, "2xl": 24 };
   const t = /^text_(xs|sm|base|lg|xl|2xl)$/.exec(name);

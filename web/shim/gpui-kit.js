@@ -1,16 +1,18 @@
-// Web host (spec 047 R3): gpui-kit's builders, drawn as DOM. A chain records its
-// style (style.js), children and handlers; build() turns the tree a View renders
-// into elements. A method this shim doesn't know is ignored, said once in the
-// console, so a mod still draws with what is known.
+// Web host (spec 047 R3, 049): gpui-kit's builders, drawn as DOM. A chain records its
+// style (style.js), children and handlers; render() turns the tree a View returns
+// into elements, patching the DOM already there rather than building it again, so
+// focus, the caret, scroll offsets and the on-screen keyboard survive a redraw. A
+// method this shim doesn't know is ignored, said once in the console.
 
 import { styleFor } from "./style.js";
 import { runtime, withCurrent, ignored, schedule } from "./runtime.js";
+import { Fling, keystrokeMatches, contextMatches } from "./touch.js";
 
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-class Node_ {
+export class Node_ {
   constructor(kind, src) {
-    this._kind = kind; // "div" | "svg" | "img"
+    this._kind = kind; // "div" | "svg" | "img" | "html" | "native" | "popover"
     this._src = src ?? null;
     this._style = {};
     this._hoverStyle = null;
@@ -19,6 +21,8 @@ class Node_ {
     this._title = null;
     this._handlers = {};
     this._focus = null;
+    this._contexts = [];
+    this._actions = {};
   }
   child(c) { if (c !== null && c !== undefined && c !== false && c !== true) this._kids.push(c); return this; }
   children(list) { for (const c of list ?? []) this.child(c); return this; }
@@ -26,7 +30,7 @@ class Node_ {
   when(cond, branch) { return cond ? (branch(this) ?? this) : this; }
   when_some(value, branch) { return value !== null && value !== undefined ? (branch(this, value) ?? this) : this; }
   hover(declare) {
-    const h = el("div");
+    const h = el(new Node_("div"));
     declare(h);
     this._hoverStyle = { ...(this._hoverStyle ?? {}), ...h.raw._style };
     return this;
@@ -38,18 +42,18 @@ class Node_ {
   on_key_down(fn) { this._handlers.key = fn; return this; }
   on_size_change(fn) { this._handlers.size = fn; return this; }
   on_hover(fn) { this._handlers.hover = fn; return this; }
+  on_scroll_wheel(fn) { this._handlers.wheel = fn; return this; }
   track_focus(handle) { this._focus = handle; return this; }
-  key_context() { return this; }
+  key_context(name) { if (name) this._contexts.push(String(name)); return this; }
+  on_action(name, fn) { this._actions[name] = fn; return this; }
 }
 
 // The chain a mod holds: known methods on the node, style methods through style.js,
 // anything else ignored.
-function el(kind, src) {
-  const raw = new Node_(kind, src);
+export function el(raw) {
   const proxy = new Proxy(raw, {
     get(target, name) {
       if (name === "raw") return target;
-      if (name === "__herdrNode") return true;
       if (typeof name !== "string") return target[name];
       const own = target[name];
       // Run with the chain as `this`, so a branch (when, when_some) gets the chain too.
@@ -67,9 +71,9 @@ function el(kind, src) {
   return proxy;
 }
 
-export const div = () => el("div");
-export const svg = (path) => el("svg", path);
-export const image = (src) => el("img", src);
+export const div = () => el(new Node_("div"));
+export const svg = (path) => el(new Node_("svg", path));
+export const image = (src) => el(new Node_("img", src));
 export const img = image;
 
 export class View {
@@ -82,12 +86,17 @@ export const ClickEvent = class {};
 export const Anchor = {};
 export const Context = class {};
 
-// ---- building DOM ------------------------------------------------------------------
+// ---- key bindings (cx.bind_keys) ------------------------------------------------------
+
+export const bindings = [];
+
+// ---- building DOM ----------------------------------------------------------------------
 
 // A path a mod names from the app home ("mods/hayami/x.svg"), as the bridge serves it.
 function assetUrl(p) {
   const s = String(p ?? "");
-  if (/^(data|blob):/.test(s)) return s;
+  if (/^(data|blob|https?):/.test(s)) return s;
+  if (s.startsWith("/")) return `/api/file?path=${encodeURIComponent(s)}`;
   if (s.startsWith("mods/")) return `/home/${s.split("/").map(encodeURIComponent).join("/")}`;
   return `/home/mods/${s.split("/").map(encodeURIComponent).join("/")}`;
 }
@@ -109,88 +118,239 @@ function hoverClass(style) {
 }
 
 const KEYS = { Escape: "escape", Enter: "enter", Tab: "tab", Backspace: "backspace", Delete: "delete", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", " ": "space", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown" };
-const mods = (e) => ({ shift: e.shiftKey, control: e.ctrlKey, alt: e.altKey, platform: e.metaKey, function: false });
+export const keyName = (e) => KEYS[e.key] ?? String(e.key).toLowerCase();
+export const mods = (e) => ({ shift: e.shiftKey, control: e.ctrlKey, alt: e.altKey, platform: e.metaKey, function: false });
 
-function handle(copy, fn, e, arg) {
+export function handle(copy, fn, e, arg) {
   runtime.event = e;
   try { withCurrent(copy, () => fn(arg, copy.cx)); } catch (err) { console.error(err); }
   finally { runtime.event = null; }
   schedule(copy); // a handler that changed state redraws, as gpui's do after events
 }
 
+const NUMERIC = /^(opacity|flexGrow|flexShrink|fontWeight|zIndex|lineHeight)$/;
 const LONG_PRESS_MS = 500;
+const TAP_SLOP = 6;
 
-/** The DOM for what a View rendered. `key` names it for sizes and scroll offsets. */
-export function build(item, copy, key) {
-  if (item === null || item === undefined) return document.createTextNode("");
-  if (typeof item === "string" || typeof item === "number") return document.createTextNode(String(item));
-  const n = item.raw ?? item;
-  if (!(n instanceof Node_)) return document.createTextNode(String(item));
-  const gid = n._gid ?? key;
-  const dom = document.createElement(n._kind === "img" ? "img" : "div");
-  dom.dataset.gid = gid;
-  for (const [k, v] of Object.entries(n._style)) dom.style[k] = typeof v === "number" && !/^(opacity|flexGrow|flexShrink|fontWeight|zIndex)$/.test(k) ? `${v}px` : v;
-  if (n._kind === "svg") {
-    // gpui draws an svg in the text colour: a mask over currentColor does the same.
-    const url = `url("${assetUrl(n._src)}")`;
-    dom.classList.add("herdr-svg");
-    dom.style.maskImage = url;
-    dom.style.webkitMaskImage = url;
-  } else if (n._kind === "img") dom.src = assetUrl(n._src);
-  if (n._hoverStyle && Object.keys(n._hoverStyle).length) dom.classList.add(hoverClass(n._hoverStyle));
-  if (n._title) dom.title = n._title;
-  n._kids.forEach((c, i) => dom.appendChild(build(c, copy, `${gid}.${i}`)));
-
-  const h = n._handlers;
-  if (h.click) dom.addEventListener("click", (e) => handle(copy, h.click, e, { button: "left", click_count: e.detail || 1, position: { x: e.clientX, y: e.clientY }, modifiers: mods(e) }));
-  if (h.down?.left) dom.addEventListener("mousedown", (e) => e.button === 0 && handle(copy, h.down.left, e, { button: "left", position: { x: e.clientX, y: e.clientY }, modifiers: mods(e) }));
-  if (h.down?.right) {
-    dom.addEventListener("contextmenu", (e) => { e.preventDefault(); handle(copy, h.down.right, e, { button: "right", position: { x: e.clientX, y: e.clientY }, modifiers: mods(e) }); });
-    // A long press is a right click on a touch screen, which has no context menu event (iOS).
-    let timer = null;
-    dom.addEventListener("touchstart", (e) => {
-      const t = e.touches[0];
-      timer = setTimeout(() => { timer = null; handle(copy, h.down.right, e, { button: "right", position: { x: t.clientX, y: t.clientY }, modifiers: mods(e) }); }, LONG_PRESS_MS);
-    }, { passive: true });
-    const cancel = () => { if (timer) clearTimeout(timer); timer = null; };
-    dom.addEventListener("touchend", cancel);
-    dom.addEventListener("touchmove", cancel);
-  }
-  if (h.hover) {
-    dom.addEventListener("mouseenter", (e) => handle(copy, h.hover, e, true));
-    dom.addEventListener("mouseleave", (e) => handle(copy, h.hover, e, false));
-  }
-  if (n._focus) {
-    dom.tabIndex = 0;
-    n._focus.node = dom;
-    if (copy.focusWanted === n._focus) copy.focusNode = dom;
-  }
-  if (h.key) {
-    dom.tabIndex = dom.tabIndex >= 0 ? dom.tabIndex : 0;
-    dom.addEventListener("keydown", (e) => handle(copy, h.key, e, { key: KEYS[e.key] ?? e.key.toLowerCase(), key_char: e.key.length === 1 ? e.key : null, modifiers: mods(e) }));
-  }
-  if (h.size) (copy.sized ??= []).push({ dom, gid, fn: h.size });
-  return dom;
+// Listeners are attached once per element and event type; what they call is read from
+// the element's current handlers (dom.__h), so a patch only swaps functions.
+// `tag` tells apart two uses of one event type (a long press and a scroll both listen
+// to touchstart).
+function listen(dom, type, fn, opts, tag = type) {
+  dom.__on ??= new Set();
+  if (dom.__on.has(tag)) return;
+  dom.__on.add(tag);
+  dom.addEventListener(type, fn, opts);
 }
 
-// After the DOM is in the page: report sizes that changed, and move focus where asked.
-export function afterBuild(copy) {
-  copy.observer?.disconnect();
-  const sized = copy.sized ?? [];
-  copy.sized = [];
-  if (sized.length) {
+function wireEvents(dom, copy) {
+  const h = dom.__h ?? {};
+  const pos = (e) => ({ x: e.clientX, y: e.clientY });
+  if (h.click) listen(dom, "click", (e) => {
+    if (dom.__scrolled) { dom.__scrolled = false; return; } // the end of a touch scroll
+    dom.__h.click && handle(copy, dom.__h.click, e, { button: "left", click_count: e.detail || 1, position: pos(e), modifiers: mods(e) });
+  });
+  if (h.down?.left) listen(dom, "mousedown", (e) => e.button === 0 && dom.__h.down?.left && handle(copy, dom.__h.down.left, e, { button: "left", position: pos(e), modifiers: mods(e) }));
+  if (h.down?.right) {
+    listen(dom, "contextmenu", (e) => { if (!dom.__h.down?.right) return; e.preventDefault(); handle(copy, dom.__h.down.right, e, { button: "right", position: pos(e), modifiers: mods(e) }); });
+    // A long press is a right click on a touch screen, which has no context menu event (iOS).
+    listen(dom, "touchstart", (e) => {
+      if (!dom.__h.down?.right) return;
+      const t = e.touches[0];
+      clearTimeout(dom.__lp);
+      dom.__lp = setTimeout(() => { dom.__lp = null; dom.__h.down?.right && handle(copy, dom.__h.down.right, e, { button: "right", position: { x: t.clientX, y: t.clientY }, modifiers: mods(e) }); }, LONG_PRESS_MS);
+    }, { passive: true }, "press:touchstart");
+    const cancel = () => { clearTimeout(dom.__lp); dom.__lp = null; };
+    listen(dom, "touchend", cancel, undefined, "press:touchend");
+    listen(dom, "touchmove", cancel, undefined, "press:touchmove");
+  }
+  if (h.hover) {
+    listen(dom, "mouseenter", (e) => dom.__h.hover && handle(copy, dom.__h.hover, e, true));
+    listen(dom, "mouseleave", (e) => dom.__h.hover && handle(copy, dom.__h.hover, e, false));
+  }
+  if (h.key) listen(dom, "keydown", (e) => dom.__h.key && handle(copy, dom.__h.key, e, { key: keyName(e), key_char: e.key.length === 1 ? e.key : null, modifiers: mods(e) }));
+  if (h.wheel) wireScroll(dom, copy);
+}
+
+// on_scroll_wheel (049 D4): the wheel and a finger both send gpui's wheel event, whose
+// positive y scrolls up (the opposite of the DOM's deltaY).
+function wireScroll(dom, copy) {
+  const send = (e, d) => dom.__h.wheel && handle(copy, dom.__h.wheel, e, { delta: { x: d.x, y: d.y }, precise: true, position: { x: 0, y: 0 }, modifiers: e ? mods(e) : {} });
+  listen(dom, "wheel", (e) => {
+    if (!dom.__h.wheel) return;
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? dom.clientHeight : 1;
+    send(e, { x: -e.deltaX * k, y: -e.deltaY * k });
+  }, { passive: false });
+  const fling = new Fling();
+  let start = null, moving = false, raf = null;
+  listen(dom, "touchstart", (e) => {
+    if (!dom.__h.wheel || e.touches.length !== 1) return;
+    cancelAnimationFrame(raf);
+    fling.stop();
+    const t = e.touches[0];
+    start = { x: t.clientX, y: t.clientY };
+    moving = false;
+    fling.move(t.clientX, t.clientY, e.timeStamp);
+  }, { passive: true }, "scroll:touchstart");
+  listen(dom, "touchmove", (e) => {
+    if (!start || !dom.__h.wheel) return;
+    e.stopPropagation(); // the innermost scroller takes the finger
+    const t = e.touches[0];
+    if (!moving && Math.hypot(t.clientX - start.x, t.clientY - start.y) < TAP_SLOP) return;
+    moving = true;
+    e.preventDefault();
+    const d = fling.move(t.clientX, t.clientY, e.timeStamp);
+    if (d) send(null, d);
+  }, { passive: false }, "scroll:touchmove");
+  listen(dom, "touchend", (e) => {
+    if (!start) return;
+    start = null;
+    if (!moving) return;
+    dom.__scrolled = true; // the click that follows a drag is not a tap
+    setTimeout(() => { dom.__scrolled = false; }, 400);
+    e.stopPropagation();
+    fling.release();
+    let last = performance.now();
+    const tick = (now) => {
+      const d = fling.step(now - last);
+      last = now;
+      if (!d || !dom.isConnected) return;
+      send(null, d);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }, undefined, "scroll:touchend");
+}
+
+function applyStyle(dom, style) {
+  const old = dom.__style ?? {};
+  for (const k of Object.keys(old)) if (!(k in style)) dom.style[k] = "";
+  for (const [k, v] of Object.entries(style)) {
+    const css = typeof v === "number" && !NUMERIC.test(k) ? `${v}px` : v;
+    if (old[k] !== v) dom.style[k] = css;
+  }
+  dom.__style = style;
+}
+
+function setClass(dom, classes) {
+  const base = dom.__baseClass ?? "";
+  const next = [base, ...classes].filter(Boolean).join(" ");
+  if (dom.className !== next) dom.className = next;
+}
+
+const sameKind = (dom, n, tag) => dom && dom.nodeType === 1 && dom.__kind === n._kind && dom.tagName === tag && dom.__gid === (n._gid ?? null) && !dom.__native;
+
+/** Patches `dom` (which may be null or the wrong kind) to show `item`; returns the node. */
+function patch(parent, dom, item, copy, key) {
+  if (item === null || item === undefined) item = "";
+  if (typeof item === "string" || typeof item === "number") {
+    const s = String(item);
+    if (dom && dom.nodeType === 3) { if (dom.data !== s) dom.data = s; return dom; }
+    const t = document.createTextNode(s);
+    dom ? parent.replaceChild(t, dom) : parent.appendChild(t);
+    return t;
+  }
+  const n = item.raw ?? item;
+  if (!(n instanceof Node_)) return patch(parent, dom, String(item), copy, key);
+  if (n._render) return patch(parent, dom, n._render(copy), copy, key); // a component that builds a tree
+  let node;
+  if (n._kind === "native") {
+    node = n._native;
+    if (dom !== node) dom ? parent.replaceChild(node, dom) : parent.appendChild(node);
+  } else {
+    const tag = n._kind === "img" ? "IMG" : "DIV";
+    if (sameKind(dom, n, tag)) node = dom;
+    else {
+      node = document.createElement(tag);
+      node.__kind = n._kind;
+      node.__gid = n._gid ?? null;
+      dom ? parent.replaceChild(node, dom) : parent.appendChild(node);
+    }
+  }
+  node.__copy = copy;
+  node.dataset.gid = n._gid ?? key;
+  applyStyle(node, n._style);
+  const classes = [];
+  if (n._kind === "svg") {
+    classes.push("herdr-svg");
+    const url = `url("${assetUrl(n._src)}")`;
+    if (node.__mask !== url) { node.style.maskImage = url; node.style.webkitMaskImage = url; node.__mask = url; }
+  } else if (n._kind === "img") {
+    const src = assetUrl(n._src);
+    if (node.__src !== src) { node.src = src; node.__src = src; }
+  }
+  if (n._hoverStyle && Object.keys(n._hoverStyle).length) classes.push(hoverClass(n._hoverStyle));
+  setClass(node, classes);
+  if (n._title) node.title = n._title; else if (node.title) node.removeAttribute("title");
+  node.__h = n._handlers;
+  node.__contexts = n._native ? (node.__contexts ?? []) : n._contexts;
+  node.__actions = n._actions;
+  wireEvents(node, copy);
+  if (n._focus) {
+    if (node.tabIndex < 0) node.tabIndex = 0;
+    n._focus.node = node;
+    if (copy.focusWanted === n._focus) copy.focusNode = node;
+  } else if (n._handlers.key && node.tabIndex < 0) node.tabIndex = 0;
+  if (n._handlers.size) copy.sized.set(node, { gid: n._gid ?? key, fn: n._handlers.size });
+
+  if (n._kind === "html") {
+    if (node.__html !== n._html) { node.innerHTML = n._html; node.__html = n._html; }
+  } else if (n._kind !== "native") {
+    const kids = n._kids;
+    for (let i = 0; i < kids.length; i++) patch(node, node.childNodes[i] ?? null, kids[i], copy, `${node.dataset.gid}.${i}`);
+    while (node.childNodes.length > kids.length) node.removeChild(node.lastChild);
+  }
+  n._after?.(node, copy);
+  return node;
+}
+
+/** Draws what a View rendered into `root`, patching what is there. */
+export function render(tree, copy, root) {
+  copy.sized = new Map();
+  // A text field that moves in the tree (a row above it came or went) is taken out of
+  // the document for a moment, and the browser drops its focus: the keys typed next
+  // went nowhere (049). Its focus and selection are put back after the patch.
+  const active = document.activeElement;
+  const kept = active?.__native && root.contains(active)
+    ? { node: active, start: active.selectionStart, end: active.selectionEnd, dir: active.selectionDirection } : null;
+  patch(root, root.firstChild, tree, copy, "r");
+  while (root.childNodes.length > 1) root.removeChild(root.lastChild);
+  if (kept && kept.node.isConnected && document.activeElement !== kept.node) {
+    kept.node.focus({ preventScroll: true });
+    try { kept.node.setSelectionRange(kept.start, kept.end, kept.dir); } catch { /* not a text field */ }
+  }
+  afterRender(copy);
+}
+
+// After a patch: report sizes that changed, and move focus where asked.
+function afterRender(copy) {
+  if (!copy.observer) {
+    copy.observed = new Map();
     copy.observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const s = sized.find((x) => x.dom === entry.target);
+        const s = copy.observed.get(entry.target);
         if (!s) continue;
-        const size = { width: Math.round(entry.contentRect.width + padX(s.dom)), height: Math.round(entry.contentRect.height + padY(s.dom)) };
+        const d = entry.target;
+        const cs = getComputedStyle(d);
+        // gpui reports an element's border box; contentRect leaves padding out.
+        const size = {
+          width: Math.round(entry.contentRect.width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)),
+          height: Math.round(entry.contentRect.height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)),
+        };
         const last = copy.sizes.get(s.gid);
         if (last && last.width === size.width && last.height === size.height) continue;
         copy.sizes.set(s.gid, size);
         handle(copy, s.fn, null, size);
       }
     });
-    for (const s of sized) copy.observer.observe(s.dom);
+  }
+  for (const [node, s] of copy.sized) {
+    if (!copy.observed.has(node)) copy.observer.observe(node);
+    copy.observed.set(node, s);
+  }
+  for (const node of [...copy.observed.keys()]) {
+    if (!copy.sized.has(node)) { copy.observer.unobserve(node); copy.observed.delete(node); }
   }
   if (copy.focusNode) {
     copy.focusNode.focus({ preventScroll: true });
@@ -199,6 +359,22 @@ export function afterBuild(copy) {
   }
 }
 
-// gpui reports an element's border box; ResizeObserver's contentRect leaves padding out.
-const padX = (d) => { const s = getComputedStyle(d); return parseFloat(s.paddingLeft) + parseFloat(s.paddingRight); };
-const padY = (d) => { const s = getComputedStyle(d); return parseFloat(s.paddingTop) + parseFloat(s.paddingBottom); };
+/** Key bindings for a copy (cx.bind_keys): dispatched before the focused element sees the key. */
+export function wireBindings(copy) {
+  copy.node.addEventListener("keydown", (e) => {
+    if (!bindings.length || e.isComposing) return;
+    const k = { key: keyName(e), ctrl: e.ctrlKey, cmd: e.metaKey, alt: e.altKey, shift: e.shiftKey };
+    const path = [];
+    for (let d = e.target; d && d !== copy.node.parentNode; d = d.parentNode) path.push(d);
+    const chain = path.slice().reverse().map((d) => d.__contexts ?? []).filter((c) => c.length);
+    for (const b of bindings) {
+      if (!keystrokeMatches(b.keystroke, k) || !contextMatches(b.context, chain)) continue;
+      const owner = path.find((d) => d.__actions?.[b.action]);
+      if (!owner) continue;
+      e.preventDefault();
+      e.stopPropagation();
+      handle(copy, owner.__actions[b.action], e, {});
+      return;
+    }
+  }, true);
+}

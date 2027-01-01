@@ -3,7 +3,7 @@
 // getters return, shared changes, socket messages) comes on one event stream.
 
 export const state = {
-  client: null, theme: {}, settings: {}, shared: {}, machines: [],
+  client: null, theme: {}, settings: {}, shared: {}, machines: [], terminals: null,
   home: "", appHome: "", platform: "linux", hostname: "",
 };
 
@@ -18,25 +18,54 @@ const emit = (msg) => { for (const fn of listeners.get(msg.type) ?? []) { try { 
 let readyResolve;
 export const ready = new Promise((r) => { readyResolve = r; });
 
+const RECONNECT_MS = 3000;
+// The bridge sends a ping every 15 s; a stream silent for this long is dead even if
+// it looks open (a proxy can hold the page's side open after the bridge went away).
+const SILENT_MS = 40_000;
+let es = null, lastHeard = 0, snapshotWaiters = [];
+
 export function connect() {
-  const es = new EventSource("/api/events");
-  es.onmessage = (e) => {
+  es?.close();
+  const mine = (es = new EventSource("/api/events"));
+  lastHeard = Date.now();
+  mine.onmessage = (e) => {
+    if (mine !== es) return;
+    lastHeard = Date.now();
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
+    if (msg.type === "ping") return;
     if (msg.type === "snapshot") {
       const { type: _, ...rest } = msg;
       Object.assign(state, rest);
       readyResolve();
+      for (const w of snapshotWaiters.splice(0)) w();
     } else if (msg.type === "shared") state.shared[msg.key] = msg.value;
+    else if (msg.type === "terminals") state.terminals = msg.terminals;
     else if (msg.type === "machines") state.machines = msg.machines;
     emit(msg);
   };
-  es.onerror = () => emit({ type: "offline" });
-  return es;
+  // EventSource retries a dropped stream by itself, but gives up for good on an
+  // answer that isn't 200 (tailscale serve's 502 while the bridge restarts): then
+  // the page opens a new stream itself, and the bridge sees a new page.
+  mine.onerror = () => {
+    if (mine !== es) return;
+    emit({ type: "offline" });
+    if (mine.readyState === EventSource.CLOSED) setTimeout(() => { if (mine === es) connect(); }, RECONNECT_MS);
+  };
+  return mine;
+}
+
+setInterval(() => { if (es && Date.now() - lastHeard > SILENT_MS) { emit({ type: "offline" }); connect(); } }, 5000);
+
+/** A new stream, resolved once its snapshot (and so its client id) has come. */
+function reconnect() {
+  const p = new Promise((r) => snapshotWaiters.push(r));
+  connect();
+  return p;
 }
 
 /** Runs a host call on the bridge: its value, or rejects with its error. */
-export async function call(op, args = {}) {
+export async function call(op, args = {}, retried = false) {
   await ready;
   const res = await fetch("/api/call", {
     method: "POST",
@@ -44,6 +73,12 @@ export async function call(op, args = {}) {
     body: JSON.stringify({ client: state.client, op, args }),
     credentials: "same-origin",
   });
+  // The bridge doesn't know this page's stream (it restarted, or dropped it): open a
+  // new one and try once more with its client id.
+  if (res.status === 409 && !retried) {
+    await reconnect();
+    return call(op, args, true);
+  }
   let body;
   try { body = await res.json(); } catch { throw new Error(`the bridge answered ${res.status}`); }
   if (!body.ok) throw new Error(body.error ?? "failed");

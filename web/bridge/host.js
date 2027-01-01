@@ -25,12 +25,23 @@ export function hcProgram() {
   return existsSync(fallback) ? fallback : exe;
 }
 
+// The bridge acts for a person, not for an agent: a bridge started from an agent's
+// terminal inherits its HC_TERMINAL_ID, and herdr-core would then tag what the page
+// sends as that agent's ("from t5r"). Programs the bridge runs get the environment
+// without it.
+const AGENT_VARS = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_CALLER"]; // not HC_SESSION: which core is deliberate
+export function cleanEnv() {
+  const env = { ...process.env };
+  for (const k of AGENT_VARS) delete env[k];
+  return env;
+}
+
 /** Runs a program (no shell): { code, stdout, stderr }, or rejects when it can't start. */
 export function run(command, args = [], { cwd, timeout, input } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(command, args.map(String), { cwd: cwd || os.homedir(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawn(command, args.map(String), { cwd: cwd || os.homedir(), env: cleanEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch (e) { reject(e); return; }
     const out = [], err = [];
     let size = 0;

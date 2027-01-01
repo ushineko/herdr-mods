@@ -38,6 +38,16 @@ test("Tailwind-scale presets: 1 is 4 px", () => {
   assert.deepEqual(styleFor("text_xs"), { fontSize: "12px" });
 });
 
+test("presets with two-part side names (049)", () => {
+  assert.deepEqual(styleFor("max_w_full"), { maxWidth: "100%" });
+  assert.deepEqual(styleFor("min_w_0"), { minWidth: "0px" });
+  assert.deepEqual(styleFor("gap_x_2"), { columnGap: "8px" });
+  assert.deepEqual(styleFor("border_l_2"), { borderLeftWidth: "2px", borderLeftStyle: "solid" });
+  assert.deepEqual(styleFor("items_baseline"), { alignItems: "baseline" });
+  assert.deepEqual(styleFor("flex_shrink_1"), { flexShrink: 1 });
+  assert.deepEqual(styleFor("border_0"), { borderWidth: 0 });
+});
+
 test("flex_grow and flex_shrink take an optional factor", () => {
   assert.deepEqual(styleFor("flex_grow", [0]), { flexGrow: 0 });
   assert.deepEqual(styleFor("flex_shrink", []), { flexShrink: 1 });

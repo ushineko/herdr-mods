@@ -8,6 +8,7 @@
 
 import * as http from "node:http";
 import * as fsp from "node:fs/promises";
+import { watch as fsWatch } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
@@ -15,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, checkRequest, socketAllowed, within } from "./bridge/access.js";
 import * as host from "./bridge/host.js";
 import { DEFAULT_THEME } from "./bridge/theme.js";
-import { listTerminals, Attachment } from "./bridge/terminals.js";
+import { listTerminals, rawTerminals, asDesktop, Attachment } from "./bridge/terminals.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BODY = 16 * 1024 * 1024;
@@ -62,10 +63,11 @@ function broadcast(msg) { for (const c of clients.values()) send(c.res, msg); }
 async function events(req, res) {
   const id = randomBytes(12).toString("hex");
   res.writeHead(200, { ...HEADERS, "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
-  const c = { res, sockets: new Map(), terms: new Map() };
+  const c = { res, sockets: new Map(), terms: new Map(), watches: new Map(), folders: new Map(), follows: false };
   clients.set(id, c);
   send(res, await snapshot(id));
-  const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
+  // A data ping, not a comment: the page can see it, and reconnects when they stop.
+  const ping = setInterval(() => send(res, { type: "ping" }), 15_000);
   let gone = false;
   const bye = () => {
     if (gone) return;
@@ -73,6 +75,8 @@ async function events(req, res) {
     clearInterval(ping);
     for (const ws of c.sockets.values()) { try { ws.close(); } catch { /* gone */ } }
     for (const t of c.terms.values()) t.close(); // its hc connect processes end with it (048)
+    for (const w of c.watches.values()) w.a.close();
+    for (const f of c.folders.values()) f.close();
     clients.delete(id);
   };
   req.on("close", bye);
@@ -126,6 +130,96 @@ const term = (c, id) => {
 };
 const clampSize = (n) => Math.min(Math.max(Math.round(Number(n) || 0), 2), 1000);
 
+// ---- terminal facts and output, for the chat (spec 049 D5) ------------------------------
+
+// terminals(): the core's list, pushed to the pages that follow it when it changes.
+let snapshot_ = null, snapshotJson = "", polling = null;
+const FOLLOW_MS = 1500;
+async function pollTerminals() {
+  try {
+    const list = (await rawTerminals()).map(asDesktop);
+    const json = JSON.stringify(list);
+    if (json === snapshotJson) return;
+    snapshot_ = list;
+    snapshotJson = json;
+    for (const c of clients.values()) if (c.follows) send(c.res, { type: "terminals", terminals: list });
+  } catch { /* the core didn't answer: the next poll tries again */ }
+}
+function follow(c) {
+  c.follows = true;
+  if (!polling) polling = setInterval(() => {
+    if (![...clients.values()].some((x) => x.follows)) { clearInterval(polling); polling = null; snapshot_ = null; snapshotJson = ""; return; }
+    pollTerminals();
+  }, FOLLOW_MS);
+  return snapshot_ ?? pollTerminals().then(() => snapshot_ ?? []);
+}
+
+// watchTerminal(t): resolves on the terminal's next output, from an observe-only
+// attach the page keeps while it watches (dropped after a minute unwatched). The
+// first paint on attaching isn't news; output is reported at most every 150 ms.
+const WATCH_QUIET_MS = 250, WATCH_IDLE_MS = 60_000, WATCH_EVERY_MS = 150;
+async function watchTerminal(c, terminal) {
+  let w = c.watches.get(terminal);
+  if (!w || w.a.closed) {
+    w = { waiters: [], ready: 0, last: 0, timer: null };
+    w.a = new Attachment(terminal, (m) => {
+      if (m.closed) {
+        c.watches.delete(terminal);
+        for (const f of w.waiters.splice(0)) f.reject(new Error(m.closed));
+        return;
+      }
+      if (!m.data || Date.now() < w.ready) return;
+      const wait = Math.max(0, w.last + WATCH_EVERY_MS - Date.now());
+      if (w.timer) return;
+      w.timer = setTimeout(() => {
+        w.timer = null;
+        w.last = Date.now();
+        for (const f of w.waiters.splice(0)) f.resolve(null);
+      }, wait);
+    });
+    c.watches.set(terminal, w);
+    await w.a.open({ observe: true, history: 0 });
+    w.ready = Date.now() + WATCH_QUIET_MS;
+  }
+  clearTimeout(w.idle);
+  return new Promise((resolve, reject) => {
+    w.waiters.push({ resolve, reject });
+    w.idle = setTimeout(() => { if (!w.waiters.length) { w.a.close(); c.watches.delete(terminal); } }, WATCH_IDLE_MS);
+  });
+}
+
+// watchFolder(dir) on the bridge's machine (049): resolves with the paths that changed
+// since the last call, or with the next change. One fs.watch per folder and page,
+// closed after a minute with nobody waiting.
+const FOLDER_IDLE_MS = 60_000;
+function watchFolder(c, dir) {
+  let f = c.folders.get(dir);
+  if (!f) {
+    f = { pending: new Set(), waiters: [], idle: null };
+    const flush = () => {
+      if (!f.pending.size || !f.waiters.length) return;
+      const paths = [...f.pending];
+      f.pending.clear();
+      for (const w of f.waiters.splice(0)) w.resolve(paths);
+    };
+    try {
+      f.watcher = fsWatch(dir, { recursive: true }, (_event, name) => {
+        f.pending.add(name ? path.join(dir, String(name)) : dir);
+        flush();
+      });
+    } catch (e) {
+      return Promise.reject(new Error(`can't watch ${dir}: ${e.message}`));
+    }
+    f.watcher.on("error", (e) => { for (const w of f.waiters.splice(0)) w.reject(e); f.close(); });
+    f.close = () => { try { f.watcher.close(); } catch { /* gone */ } clearTimeout(f.idle); c.folders.delete(dir); };
+    f.flush = flush;
+    c.folders.set(dir, f);
+  }
+  clearTimeout(f.idle);
+  f.idle = setTimeout(() => { if (!f.waiters.length) f.close(); }, FOLDER_IDLE_MS);
+  return new Promise((resolve, reject) => { f.waiters.push({ resolve, reject }); f.flush(); });
+}
+
 // ---- calls --------------------------------------------------------------------------
 
 const OPS = {
@@ -160,6 +254,9 @@ const OPS = {
   "term.resize": ({ id, cols, rows }, c) => { term(c, id).resize(clampSize(cols), clampSize(rows)); return null; },
   "term.focus": ({ id, on }, c) => { term(c, id).focus(Boolean(on)); return null; },
   "term.close": ({ id }, c) => { c.terms.get(id)?.close(); return null; },
+  "terminals.follow": (_a, c) => follow(c),
+  "term.watch": ({ terminal }, c) => watchTerminal(c, String(terminal)),
+  watchFolder: ({ path: p }, c) => watchFolder(c, String(p)),
 };
 
 async function call(req, res) {
@@ -217,7 +314,7 @@ async function modList() {
 const IMPORTS = {
   herdr: "/web/shim/herdr.js", "gpui-kit": "/web/shim/gpui-kit.js", gpui: "/web/shim/gpui-kit.js",
   "gpui-base": "/web/shim/gpui-base.js", crypto: "/web/shim/crypto.js", "fs/promises": "/web/shim/fs.js",
-  websocket: "/web/shim/websocket.js",
+  websocket: "/web/shim/websocket.js", buffer: "/web/shim/buffer.js",
 };
 const importMap = JSON.stringify({ imports: IMPORTS });
 const mapHash = createHash("sha256").update(importMap).digest("base64");
@@ -257,6 +354,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/web/page/")) return await file(res, within(path.join(HERE, "page"), p.slice(10), path.sep));
     if (p.startsWith("/web/shim/")) return await file(res, within(path.join(HERE, "shim"), p.slice(10), path.sep));
     if (p.startsWith("/web/vendor/")) return await file(res, within(path.join(HERE, "vendor"), p.slice(12), path.sep));
+    if (p.startsWith("/web/lib/")) return await file(res, within(path.join(HERE, "..", "lib"), p.slice(9), path.sep));
     // A mod's files, under the app home's mods/ only (icons are named from the app home).
     if (p.startsWith("/home/mods/")) return await file(res, within(modsRoot, p.slice(11), path.sep));
     if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));

@@ -85,20 +85,23 @@ From its code, as of 2027-01-01:
 
 ## Acceptance criteria
 
-- [ ] Unit tests for the new pure parts pass (`npm test`): the layout class for
-      a width, the touch-to-wheel momentum, `Buffer`, sha1.
-- [ ] An agent terminal opens as a chat from the list; the transcript draws
-      with markdown, code and images; Chat | Terminal switches views.
-- [ ] Sending a message from the web composer reaches the agent, and its reply
+- [x] Unit tests for the new pure parts pass (`npm test`): the layout class for
+      a width, the touch-to-wheel momentum, `Buffer`, sha1. (mac-laptop; also key
+      strokes and key contexts.)
+- [x] An agent terminal opens as a chat from the list; the transcript draws
+      with markdown, code and images; Chat | Terminal switches views. (Chromium
+      at the three sizes; images not yet seen in a transcript.)
+- [x] Sending a message from the web composer reaches the agent, and its reply
       appears without reloading (checked on a throwaway agent, not a working
-      session).
+      session). (A throwaway Claude Code on Haiku: its trust question answered
+      from the chat's panel, four messages sent, each reply drawn in about 2 s.)
 - [ ] The transcript scrolls with a finger on the iPhone and the iPad, and with
       the wheel/trackpad in Chromium.
 - [ ] Phone layout (iPhone): one column, list ↔ chat, composer above the
       keyboard, nothing cut off at the sides.
 - [ ] iPad portrait: chat full width, list as a drawer. iPad landscape: list
       beside the chat.
-- [ ] A chat's hidden agent terminal opens as a chat.
+- [x] A chat's hidden agent terminal opens as a chat. (Read only.)
 - [ ] The page makes no request to another origin.
 - [ ] The desktop chat is unchanged: `herdr-app check` passes on
       `mods/ushi-naruse` (if D1 needed a change), and a desktop chat still works.
@@ -110,6 +113,38 @@ From its code, as of 2027-01-01:
   rotate the iPad.
 - Chromium at phone (390×844) and iPad portrait (820×1180) and landscape
   (1180×820) sizes, through `tailscale serve`.
+
+## Found while building (2027-01-01)
+
+- **Redraws patch the DOM.** The shim rebuilt the DOM on every redraw, which
+  recreated the composer on each keystroke (and would close the iOS keyboard).
+  It now patches in place, keeping elements by id and position.
+- **A moved text field lost focus.** When a row above the composer came or went
+  (Claude's suggestion, the slash menu), the patch moved the `<textarea>`, and
+  the browser dropped its focus: the rest of a message went nowhere. Focus and
+  selection are now put back after a patch.
+- **Key events lacked `keystroke`**, so none of the chat's menu and recall keys
+  matched; added, with `key_context`/`on_action` dispatch for `cx.bind_keys`.
+- **Long press and touch scrolling** both listened to `touchstart`; the second
+  listener was never added. Listeners are now kept per purpose.
+- **`watchFolder` is needed**: a local log is re-read only when its folder
+  changes. The bridge watches folders with `fs.watch`; a failed watch falls back
+  to the chat's activity-driven reads.
+- **The event stream must reconnect by itself.** A browser's EventSource gives up
+  on a 502 (`tailscale serve` while the bridge restarts), and a proxy can hold a
+  dead stream open. The page now reconnects on a closed stream, on 40 s without
+  the bridge's 15 s ping, and on a call the bridge answers "no event stream"
+  (409), retrying that call once.
+- **`watchTerminal` retries quietly**: the chat gives up on a rejected watch until
+  its terminal has a pane, which never happens in a page.
+- **The bridge strips its agent identity.** Started from an agent's terminal, it
+  inherited `HC_TERMINAL_ID`, and herdr-core tagged what the page sent as that
+  agent's ("from t5r"). Programs it runs get the environment without
+  `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET`, `HC_SCOPE`, `HC_CALLER`.
+- **A narrow chat's message bar overflowed** (the context gauge wrapped, the send
+  button was cut off). The chat now shows the gauge as a share only, and leaves
+  the effort to the model menu, under 560 px (D1's small change; the desktop's
+  narrow panes get the same).
 
 ## Test strategy
 

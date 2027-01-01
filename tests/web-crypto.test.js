@@ -18,6 +18,13 @@ test("takes strings, ArrayBuffers and views, in parts", () => {
   assert.deepEqual(Buffer.from(got), want);
 });
 
+test("sha1 matches node's too (the chat keys caches with it)", () => {
+  for (const n of [0, 3, 55, 56, 64, 200]) {
+    const b = randomBytes(n);
+    assert.equal(createHash("sha1").update(b).digest("hex"), nodeHash("sha1").update(b).digest("hex"), `length ${n}`);
+  }
+});
+
 test("other algorithms are refused", () => {
   assert.throws(() => createHash("md5"), /sha256/);
 });

@@ -6,6 +6,11 @@
 import { Terminal } from "/web/vendor/xterm/xterm.mjs";
 import { FitAddon } from "/web/vendor/xterm/addon-fit.mjs";
 import { call, on, state, toBase64, fromBase64 } from "/web/shim/bridge.js";
+import { runtime, mount, unmount } from "/web/shim/runtime.js";
+import { layoutFor } from "/web/shim/touch.js";
+
+// The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
+const CHAT_MOD = "ushi-naruse";
 
 const BASE_FONT = 14;
 const LIST_REFRESH_MS = 5000;
@@ -34,11 +39,16 @@ export class TerminalsView {
   constructor(root) {
     this.root = root;
     this.open = null; // { id, address, term, fit, cols, rows, box }
+    this.chat = null; // the mounted chat copy, when the open agent shows as a chat
+    this.current = null; // the list entry shown, and how: { t, mode: "chat" | "terminal" }
     this.listTimer = null;
     root.classList.add("terms");
     this.listBox = el("div", "terms-list");
     this.pane = el("div", "terms-pane");
     root.append(this.listBox, this.pane);
+    // Layout by device class (049 D3): phone, tablet (the list is a drawer) or wide.
+    this.setLayout();
+    this.pane.addEventListener("pointerdown", () => { if (this.root.classList.contains("drawer")) this.setDrawer(false); }, true);
     // The first paint comes on the event stream as soon as the core attaches, which
     // can be before term.open's answer names its id: hold it until then.
     this.early = new Map(); // id -> [bytes]
@@ -56,6 +66,7 @@ export class TerminalsView {
     ];
     // Rotation, the on-screen keyboard, a window resize: refit, or rescale.
     this.onResize = () => {
+      this.setLayout();
       clearTimeout(this.refitTimer);
       this.refitTimer = setTimeout(() => (this.open?.mode === "fit" ? this.fitToScreen() : this.scale()), REFIT_MS);
     };
@@ -85,7 +96,86 @@ export class TerminalsView {
     for (const off of this.offs) off();
     this.closeTerminal();
     this.root.replaceChildren();
-    this.root.classList.remove("terms", "showing");
+    this.root.classList.remove("terms", "showing", "drawer");
+  }
+
+  // ---- layout (049 D3) -------------------------------------------------------------
+
+  setLayout() {
+    const layout = layoutFor(this.root.clientWidth || innerWidth);
+    if (this.root.dataset.layout === layout) return;
+    this.root.dataset.layout = layout;
+    for (const b of this.root.querySelectorAll(".terms-listbtn")) b.textContent = layout === "phone" ? "‹" : "☰";
+    // A tablet with nothing open shows the list; once something opens, it's a drawer.
+    if (layout === "tablet") this.setDrawer(!this.current);
+    else this.setDrawer(false);
+  }
+
+  setDrawer(open) { this.root.classList.toggle("drawer", open && this.root.dataset.layout === "tablet"); }
+
+  // The header every open terminal has: the list button (‹ on a phone, ☰ on a tablet),
+  // its name, and Chat | Terminal for an agent.
+  header(t, mode) {
+    const head = el("div", "terms-head");
+    const layout = this.root.dataset.layout;
+    const list = el("button", "terms-btn terms-listbtn", layout === "phone" ? "‹" : "☰");
+    list.title = "Terminals";
+    list.addEventListener("click", () => {
+      if (this.root.dataset.layout === "phone") { this.closeAll(); this.current = null; this.root.classList.remove("showing"); this.refresh(); }
+      else this.setDrawer(!this.root.classList.contains("drawer"));
+    });
+    const title = el("span", "terms-title", t.title || t.tab || t.address);
+    head.append(list, title);
+    if (t.app) {
+      const sw = el("span", "terms-switch");
+      for (const [m, label] of [["chat", "Chat"], ["terminal", "Terminal"]]) {
+        const b = el("button", `terms-btn${m === mode ? " on" : ""}`, label);
+        b.addEventListener("click", () => { if (m !== this.current?.mode) this.show(t, m); });
+        sw.append(b);
+      }
+      head.append(sw);
+    }
+    return head;
+  }
+
+  // Shows a list entry: an agent as a chat unless asked otherwise (049 D2).
+  show(t, mode = t.app ? "chat" : "terminal") {
+    this.closeAll();
+    this.current = { t, mode };
+    this.root.classList.add("showing");
+    this.setDrawer(false);
+    for (const row of this.listBox.querySelectorAll(".terms-item")) row.classList.toggle("active", row.dataset.address === t.address);
+    return mode === "chat" ? this.openChat(t) : this.openTerminal(t);
+  }
+
+  closeAll() {
+    this.closeTerminal();
+    if (this.chat) { unmount(this.chat); this.chat = null; }
+    this.pane.replaceChildren();
+  }
+
+  // ---- the chat (049) ----------------------------------------------------------------
+
+  async openChat(t) {
+    const head = this.header(t, "chat");
+    const body = el("div", "terms-chat");
+    const status = el("div", "terms-note", "Opening the chat…");
+    this.pane.replaceChildren(head, body);
+    body.append(status);
+    try {
+      let Class = runtime.classes.get(CHAT_MOD);
+      if (!Class) {
+        Class = (await import(`/home/mods/${CHAT_MOD}/main.js`)).default;
+        runtime.classes.set(CHAT_MOD, Class);
+      }
+      if (this.current?.t !== t || this.current.mode !== "chat") return;
+      const node = el("div", "terms-chat-root");
+      body.replaceChildren(node);
+      this.chat = mount(Class, node, { terminal: t.address });
+    } catch (e) {
+      console.error(e);
+      status.textContent = `The chat didn't load: ${e?.message ?? e}`;
+    }
   }
 
   // ---- the list -------------------------------------------------------------------
@@ -119,22 +209,18 @@ export class TerminalsView {
     const meta = el("span", "terms-meta", [t.app, t.chat ? "chat" : null, t.tab && t.title ? `tab ${t.tab}` : null, t.address].filter(Boolean).join(" · "));
     row.append(dot, el("span", "terms-text"));
     row.lastChild.append(name, meta);
-    row.addEventListener("click", () => this.openTerminal(t));
+    row.dataset.address = t.address;
+    row.addEventListener("click", () => this.show(t));
     return row;
   }
 
   // ---- the open terminal --------------------------------------------------------------
 
   async openTerminal(t) {
-    this.closeTerminal();
-    this.root.classList.add("showing");
-    const head = el("div", "terms-head");
-    const back = el("button", "terms-btn terms-back", "‹ List");
-    back.addEventListener("click", () => { this.closeTerminal(); this.root.classList.remove("showing"); this.refresh(); });
-    const title = el("span", "terms-title", t.title || t.tab || t.address);
+    const head = this.header(t, "terminal");
     const sizeBtn = el("button", "terms-btn terms-size");
     sizeBtn.addEventListener("click", () => this.setMode(this.open?.mode === "fit" ? "native" : "fit"));
-    head.append(back, title, sizeBtn);
+    head.append(sizeBtn);
     const box = el("div", "terms-box");
     const status = el("div", "terms-note", `Opening ${t.address}…`);
     this.pane.replaceChildren(head, box, status);
@@ -271,7 +357,7 @@ export class TerminalsView {
     o.id = null;
     const note = el("div", "terms-note", `Closed: ${reason}. `);
     const again = el("button", "terms-btn", "Reopen");
-    again.addEventListener("click", () => this.openTerminal({ address: o.address, cols: o.cols, rows: o.rows }));
+    again.addEventListener("click", () => this.show(this.current?.t ?? { address: o.address }, "terminal"));
     note.append(again);
     this.pane.append(note);
   }
@@ -285,7 +371,6 @@ export class TerminalsView {
     // The bridge puts a fitted terminal back to its own size as it closes.
     if (o.id) call("term.close", { id: o.id }).catch(() => {});
     o.term.dispose();
-    this.pane.replaceChildren();
   }
 
   // ---- the key bar (D4) ----------------------------------------------------------------

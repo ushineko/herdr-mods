@@ -3,7 +3,7 @@
 // its context, and where it draws. `current` is the copy whose code is running,
 // which is what props() reads.
 
-import { build, afterBuild } from "./gpui-kit.js";
+import { render, wireBindings, bindings } from "./gpui-kit.js";
 import { state } from "./bridge.js";
 
 export const runtime = {
@@ -40,7 +40,16 @@ function task(cancel) { return { cancel, release: cancel }; }
 function makeContext(copy) {
   const cx = {
     notify: () => schedule(copy),
-    bind_keys: () => 0,
+    // Application-wide, as gpui's: the page keeps one list (gpui-kit's dispatcher).
+    bind_keys: (list) => {
+      let n = 0;
+      for (const b of list ?? []) {
+        if (!b?.keystroke || !b?.action) continue;
+        if (!bindings.some((x) => x.keystroke === b.keystroke && x.action === b.action && x.context === b.context)) bindings.push({ ...b });
+        n++;
+      }
+      return n;
+    },
     stop_propagation: () => runtime.event?.stopPropagation(),
     propagate: () => {},
     phase: () => "event",
@@ -82,8 +91,9 @@ function makeContext(copy) {
 
 /** Draws `Class` in `node` with `props`; returns the copy. */
 export function mount(Class, node, props = {}) {
-  const copy = { Class, node, props, instance: null, cx: null, pending: false, error: null, sizes: new Map(), closed: false, focusWanted: null };
+  const copy = { Class, node, props, instance: null, cx: null, pending: false, error: null, sizes: new Map(), sized: new Map(), closed: false, focusWanted: null };
   copy.cx = makeContext(copy);
+  wireBindings(copy);
   runtime.copies.add(copy);
   withCurrent(copy, () => {
     try {
@@ -100,6 +110,7 @@ export function unmount(copy) {
   copy.closed = true;
   runtime.copies.delete(copy);
   try { withCurrent(copy, () => copy.instance?.close?.(copy.cx)); } catch (e) { console.error(e); }
+  copy.observer?.disconnect();
   copy.node.replaceChildren();
 }
 
@@ -121,18 +132,8 @@ function draw(copy) {
     copy.node.replaceChildren(pre);
     return;
   }
-  // Keep scroll offsets across the rebuild, by element id.
-  const scrolls = new Map();
-  for (const el of copy.node.querySelectorAll("[data-gid]")) {
-    if (el.scrollTop || el.scrollLeft) scrolls.set(el.dataset.gid, [el.scrollTop, el.scrollLeft]);
-  }
   let tree;
   try { tree = withCurrent(copy, () => copy.instance.render(copy.cx)); } catch (e) { report(copy, e); return; }
-  const dom = build(tree, copy, "r");
-  copy.node.replaceChildren(dom);
-  for (const el of copy.node.querySelectorAll("[data-gid]")) {
-    const s = scrolls.get(el.dataset.gid);
-    if (s) { el.scrollTop = s[0]; el.scrollLeft = s[1]; }
-  }
-  afterBuild(copy);
+  // Patched in place (049): focus, the caret and the keyboard survive a redraw.
+  try { render(tree, copy, copy.node); } catch (e) { report(copy, e); }
 }

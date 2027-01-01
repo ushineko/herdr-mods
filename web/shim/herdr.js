@@ -5,7 +5,7 @@
 // on the machine picked in the page, which is what a mod that follows the shown
 // space reads.
 
-import { call, state } from "./bridge.js";
+import { call, state, on } from "./bridge.js";
 import { runtime, ignored, mount, unmount } from "./runtime.js";
 
 const never = () => new Promise(() => {});
@@ -13,7 +13,16 @@ const never = () => new Promise(() => {});
 // ---- programs and files ---------------------------------------------------------------
 
 export const exec = (command, args = [], options = {}) => call("exec", { command, args, options });
-export const hc = (args) => call("hc", { args });
+// The desktop's chats coordinate through these labels; a page never writes them
+// (049), so a web chat can't take a chat away from the desktop.
+const GUARDED = /^(ushi\.chat|chat\.tab|herdr\.[a-z_.]+)=/;
+export function hc(args) {
+  if (args?.[0] === "label" && args.slice(2).some((a) => GUARDED.test(String(a)))) {
+    ignored(`hc label ${args.slice(2).join(" ")}`);
+    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+  }
+  return call("hc", { args });
+}
 export const home = () => state.home;
 export const appHome = () => state.appHome;
 export const checking = () => false;
@@ -24,11 +33,15 @@ export const pickFolder = async () => { ignored("pickFolder"); return null; };
 export const pickFiles = async () => { ignored("pickFiles"); return null; };
 export const playSound = () => null;
 
-export function watchFolder() {
-  ignored("watchFolder");
-  let cancel;
-  const p = new Promise((r) => { cancel = () => r([]); });
-  p.cancel = cancel;
+// A folder's next change, on the bridge's machine. A failed watch rejects, as the
+// app's does: the chat then reads again after the agent's activity instead.
+export function watchFolder(path) {
+  let cancelled = false, settle;
+  const p = new Promise((resolve, reject) => {
+    settle = resolve;
+    call("watchFolder", { path }).then((paths) => { if (!cancelled) resolve(paths ?? []); }, (e) => { if (!cancelled) reject(e); });
+  });
+  p.cancel = () => { cancelled = true; settle([]); };
   return p;
 }
 
@@ -42,11 +55,59 @@ export const spaces = () => [{
 }];
 export const focused = () => null;
 export const agents = () => [];
+// No panes: the page isn't the desktop's layout. A chat that finds no pane of its own
+// leaves the desktop's labels and tabs alone (049).
 export const panes = () => [];
-export const terminals = () => [];
+
+// The core's terminals as the desktop gives them, pushed by the bridge once asked for.
+let following = false;
+function follow() {
+  if (following) return;
+  following = true;
+  call("terminals.follow").then((list) => { if (!state.terminals) state.terminals = list; wake("terminals"); }).catch(() => { following = false; });
+}
+export function terminals() { follow(); return state.terminals ?? []; }
+
+// nextChange(keys): resolves on the next change to a key the page can see change
+// (terminals, shared, machines); focus, panes and the window don't change here.
+const waiting = new Set();
+function wake(key) { for (const w of [...waiting]) if (!w.keys || w.keys.includes(key)) { waiting.delete(w); w.resolve([key]); } }
+on("terminals", () => wake("terminals"));
+// A new event stream (a reconnect) is a new page to the bridge: follow again.
+on("snapshot", () => { if (following) { following = false; follow(); } });
+on("shared", () => wake("shared"));
+on("machines", () => wake("machines"));
+export function nextChange(keys) {
+  follow();
+  let w;
+  const p = new Promise((resolve) => { w = { keys: keys?.length ? keys : null, resolve }; waiting.add(w); });
+  p.cancel = () => { waiting.delete(w); w.resolve([]); };
+  return p;
+}
 export const terminalRows = () => ({ rows: [], total: 0 });
 export const setAgentOrder = () => null;
-export function watchTerminal() { ignored("watchTerminal"); const p = never(); p.cancel = () => {}; return p; }
+// The terminal's next output (the bridge keeps an observe-only attach while watched).
+// A failed watch (the bridge restarting, the network) is tried again quietly rather
+// than rejected: the chat gives up on a rejected watch until its terminal gets a
+// pane, which never happens in a page.
+const WATCH_RETRY_MS = 2000;
+export function watchTerminal(address) {
+  let cancelled = false, settle;
+  const p = new Promise((resolve) => {
+    settle = resolve;
+    const attempt = (failed) => {
+      if (cancelled) return;
+      call("term.watch", { terminal: address }).then(
+        () => { if (!cancelled) resolve(null); },
+        // After a failure, output may have come meanwhile: the first success reports it.
+        () => setTimeout(() => (failed ? attempt(true) : attempt(true)), WATCH_RETRY_MS),
+      );
+    };
+    attempt(false);
+  });
+  p.cancel = () => { cancelled = true; settle(null); };
+  return p;
+}
 export const readTerminal = (address, options = {}) => call("hc", { args: ["read", address, "--json", ...(options.lines ? ["--lines", String(options.lines)] : [])] })
   .then((r) => { try { return JSON.parse(r.stdout); } catch { throw new Error(r.stderr || "read failed"); } });
 
@@ -116,7 +177,7 @@ export function setShared(key, value) {
   return null;
 }
 export const nextCommand = never; // no palette or keys.json in the browser
-export function nextChange() { const p = never(); p.cancel = () => {}; return p; }
+
 
 // ---- overlays: a popup over the page ------------------------------------------------------
 

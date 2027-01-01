@@ -65,11 +65,49 @@ body {
 .terms-keys { flex: none; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; background: var(--chrome); border-top: 1px solid var(--border); }
 .terms-key { flex: none; min-width: 44px; height: 36px; font: inherit; font-size: 15px; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; touch-action: manipulation; }
 .terms-key.armed { background: var(--accent); color: var(--accent-foreground); }
-/* Narrow screens: the list and the terminal take turns. */
-@media (max-width: 760px) {
-  .terms-list { width: 100%; border-right: 0; }
-  .terms-pane { display: none; }
-  .terms.showing .terms-list { display: none; }
-  .terms.showing .terms-pane { display: flex; }
-  .terms-back { display: inline-block; }
+/* ---- Layout by device class (spec 049 D3), set on .terms as data-layout ---- */
+.terms { position: relative; }
+.terms-listbtn { display: none; min-width: 36px; }
+.terms-switch { display: inline-flex; gap: 0; }
+.terms-switch .terms-btn { border-radius: 0; }
+.terms-switch .terms-btn:first-child { border-radius: 6px 0 0 6px; }
+.terms-switch .terms-btn:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.terms-switch .terms-btn.on { background: var(--accent); color: var(--accent-foreground); border-color: var(--accent); }
+/* Phone: the list and the open terminal or chat take turns. */
+.terms[data-layout="phone"] .terms-list { width: 100%; border-right: 0; }
+.terms[data-layout="phone"] .terms-pane { display: none; }
+.terms[data-layout="phone"].showing .terms-list { display: none; }
+.terms[data-layout="phone"].showing .terms-pane { display: flex; }
+.terms[data-layout="phone"] .terms-listbtn { display: inline-block; }
+.terms[data-layout="phone"] .terms-head { padding: 4px 6px; gap: 6px; }
+/* Tablet: the open one takes the width; the list is a drawer from the left. */
+.terms[data-layout="tablet"] .terms-list { position: absolute; left: 0; top: 0; bottom: 0; width: 320px; z-index: 30;
+  background: var(--background); transform: translateX(-100%); transition: transform .18s ease; box-shadow: none; }
+.terms[data-layout="tablet"].drawer .terms-list { transform: none; box-shadow: 0 0 30px rgba(0, 0, 0, .5); }
+.terms[data-layout="tablet"] .terms-listbtn { display: inline-block; }
+
+/* ---- The chat (spec 049) ---- */
+.terms-chat { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.terms-chat-root { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.terms-chat-root > div { flex: 1; min-height: 0; }
+.herdr-textarea, .herdr-input {
+  display: block; width: 100%; background: transparent; color: inherit; font: inherit; line-height: 1.4;
+  border: 0; outline: none; resize: none; padding: 0; margin: 0; -webkit-user-select: text; user-select: text;
 }
+.herdr-input { height: auto; }
+.herdr-md { -webkit-user-select: text; user-select: text; line-height: 1.5; overflow-wrap: anywhere; }
+.herdr-md > :first-child { margin-top: 0; }
+.herdr-md > :last-child { margin-bottom: 0; }
+.herdr-md p, .herdr-md ul, .herdr-md ol, .herdr-md blockquote, .herdr-md pre, .herdr-md table { margin: 0 0 .7em; }
+.herdr-md ul, .herdr-md ol { padding-left: 1.4em; }
+.herdr-md h1, .herdr-md h2, .herdr-md h3, .herdr-md h4 { margin: .9em 0 .4em; line-height: 1.25; }
+.herdr-md h1 { font-size: 1.35em; } .herdr-md h2 { font-size: 1.2em; } .herdr-md h3 { font-size: 1.08em; }
+.herdr-md a { color: var(--accent); }
+.herdr-md code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; background: var(--raised); padding: .1em .3em; border-radius: 4px; }
+.herdr-md pre { background: var(--raised); padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
+.herdr-md pre code { background: none; padding: 0; font-size: .88em; }
+.herdr-md blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--muted); }
+.herdr-md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.herdr-md th, .herdr-md td { border: 1px solid var(--border); padding: 4px 8px; }
+.herdr-md img { max-width: 100%; }
+.herdr-md hr { border: 0; border-top: 1px solid var(--border); }

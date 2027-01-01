@@ -92,6 +92,8 @@ const EVENTS = ["nextChange", "watchTerminal", "readTerminal"].every((f) => type
 const CHANGE_KEYS = ["focused", "window", "shared", "terminals", "spaces", "panes", "machines"];
 // A screen read that hasn't answered by then counts as failed (a machine gone quiet).
 const READ_DEADLINE = 10000;
+// Below this width (px) the message bar shows the context gauge as a share only (spec 049).
+const NARROW_BAR = 560;
 // Waits until `ms` have passed since `since`: one timer, after an event (spec 039 D2).
 const pace = (cx, since, ms) => {
   const left = ms - (Date.now() - since);
@@ -3677,7 +3679,11 @@ export default class Chat extends View {
     const m = contextMeter(this.t?.context, this.t?.model ?? this.current().model);
     if (!m) return div();
     const color = m.level === "full" ? t.ansi1 : m.level === "high" ? t.blocked : t.dim;
-    return div().px(6).text_size(tsz(11.5)).text_color(color).child(m.percent == null ? m.text : `${m.text} context`);
+    // herdr-mods spec 049: a narrow chat (a phone, a thin pane) shows only the share,
+    // so the message bar's row fits; the whole reading is in the tooltip.
+    const narrow = this.width < NARROW_BAR && m.percent != null;
+    return div().id("context-gauge").flex_none().px(6).text_size(tsz(11.5)).text_color(color).tooltip(`${m.text} context`)
+      .child(narrow ? `${m.percent}%` : m.percent == null ? m.text : `${m.text} context`);
   }
 
   // The model and effort of the running session: a button in the message bar
@@ -3688,7 +3694,8 @@ export default class Chat extends View {
     if (!name) return div();
     const label = h_flex().gap(5).items_center()
       .child(div().text_color(t.foreground).child(this.switching ? "Switching…" : modelName(cat?.models, model)))
-      .when(Boolean(effort) && !this.switching, (el) => el.child(div().text_color(t.dim).child(effort)))
+      // herdr-mods spec 049: a narrow chat leaves the effort to the menu, so the bar fits.
+      .when(Boolean(effort) && !this.switching && this.width >= NARROW_BAR, (el) => el.child(div().text_color(t.dim).child(effort)))
       .child(div().text_color(t.dim).text_size(tsz(10)).child("⌄"));
     const efforts = cat?.models.find((m) => m.id === model)?.efforts ?? [];
     const pick = (m, e) => (_ev, cx) => { this.showModels = false; this.applyModel(m, e, cx); };
