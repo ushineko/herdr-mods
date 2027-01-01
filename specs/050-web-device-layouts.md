@@ -122,8 +122,29 @@ found:
 - git's narrow layout gives its recent commits a fixed-height pane: in a short
   dock cell its sections need more height than they get, and the pane runs under
   git's footer. gpui would lay it out the same way; the desktop's docks are taller.
-- The terminal draws Nerd Font icons (in shell prompts) as boxes: the devices
-  don't have the font. Vendoring Symbols Nerd Font (OFL) would fix it.
+- ~~The terminal draws Nerd Font icons as boxes~~: fixed 2027-01-01 (operator
+  asked), with Symbols Nerd Font Mono v3.5.1 vendored in `web/vendor/nerd-font/`
+  (MIT; its icon sets' own licences and attributions in `README-upstream.md`),
+  used for the icons' code points only.
+
+## Found on the iPad (operator, 2027-01-01)
+
+- **Resizing was glitchy**: a terminal sometimes didn't refill, or a blank gap
+  stayed at the bottom. The page followed only the on-screen keyboard, not window
+  resizes (Split View, Stage Manager, a late rotation), and terminals refit on
+  window events, before the new layout settled. The page now follows every
+  viewport change, and terminals refit from a ResizeObserver on their own box
+  (once more after it settles); what whole rows leave is the terminal's colour,
+  not xterm's black.
+- **Cmd +/− did nothing.** It now sizes a chat's text (its own `setFont`, as its
+  A−/A+: the chat applies its font commands only in a pane of its own, which the
+  page never gives it) or a terminal's font (kept per device); Cmd 0 resets.
+- Found while testing that: over HTTP/1.1 a browser allows six connections per
+  host, and the calls that wait (a terminal's output, a folder's change) held
+  one each: with the chat's and the dock's watches waiting, the chat's own code
+  never loaded. Those calls now answer at once with an id, and their result comes
+  on the page's event stream. (`tailscale serve` speaks HTTP/2, which doesn't have
+  the limit, but the page no longer depends on that.)
 
 ## E2E
 

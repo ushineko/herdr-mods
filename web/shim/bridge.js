@@ -92,8 +92,26 @@ export async function call(op, args = {}, retried = false) {
   let body;
   try { body = await res.json(); } catch { throw new Error(`the bridge answered ${res.status}`); }
   if (!body.ok) throw new Error(body.error ?? "failed");
+  // A call that waits answers with an id; its result comes on the event stream.
+  if (body.value && typeof body.value === "object" && typeof body.value.pending === "string") return waitFor(body.value.pending);
   return body.value;
 }
+
+const waits = new Map(); // id -> { resolve, reject }
+const doneEarly = new Map(); // a result that came before its id was known
+function waitFor(id) {
+  const early = doneEarly.get(id);
+  if (early) { doneEarly.delete(id); return early.ok ? Promise.resolve(early.value) : Promise.reject(new Error(early.error)); }
+  return new Promise((resolve, reject) => waits.set(id, { resolve, reject }));
+}
+on("done", (m) => {
+  const w = waits.get(m.id);
+  if (!w) { doneEarly.set(m.id, m); return; }
+  waits.delete(m.id);
+  if (m.ok) w.resolve(m.value); else w.reject(new Error(m.error));
+});
+// A new stream is a new page to the bridge: what waited on the old one is gone.
+on("snapshot", () => { for (const w of waits.values()) w.reject(new Error("the connection ended")); waits.clear(); doneEarly.clear(); });
 
 // Bytes across the bridge travel as base64.
 export function toBase64(bytes) {

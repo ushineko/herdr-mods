@@ -6,7 +6,7 @@
 import { Terminal } from "/web/vendor/xterm/xterm.mjs";
 import { FitAddon } from "/web/vendor/xterm/addon-fit.mjs";
 import { call, on, state, toBase64, fromBase64, homeBase } from "/web/shim/bridge.js";
-import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
+import { runtime, mount, unmount, redrawAll, withCurrent, schedule } from "/web/shim/runtime.js";
 import { layoutFor } from "/web/shim/touch.js";
 import { tabsModel, whereIs } from "/web/shim/tabs.js";
 import { focusChanged } from "/web/shim/herdr.js";
@@ -15,7 +15,10 @@ import { focusChanged } from "/web/shim/herdr.js";
 const CHAT_MOD = "ushi-naruse";
 const OPEN_KEY = "herdr-web.open"; // sessionStorage: { address, mode } of the open one
 
-const BASE_FONT = 14;
+// The terminal's font size (Cmd+/−, 050), per device.
+const TERM_FONT_KEY = "herdr-web.term-font";
+const DEFAULT_FONT = 14, FONT_MIN = 8, FONT_MAX = 24;
+const baseFont = () => Math.min(FONT_MAX, Math.max(FONT_MIN, Number(localStorage.getItem(TERM_FONT_KEY)) || DEFAULT_FONT));
 const LIST_REFRESH_MS = 5000;
 const KEY_BATCH_MS = 6;
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -31,6 +34,12 @@ const DOCK_W_KEY = "herdr-web.dock-width", DOCK_H_KEY = "herdr-web.dock-height";
 const DOCK_W = 340, DOCK_H = 0.38; // px; a share of the body's height
 // A dock panel that sizes itself (hayami fits its readings); the others share the rest.
 const NATURAL = new Set(["hayami"]);
+
+// The terminal's fonts: a monospace face, then the Nerd Font symbols for the icons
+// prompts draw (050), one cell wide.
+const TERM_FONTS = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Symbols Nerd Font Mono", monospace';
+// Loaded before a terminal first measures its cells, so icons don't draw as boxes.
+const iconsReady = document.fonts?.load('14px "Symbols Nerd Font Mono"', "\ue0b0").catch(() => {}) ?? Promise.resolve();
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
@@ -55,6 +64,7 @@ export class TerminalsView {
     this.current = null; // the list entry shown, and how: { t, mode: "chat" | "terminal" }
     this.listTimer = null;
     root.classList.add("terms");
+    window.herdrTerms = this; // a handle for looking into the page from devtools
     this.model = []; // spaces and tabs (050 D4)
     this.selSpace = null; // the space whose tabs the strip shows
     this.dockCopies = []; // the dock's mounted mods
@@ -91,9 +101,15 @@ export class TerminalsView {
       this.setLayout();
       clearTimeout(this.refitTimer);
       this.refitTimer = setTimeout(() => (this.open?.mode === "fit" ? this.fitToScreen() : this.scale()), REFIT_MS);
+      // Once more after it has settled: a second resize can land after the first refit.
+      clearTimeout(this.refitLate);
+      this.refitLate = setTimeout(() => (this.open?.mode === "fit" ? this.fitToScreen() : this.scale()), REFIT_MS * 4);
     };
-    window.visualViewport?.addEventListener("resize", this.onResize);
-    addEventListener("resize", this.onResize);
+    // From the boxes themselves, not window events: a window event comes before the new
+    // layout settles, and the terminal sometimes didn't refill (050).
+    this.resizer = new ResizeObserver(() => this.onResize());
+    this.resizer.observe(this.root);
+    this.resizer.observe(this.pane);
     // Leaving the page ends its terminal at once; otherwise the bridge only notices
     // when its event stream's ping fails through tailscale serve (about 45 s).
     this.onHide = () => {
@@ -105,16 +121,27 @@ export class TerminalsView {
       }).catch(() => {});
     };
     addEventListener("pagehide", this.onHide);
+    // Cmd+/− and Cmd+0 (Ctrl outside a terminal): the chat's text size, or the terminal's.
+    this.onKey = (e) => {
+      if (!(e.metaKey || (e.ctrlKey && !e.target?.closest?.(".xterm")))) return;
+      const step = e.key === "=" || e.key === "+" ? 1 : e.key === "-" || e.key === "_" ? -1 : e.key === "0" ? 0 : null;
+      if (step === null || !this.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.zoom(step);
+    };
+    document.addEventListener("keydown", this.onKey, true);
     this.refresh();
     this.listTimer = setInterval(() => this.refresh(), LIST_REFRESH_MS);
   }
 
   destroy() {
     clearInterval(this.listTimer);
-    removeEventListener("resize", this.onResize);
-    window.visualViewport?.removeEventListener("resize", this.onResize);
+    this.resizer?.disconnect();
     clearTimeout(this.refitTimer);
+    clearTimeout(this.refitLate);
     removeEventListener("pagehide", this.onHide);
+    document.removeEventListener("keydown", this.onKey, true);
     for (const off of this.offs) off();
     this.closeTerminal();
     if (this.chat) { unmount(this.chat); this.chat = null; }
@@ -156,6 +183,24 @@ export class TerminalsView {
     const b = el("button", "terms-btn terms-size");
     b.addEventListener("click", () => this.setMode(this.open?.mode === "fit" ? "native" : "fit"));
     return b;
+  }
+
+  // Text size (050). A chat: its own setFont, as its A−/A+ (the chat applies its font
+  // commands only in a pane of its own, which the page never gives it). A terminal: the
+  // page's size for terminals, kept per device; a fitted terminal refits to it.
+  zoom(step) {
+    const c = this.chat;
+    if (this.current?.mode === "chat" && c?.instance?.setFont) {
+      withCurrent(c, () => c.instance.setFont(step));
+      schedule(c);
+      return;
+    }
+    const o = this.open;
+    if (!o) return;
+    const next = step === 0 ? DEFAULT_FONT : Math.min(FONT_MAX, Math.max(FONT_MIN, baseFont() + step));
+    localStorage.setItem(TERM_FONT_KEY, String(next));
+    if (o.mode === "fit") this.fitToScreen();
+    else { o.term.options.fontSize = next; this.scale(); }
   }
 
   // ---- the dock (050 D1, D2) ---------------------------------------------------------
@@ -475,10 +520,12 @@ export class TerminalsView {
     const status = el("div", "terms-note", `Opening ${t.address}…`);
     this.pane.replaceChildren(head, box, status);
     if (touch) this.pane.append(this.keyBar());
+    await iconsReady;
+    if (this.current?.t !== t) return;
 
     const term = new Terminal({
-      fontFamily: 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace',
-      fontSize: BASE_FONT, scrollback: 5000, theme: xtermTheme(state.theme),
+      fontFamily: TERM_FONTS,
+      fontSize: baseFont(), scrollback: 5000, theme: xtermTheme(state.theme),
       allowProposedApi: false, cursorBlink: false, macOptionIsMeta: true,
     });
     const fit = new FitAddon();
@@ -541,7 +588,7 @@ export class TerminalsView {
     o.cols = cols;
     o.rows = rows;
     o.term.resize(cols, rows);
-    if (o.mode === "fit") o.term.options.fontSize = BASE_FONT;
+    if (o.mode === "fit") o.term.options.fontSize = baseFont();
     else this.scale();
   }
 
@@ -554,7 +601,7 @@ export class TerminalsView {
     const now = o.term.options.fontSize;
     const byWidth = (now * (o.box.clientWidth - 4)) / screen.offsetWidth;
     const byHeight = (now * (o.box.clientHeight - 4)) / screen.offsetHeight;
-    const size = Math.max(5, Math.min(BASE_FONT, Math.floor(Math.min(byWidth, byHeight) * 10) / 10));
+    const size = Math.max(5, Math.min(baseFont(), Math.floor(Math.min(byWidth, byHeight) * 10) / 10));
     if (Math.abs(size - now) >= 0.1) {
       o.term.options.fontSize = size;
       requestAnimationFrame(() => this.scale()); // line height doesn't scale exactly
@@ -565,7 +612,7 @@ export class TerminalsView {
   fitToScreen() {
     const o = this.open;
     if (!o?.id) return;
-    o.term.options.fontSize = BASE_FONT;
+    o.term.options.fontSize = baseFont();
     const d = o.fit.proposeDimensions();
     if (!d?.cols || !d?.rows || (d.cols === o.cols && d.rows === o.rows && o.term.cols === d.cols)) return;
     o.term.resize(d.cols, d.rows);

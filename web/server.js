@@ -310,6 +310,13 @@ const OPS = {
   },
 };
 
+// Calls that wait (050): a terminal's next output, a folder's next change. Answering
+// them when they resolve held an HTTP connection each, and over HTTP/1.1 a browser
+// allows six per host: with the chat's and the dock's watches waiting, nothing else
+// loaded (the chat's own code hung). They answer at once with an id instead, and
+// their result comes on the page's event stream.
+const WAITING = new Set(["term.watch", "watchFolder"]);
+
 async function call(req, res) {
   const chunks = [];
   let size = 0;
@@ -324,6 +331,15 @@ async function call(req, res) {
   const c = clients.get(body?.client);
   if (!op) return reply(res, 400, { ok: false, error: `unknown call ${body?.op}` });
   if (!c) return reply(res, 409, { ok: false, error: "no event stream: reload the page" });
+  if (WAITING.has(body.op)) {
+    const pending = randomBytes(8).toString("hex");
+    reply(res, 200, { ok: true, value: { pending } });
+    Promise.resolve().then(() => op(body.args ?? {}, c)).then(
+      (value) => { if (clients.get(body.client) === c) send(c.res, { type: "done", id: pending, ok: true, value: value ?? null }); },
+      (e) => { if (clients.get(body.client) === c) send(c.res, { type: "done", id: pending, ok: false, error: String(e?.message ?? e) }); },
+    );
+    return;
+  }
   try {
     reply(res, 200, { ok: true, value: (await op(body.args ?? {}, c)) ?? null });
   } catch (e) {

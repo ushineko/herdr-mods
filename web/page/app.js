@@ -131,14 +131,20 @@ function checkVersion(v) {
   document.body.append(b);
 }
 
-// iOS: the on-screen keyboard shrinks the visual viewport, not the layout one. Follow
-// it, so the terminal's key bar sits just above the keyboard.
-if (window.visualViewport) {
+// iOS: the on-screen keyboard shrinks the visual viewport, not the layout one. The
+// page follows it, so the terminal's key bar sits just above the keyboard; and it
+// follows the window too (Split View, Stage Manager, a rotation iOS reports late),
+// which left a blank gap at the bottom when only the keyboard was followed (050).
+{
   const follow = () => {
-    document.body.style.height = `${visualViewport.height}px`;
+    const h = window.visualViewport?.height ?? innerHeight;
+    document.body.style.height = `${Math.round(h)}px`;
     window.scrollTo(0, 0);
   };
-  visualViewport.addEventListener("resize", follow);
+  const soon = () => { follow(); setTimeout(follow, 250); setTimeout(follow, 700); };
+  window.visualViewport?.addEventListener("resize", follow);
+  addEventListener("resize", soon);
+  addEventListener("orientationchange", soon);
   follow();
 }
 

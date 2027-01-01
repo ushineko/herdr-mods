@@ -115,6 +115,10 @@ it's listed even while the chat has hidden it.
 - On a touch screen, a key bar sits above the keyboard: esc, tab, ⇧tab, ctrl
   (applies to the next key), arrows and ^C.
 - On a narrow screen the list and the terminal take turns (‹ List goes back).
+- **Cmd +/−** (Ctrl outside a terminal) sizes the text: a chat's own text size (as
+  its A−/A+), or the terminal's font, kept per device; **Cmd 0** resets it.
+- Shell prompts' icons draw with the vendored Symbols Nerd Font Mono
+  (`web/vendor/nerd-font/`), fetched only when a page shows one.
 
 The bridge runs one `hc connect` per open terminal and ends it when you leave
 the terminal or close the page.

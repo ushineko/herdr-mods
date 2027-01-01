@@ -1,10 +1,19 @@
 /* Web host page (spec 047 R6). Colours come from theme(), set as variables by app.js. */
+
+/* The icons shell prompts draw (Powerline, Nerd Font symbols: spec 050), only for their
+   code points, so the file comes down only when a page shows one. */
+@font-face {
+  font-family: "Symbols Nerd Font Mono";
+  src: url("/web/vendor/nerd-font/SymbolsNerdFontMono-Regular.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+23FB-23FE, U+2665, U+26A1, U+2B58, U+E000-F8FF, U+F0000-FFFFD;
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
   display: flex; flex-direction: column;
   background: var(--background, #1e2127); color: var(--foreground, #c8ccd4);
-  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif, "Symbols Nerd Font Mono";
   -webkit-user-select: none; user-select: none;
   -webkit-text-size-adjust: 100%;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -62,6 +71,9 @@ body {
 .terms-btn.on { background: var(--accent); color: var(--accent-foreground); border-color: var(--accent); }
 .terms-box { flex: 1; min-height: 0; overflow: hidden; padding: 2px; background: var(--background); }
 .terms-box .xterm { height: 100%; }
+/* What a fitted terminal's whole rows leave at the bottom is the terminal's own colour,
+   not xterm's default black (050). */
+.terms-box .xterm-viewport, .terms-box .xterm { background-color: var(--background) !important; }
 .terms-note { padding: 12px; color: var(--dim); }
 .terms-keys { flex: none; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; background: var(--chrome); border-top: 1px solid var(--border); }
 .terms-key { flex: none; min-width: 44px; height: 36px; font: inherit; font-size: 15px; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; touch-action: manipulation; }
