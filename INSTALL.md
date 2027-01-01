@@ -212,7 +212,15 @@ operator's fork of Stormxftw/herdr-webtab (Apache-2.0) with fixes for macOS (iss
 git clone https://github.com/ushineko/herdr-webtab ~/git/herdr-webtab
 cd ~/git/herdr-webtab && git remote add upstream https://github.com/Stormxftw/herdr-webtab
 node install.mjs --no-guard            # add --chrome <path> if it finds no browser
+# linux-desktop, two windows: one browser for both, each window's pages in that window
+node install.mjs --no-guard --app-home ~/.config/herdr-app --link ~/.config/herdr-app-work
 ```
+
+When Herdr spans machines (a space shown in windows on two machines), a web tab runs
+in one browser, its home's: the machine whose agent opened it, or whose window a link
+was clicked in. Other windows show a card saying where it runs, with "Open a separate
+copy here". A sign-in that returns to `127.0.0.1` has to finish on the CLI's machine
+(#87).
 
 Check: `curl -s http://127.0.0.1:9441/status` shows `"ready":true`; `claude mcp get
 webtab` shows it connected; `WEBTAB_OPEN_DRY_RUN=1
