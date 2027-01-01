@@ -166,7 +166,7 @@ export class TerminalsView {
     this.dockBox.replaceChildren();
   }
 
-  // The desktop's dock: a column on a wide screen and on a phone (shown on its own),
+  // The desktop's dock: a column on the right on a wide screen, and on a phone (shown on its own),
   // along the bottom on a tablet. Each panel is the installed mod, given the dock it
   // sits in as the desktop gives it (props.dock).
   async buildDock() {
@@ -256,7 +256,7 @@ export class TerminalsView {
       const box = this.body.getBoundingClientRect();
       const move = (ev) => {
         if (layout === "wide") {
-          const w = Math.round(Math.min(Math.max(ev.clientX - box.left, 220), box.width * 0.6));
+          const w = Math.round(Math.min(Math.max(box.right - ev.clientX, 220), box.width * 0.6)); // the dock is on the right
           this.dockBox.style.width = `${w}px`;
           localStorage.setItem(DOCK_W_KEY, String(w));
         } else if (layout === "tablet") {

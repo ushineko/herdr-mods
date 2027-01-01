@@ -102,9 +102,11 @@ body {
 .terms-dock-cell.natural .terms-dock-mod { position: static; }
 .terms-dock-tab { flex: 1; }
 
-/* iPad landscape and wide screens: the dock in a column on the left. */
+/* iPad landscape and wide screens: the dock in a column on the right, as the desktop's right dock. */
 .terms[data-layout="wide"] .terms-body { flex-direction: row; }
-.terms[data-layout="wide"] .terms-handle { width: 5px; cursor: col-resize; }
+.terms[data-layout="wide"] .terms-pane { order: 0; }
+.terms[data-layout="wide"] .terms-handle { order: 1; width: 5px; cursor: col-resize; }
+.terms[data-layout="wide"] .terms-dock { order: 2; }
 /* iPad portrait: the dock along the bottom. */
 .terms[data-layout="tablet"] .terms-body { flex-direction: column; }
 .terms[data-layout="tablet"] .terms-pane { order: 0; }

@@ -36,7 +36,7 @@ found:
 
   | | Tabs | Dock | Main |
   |---|---|---|---|
-  | iPad landscape (wide) | the spaces, then the tabs, as on the desktop | a column on the left | the open terminal or chat |
+  | iPad landscape (wide) | the spaces, then the tabs, as on the desktop | a column on the right (corrected from left by the operator, 2027-01-01) | the open terminal or chat |
   | iPad portrait (tablet) | as landscape | along the bottom | as landscape |
   | iPhone (phone) | a compact dropdown | none beside the main area: a separate Dock entry shows it full screen | full screen |
 
@@ -104,7 +104,7 @@ found:
       the default's when Default is; unit tests for `--session`. (2027-01-01,
       through `tailscale serve` on linux-desktop: Default lists 15 agents, Work 6
       from the work core; a work chat opened with its history.)
-- [x] iPad landscape: tabs on top, the dock on the left; portrait: tabs on top,
+- [x] iPad landscape: tabs on top, the dock on the right; portrait: tabs on top,
       the dock along the bottom. iPhone: a tab dropdown and a Dock entry.
       (Chromium at 1180×820, 820×1180 and 390×844, and rotating without a
       reload: the dock rebuilds and what's open stays open.)

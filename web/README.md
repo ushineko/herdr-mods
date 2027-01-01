@@ -145,7 +145,7 @@ In Terminals and Chats, the page lays out the desktop's structure per device:
 
 | Device | Tabs | Dock |
 |---|---|---|
-| iPad landscape, desktop (1100 px and up) | spaces in a row, then the chosen space's tabs | a column on the left |
+| iPad landscape, desktop (1100 px and up) | spaces in a row, then the chosen space's tabs | a column on the right |
 | iPad portrait (760–1099 px) | the same | along the bottom |
 | iPhone (under 760 px) | a dropdown of space / tab in the header | the Dock button shows it over the main area |
 
