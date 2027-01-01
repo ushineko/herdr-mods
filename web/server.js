@@ -349,6 +349,14 @@ const OPS = {
   "term.watch": ({ terminal }, c) => watchTerminal(c, String(terminal)),
   watchFolder: ({ path: p }, c) => watchFolder(c, String(p)),
   "app.do": ({ command, args }, c) => appDo(c, String(command), args),
+  // The desktop window's spaces, tabs, panes and nested-tab stacks (ushineko spec 012).
+  "app.ls": async (_a, c) => {
+    const r = await host.run(host.appProgram(), ["ls"], { env: { HERDR_APP_HOME: c.session.appHome }, core: c.session.core, timeout: 10_000 });
+    let out = null;
+    try { out = JSON.parse(r.stdout); } catch { /* not JSON */ }
+    if (r.code !== 0 || !out?.spaces) throw new Error(r.stderr.trim() || "the desktop app isn't running for this session");
+    return out;
+  },
   "app.agents": ({ on }, c) => agentsOn(c, on ?? null),
   // The desktop's dock, from the session's layout (050 D2).
   dock: async (_a, c) => {

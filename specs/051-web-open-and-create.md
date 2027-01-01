@@ -54,6 +54,15 @@ it doesn't know is not established (R6 finds out).
   from labels; otherwise a new tab in a space the person picks); and New chat (the
   chat's own New chat form, the mod opened in its dialog mode).
 
+- D5 (operator, 2027-01-01: option 1) **Tabs and nested tabs from the window**: the
+  page takes its spaces, tabs, panes and nested-tab stacks from the desktop window
+  (`herdr-app ls`, which the app fork extends: ushineko spec 012, each pane's
+  `stack` and name, and a tab's mod panes with their props), falling back to the
+  core's `where` labels without it. A tab's nested tabs show as a strip in the header
+  (a dropdown on a phone) with a + (`pane.stack`). git's view and edit go through
+  the desktop too (`tab.new`: a real viewer or editor tab in the window, which stays
+  where it was), so they show in the page's tab strip as on the desktop.
+
 ## Requirements
 
 - R1 **`tab.new` and `agent.focus`** (D1), in Terminals and Chats.

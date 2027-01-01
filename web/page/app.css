@@ -210,3 +210,10 @@ body {
 .terms-form { gap: 8px; padding: 12px; width: 290px; }
 .terms-form-title { font-weight: 600; }
 .terms-input { font: inherit; font-size: 16px; color: inherit; background: var(--input); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+
+/* ---- Nested tabs in the header (ushineko spec 012 / 051) ---- */
+.terms-nested { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; }
+.terms-nested .terms-btn { border: 0; }
+.terms-single { display: inline-flex; }
+.terms-peers { gap: 6px; align-items: center; }
+.terms-panepick { max-width: 40%; }

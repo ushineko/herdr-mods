@@ -39,3 +39,48 @@ test("whereIs finds a terminal's space and tab", () => {
   assert.equal(whereIs(m, "t3").tab.name, "2");
   assert.equal(whereIs(m, "nope"), null);
 });
+
+import { tabsFromApp, leadOf, panesOf } from "../web/shim/tabs.js";
+
+// The shape of herdr-app ls with ushineko spec 012 (2027-01-01), trimmed.
+const LS = { spaces: [
+  { id: "sp1", name: "mods", folder: "/h/mods", machine: null, tabs: [
+    { id: "tb1", name: "1", settled: false, terminals: [
+      { terminal: "t1", pane: "p1", app: null, status: null, pane_name: "shell", stack: { id: "s1", index: 1, shown: false } },
+      { terminal: "t2", pane: "p2", app: "claude-code", status: "idle", pane_name: null, stack: { id: "s1", index: 0, shown: true } },
+      { terminal: "t3", pane: "p3", app: null, status: null, pane_name: null, stack: null },
+    ], mods: [{ pane: "p4", mod: "cria-file-preview", props: { file: "/h/mods/a.md" }, pane_name: "a.md", stack: null }] },
+    { id: "tb2", name: "hidden", settled: true, terminals: [{ terminal: "t9", pane: "p9", stack: null }], mods: [] },
+  ] },
+  { id: "linux-desktop/sp2", name: "remote", machine: "linux-desktop", tabs: [
+    { id: "linux-desktop/tb3", name: "2", settled: false, terminals: [{ terminal: "linux-desktop/t5", pane: "p5", stack: null }], mods: [] },
+  ] },
+] };
+const FACTS = groupTerminals([{ address: "t2", state: "live", title: "Fixing it", cwd: "/h/mods", labels: { where: "mods / 1" }, status: { app: "claude-code", state: "working" } }]);
+
+test("tabs as the window has them, settled tabs left out, mod tabs in", () => {
+  const m = tabsFromApp(LS, FACTS);
+  assert.deepEqual(m.map((s) => s.key), ["sp1", "linux-desktop/sp2"]);
+  assert.deepEqual(m[0].tabs.map((t) => t.name), ["1"]);
+  assert.deepEqual(m[0].tabs[0].terminals.map((t) => t.address ?? t.mod), ["t1", "t2", "t3", "cria-file-preview"]);
+  assert.equal(m[1].tabs[0].terminals[0].machine, "linux-desktop");
+});
+
+test("the core's facts win for a terminal, the window's for its place", () => {
+  const t2 = tabsFromApp(LS, FACTS)[0].tabs[0].terminals[1];
+  assert.equal(t2.title, "Fixing it");
+  assert.equal(t2.status, "working");
+  assert.deepEqual(t2.stack, { id: "s1", index: 0, shown: true });
+});
+
+test("a tab opens to its shown nested tab; panes grouped by stack, in order", () => {
+  const tab = tabsFromApp(LS, FACTS)[0].tabs[0];
+  assert.equal(leadOf(tab).address, "t2");
+  const g = panesOf(tab);
+  assert.deepEqual(g.map((x) => x.members.map((t) => t.address ?? t.mod)), [["t2", "t1"], ["t3"], ["cria-file-preview"]]);
+});
+
+test("agents only keeps the agents", () => {
+  const m = tabsFromApp(LS, FACTS, { agentsOnly: true });
+  assert.deepEqual(m.flatMap((s) => s.tabs).flatMap((t) => t.terminals).map((t) => t.address), ["t2"]);
+});

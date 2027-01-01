@@ -8,7 +8,7 @@ import { FitAddon } from "/web/vendor/xterm/addon-fit.mjs";
 import { call, on, state, toBase64, fromBase64, homeBase } from "/web/shim/bridge.js";
 import { runtime, mount, unmount, redrawAll, withCurrent, schedule } from "/web/shim/runtime.js";
 import { layoutFor } from "/web/shim/touch.js";
-import { tabsModel, whereIs } from "/web/shim/tabs.js";
+import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf } from "/web/shim/tabs.js";
 import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
@@ -242,6 +242,48 @@ export class TerminalsView {
     else { o.term.options.fontSize = next; this.scale(); }
   }
 
+  // A tab's nested tabs and other panes, in the header (iPad) or as a dropdown (iPhone).
+  paneStrip(tab, open) {
+    const isOpen = (x) => (x.address && x.address === open.address) || (x.pane && x.pane === this.current?.pane);
+    const label = (x) => x.paneName || (x.app ? (x.title || x.app) : x.title) || x.mod || x.address;
+    if (this.root.dataset.layout === "phone") {
+      const pick = el("select", "terms-tabpick terms-panepick");
+      panesOf(tab).forEach((g, gi) => g.members.forEach((x, i) => pick.append(new Option(`${g.stack ? "↳ " : ""}${label(x)}`, `${gi}:${i}`))));
+      const groups = panesOf(tab);
+      groups.forEach((g, gi) => g.members.forEach((x, i) => { if (isOpen(x)) pick.value = `${gi}:${i}`; }));
+      pick.addEventListener("change", () => { const [gi, i] = pick.value.split(":").map(Number); this.openEntry(groups[gi].members[i]); });
+      return pick;
+    }
+    const strip = el("span", "terms-peers");
+    for (const g of panesOf(tab)) {
+      const box = el("span", g.stack ? "terms-nested" : "terms-single");
+      for (const x of g.members) {
+        const b = el("button", `terms-btn${isOpen(x) ? " on" : ""}`, label(x));
+        b.title = x.address ?? x.mod;
+        b.addEventListener("click", () => { if (!isOpen(x)) this.openEntry(x); });
+        box.append(b);
+      }
+      if (g.stack && this.fromApp) {
+        const shown = g.members.find((x) => x.stack?.shown) ?? g.members[0];
+        const add = el("button", "terms-btn terms-plus", "+");
+        add.title = "New nested tab";
+        add.addEventListener("click", () => this.newNested(shown.pane));
+        box.append(add);
+      }
+      strip.append(box);
+    }
+    return strip;
+  }
+
+  // A new nested tab in `pane`'s stack, as the desktop's nested-tab + (pane.stack).
+  async newNested(pane) {
+    const before = new Set(this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).map((x) => x.address));
+    try {
+      await call("app.do", { command: "pane.stack", args: { pane } });
+      await this.openNew(before, false);
+    } catch (e) { this.toast(`Couldn't make the nested tab: ${e.message}`); }
+  }
+
   // ---- "+" as the desktop's (051 D4) -------------------------------------------------
   // The desktop app does the work (space.new, tab.new through its command line, never
   // moving its own view); the page waits for the new terminal and opens it.
@@ -262,6 +304,7 @@ export class TerminalsView {
 
   // The desktop's ids for a space of the model: as its window names them.
   spaceIdOf(sp) {
+    if (sp.id) return sp.id;
     const t = sp.tabs.flatMap((x) => x.terminals).find((x) => x.spaceId);
     return t ? (sp.machine ? `${sp.machine}/${t.spaceId}` : t.spaceId) : null;
   }
@@ -548,7 +591,7 @@ export class TerminalsView {
   renderTabs() {
     const bar = this.tabsBar;
     if (this.root.dataset.layout === "phone" || !this.model.length) { bar.replaceChildren(); return; }
-    const here = this.current ? whereIs(this.model, this.current.t.address) : null;
+    const here = this.current ? whereIs(this.model, this.current.t.address, this.current.pane) : null;
     const space = this.model.find((x) => x.key === this.selSpace) ?? here?.space ?? this.model[0];
     const spacesRow = el("div", "terms-spaces");
     for (const sp of this.model) {
@@ -566,9 +609,9 @@ export class TerminalsView {
     const tabsRow = el("div", "terms-tabrow");
     for (const tab of space.tabs) {
       const b = el("button", `terms-tab-btn${here?.tab.key === tab.key ? " on" : ""}`);
-      const lead = tab.terminals[0];
+      const lead = leadOf(tab);
       b.append(el("span", `terms-dot s-${lead.status ?? "none"}`), el("span", "", tab.name));
-      b.addEventListener("click", () => this.show(lead));
+      b.addEventListener("click", () => this.openEntry(lead));
       tabsRow.append(b);
     }
     tabsRow.append(this.plusButton(space));
@@ -603,21 +646,13 @@ export class TerminalsView {
       if (where) pick.value = where.tab.key;
       pick.addEventListener("change", () => {
         const tab = this.model.flatMap((sp) => sp.tabs).find((x) => x.key === pick.value);
-        if (tab) this.show(tab.terminals[0]);
+        if (tab) this.openEntry(leadOf(tab));
       });
       head.append(pick);
     } else head.append(title);
-    // A tab with several terminals: a switcher between them.
-    if (where && where.tab.terminals.length > 1 && layout !== "phone") {
-      const sw = el("span", "terms-peers");
-      for (const x of where.tab.terminals) {
-        const b = el("button", `terms-btn${x.address === t.address ? " on" : ""}`, x.app ? (x.title || x.app) : (x.title || x.address));
-        b.title = x.address;
-        b.addEventListener("click", () => { if (x.address !== t.address) this.show(x); });
-        sw.append(b);
-      }
-      head.append(sw);
-    }
+    // The tab's panes as the window holds them: each nested-tab stack as a strip of its
+    // members, with a + for another (pane.stack); single panes as buttons.
+    if (where && (where.tab.terminals.length > 1 || where.tab.terminals.some((x) => x.stack))) head.append(this.paneStrip(where.tab, t));
     if (t.app) {
       const sw = el("span", "terms-switch");
       for (const [m, label] of [["chat", "Chat"], ["terminal", "Terminal"]]) {
@@ -634,6 +669,13 @@ export class TerminalsView {
       head.append(dock);
     }
     return head;
+  }
+
+  // A tab's entry: a mod pane opens the mod with its props; a terminal shows (as its chat
+  // when it's an agent).
+  openEntry(e) {
+    if (e.mod) return this.openMod(e.mod, e.props ?? {}, e.paneName || e.title || e.mod, e.pane);
+    return this.show(e);
   }
 
   // Shows a list entry: an agent as a chat unless asked otherwise (049 D2).
@@ -667,8 +709,7 @@ export class TerminalsView {
 
   // tab.new and agent.focus, as the desktop would answer them; true when handled.
   onRun(name, args) {
-    if (name === "tab.new" && args.mod) { this.openMod(args.mod, args.props ?? {}, args.name ?? args.mod); return true; }
-    if (name === "tab.new" && Array.isArray(args.argv)) { this.startProgram(args); return true; }
+    if (name === "tab.new" && (args.mod || Array.isArray(args.argv))) { this.tabNew(args); return true; }
     if (name === "agent.focus" && args.terminal) {
       const t = this.model.flatMap((sp) => sp.tabs).flatMap((tab) => tab.terminals).find((x) => x.address === args.terminal);
       if (t) this.show(t);
@@ -677,13 +718,33 @@ export class TerminalsView {
     return false;
   }
 
+  // tab.new from a mod: the desktop makes the tab (the operator's window gets the same
+  // viewer or editor tab, without moving), and the page opens it. Without the desktop
+  // app for this session, the page opens the mod itself, or starts the program.
+  async tabNew(args) {
+    const f = runtime.focus;
+    const space = f?.spaceId ? (f.machine ? `${f.machine}/${f.spaceId}` : f.spaceId) : null;
+    if (this.fromApp) {
+      const before = new Set(this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).map((x) => x.address));
+      try {
+        await call("app.do", { command: "tab.new", args: { ...args, ...(space ? { space } : {}) } });
+        if (args.mod) this.openMod(args.mod, args.props ?? {}, args.name ?? args.mod);
+        else await this.openNew(before, false);
+        return;
+      } catch { /* the desktop refused or isn't there: the page's own way */ }
+    }
+    if (args.mod) this.openMod(args.mod, args.props ?? {}, args.name ?? args.mod);
+    else this.startProgram(args);
+  }
+
   // A mod in the main area with the props it was given (the viewer, from git), until
   // Close brings back what was open.
-  async openMod(mod, props, title) {
+  async openMod(mod, props, title, pane = null) {
     const back = this.current && this.current.mode !== "mod" ? this.current : this.back ?? null;
     this.closeAll();
     this.back = back;
-    this.current = { t: { address: null, title }, mode: "mod", mod, props };
+    this.current = { t: { address: null, title }, mode: "mod", mod, props, pane };
+    this.renderTabs();
     this.root.classList.add("showing");
     this.setDrawer(false);
     const head = this.modHeader(title);
@@ -794,7 +855,14 @@ export class TerminalsView {
     if (!items.length) items.push(el("div", "terms-note", this.agentsOnly ? "No agents running." : "No live terminals."));
     this.listBox.replaceChildren(...items);
     this.listBox.scrollTop = scroll;
-    this.model = tabsModel(groups, { agentsOnly: this.agentsOnly });
+    // The desktop window's structure when its app runs for this session (ushineko spec
+    // 012: nested-tab stacks, mod tabs, settled tabs left out); else the core's labels.
+    let app = null;
+    if (!this.appDown || Date.now() - this.appDown > 30_000) {
+      try { app = await call("app.ls"); this.appDown = 0; } catch { this.appDown = Date.now(); }
+    }
+    this.fromApp = Boolean(app);
+    this.model = app ? tabsFromApp(app, groups, { agentsOnly: this.agentsOnly }) : tabsModel(groups, { agentsOnly: this.agentsOnly });
     this.renderTabs();
     // The open one's folder may have moved (a cd, the agent's work): the dock follows.
     const now = this.current && all.find((x) => x.address === this.current.t.address);
