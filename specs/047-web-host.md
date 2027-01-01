@@ -36,8 +36,10 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
 ## Decisions (operator, 2027-01-01)
 
 - D1 The host lives in this repository, in `web/`.
-- D2 The bridge runs on Node and has no dependencies (`node:http`, plus a
-  minimal WebSocket written in `web/`).
+- D2 The bridge runs on Node and has no dependencies (`node:http`). The page
+  talks to it with HTTP POST for calls and one Server-Sent Events stream for
+  what the bridge pushes (snapshots, folder changes, proxied socket messages),
+  so no WebSocket framing is needed on either side.
 - D3 Access: the bridge listens on `127.0.0.1` only and is published with
   `tailscale serve`, which provides HTTPS. It accepts a request only if its
   `Tailscale-User-Login` header is one of the logins configured for it. The
@@ -51,6 +53,13 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
   `hc machine add`, over ssh or a `--via` command, so anything linux-desktop
   reaches over Tailscale or the LAN). The bridge opens no connections of its own
   to other hosts.
+- D6 **The bridge is the browser's only source.** Mods run in the desktop app,
+  not in herdr-core, so the bridge serves them itself: code and assets come from
+  the installed mods in its app home on linux-desktop. The page never fetches
+  or connects anywhere else: not a CDN, not another machine, not a service on
+  the bridge's host. Everything goes through the bridge: mod code, host calls,
+  files, and the sockets a mod opens. This holds even when a call reads another
+  machine (`on`): the mod's code still comes from the bridge.
 
 ## Requirements
 
@@ -58,11 +67,10 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
   mods, taken from an app home's `mods/<name>/` (default
   `~/.config/herdr-app`, set with `--home`). It serves the installed copies
   because those already hold the `lib/` files that `install.sh` copies in.
-  Forwards the host calls over one WebSocket per page. Runs on macOS, Linux and
-  Windows.
+  Forwards the host calls (D2). Runs on macOS, Linux and Windows.
 - R2 **Access.** Listens on `127.0.0.1` only (`--port`, default 7788).
-  Requests without an allowed `Tailscale-User-Login` get a 403 and no
-  WebSocket; the allowed logins come from `--allow`. If `--allow` is missing,
+  Requests without an allowed `Tailscale-User-Login` get a 403, the event
+  stream included; the allowed logins come from `--allow`. If `--allow` is missing,
   the bridge refuses to start. No secrets are kept in tracked files.
 - R3 **Drawing shim** (`web/shim/gpui-kit.js`, `gpui-base.js`). Implements the
   builder methods hayami uses. The style-to-CSS mapping is a pure function in
@@ -71,23 +79,33 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
   synchronous getters return the last snapshot the bridge pushed. Calls that
   only make sense in the desktop app (`run`, `openOverlay`, `closeOverlay`,
   `panes`) either do nothing or return the documented empty value, and each one
-  logs once which call it ignored.
+  logs once which call it ignored. The web page has no focused pane, so
+  `spaces()` and `focused()` describe one space on the machine picked in the
+  page (R6), which is what a mod that follows the shown space reads.
 - R5 **Runtime modules.** The page maps the bare imports hayami uses through an
   import map: `crypto` to Web Crypto, `fs/promises` to the bridge, `websocket`
   to the browser's WebSocket via the bridge (so a service that only listens on
   the host's localhost is still reachable), `herdr`, `gpui-kit` and `gpui-base`
   to the shims.
 - R6 **Page.** Lists the mods the host can run and draws the chosen one at
-  full size, using the current theme's colours (`theme()`). Installable on the
+  full size, with a picker for the machine it follows (this machine, or one
+  from `machines()`), using the current theme's colours (`theme()`). Installable on the
   home screen (web app manifest). Usable by touch: a tap counts as a left click.
+- R7 **Docs.** `web/README.md`: starting the bridge, the `tailscale serve`
+  command, `--allow`, and adding the page to the home screen on iOS and
+  Android.
 - R8 **Other machines.** A host call's `on` (`exec`, `readTextFile`,
   `writeTextFile`, `knownAgents`) goes through the core: `hc exec --on <machine>`,
   `hc file read|write --on <machine>`. `machines()` returns the core's
   `hc machine ls`. An unknown or unreachable machine gives the call's documented
   failure (a rejected promise or `null`); it never hangs the page.
-- R7 **Docs.** `web/README.md`: starting the bridge, the `tailscale serve`
-  command, `--allow`, and adding the page to the home screen on iOS and
-  Android.
+- R9 **One origin (D6).** Every response carries a Content-Security-Policy
+  that allows the bridge's own origin only (`default-src 'self'`, no other
+  `connect-src`, `img-src` or `font-src`), so a mod can't reach anything else
+  even by mistake. Anything the page needs from outside (fonts, later xterm.js)
+  is vendored and served by the bridge. A mod's `websocket` connect goes
+  through the bridge and is limited to loopback addresses on the bridge's
+  host.
 
 ## Acceptance criteria
 
@@ -104,6 +122,9 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
 - [ ] A call with `on: <machine from hc machine ls>` runs on that machine
       (`exec("uname", ["-n"], { on })` prints its name); an unknown machine
       rejects within the call's timeout.
+- [ ] The page makes no request to any origin other than the bridge's (the
+      browser's network log shows only the bridge), and the CSP header is on
+      every response.
 - [ ] `web/README.md` covers R7.
 - [ ] `shellcheck` is clean on any script added.
 

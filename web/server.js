@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+// Web host bridge (spec 047): serves the page, the shim and the installed mods of
+// an app home, and runs the mods' host calls. The browser talks to this and
+// nothing else (D6). Listens on 127.0.0.1 only; publish it with `tailscale serve`.
+//
+//   node web/server.js --allow you@example.com [--port 7788] [--home ~/.config/herdr-app]
+//                      [--host box.tailnet.ts.net] [--theme colours.json]
+
+import * as http from "node:http";
+import * as fsp from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { parseArgs, checkRequest, socketAllowed, within } from "./bridge/access.js";
+import * as host from "./bridge/host.js";
+import { DEFAULT_THEME } from "./bridge/theme.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const MAX_BODY = 16 * 1024 * 1024;
+
+let cfg;
+try { cfg = parseArgs(process.argv.slice(2), process.env); } catch (e) {
+  console.error(`herdr-web: ${e.message}`);
+  process.exit(2);
+}
+const appHome = path.resolve(cfg.home ?? path.join(os.homedir(), ".config", "herdr-app"));
+const modsRoot = path.join(appHome, "mods");
+
+// ---- state the page reads synchronously (R4) --------------------------------------
+
+const readJson = async (file, fallback) => {
+  try { return JSON.parse(await fsp.readFile(file, "utf8")); } catch { return fallback; }
+};
+// shared(): seeded from the desktop app's values; the page's changes stay in the
+// bridge (the desktop's shared.json is the desktop's).
+const shared = await readJson(path.join(appHome, "shared.json"), {});
+const themeOverride = cfg.theme ? await readJson(path.resolve(cfg.theme), {}) : {};
+let machineList = await host.machines();
+setInterval(async () => {
+  const next = await host.machines();
+  if (JSON.stringify(next) !== JSON.stringify(machineList)) { machineList = next; broadcast({ type: "machines", machines: next }); }
+}, 30_000).unref();
+
+async function snapshot(client) {
+  return {
+    type: "snapshot", client,
+    theme: { ...DEFAULT_THEME, ...themeOverride },
+    settings: await readJson(path.join(appHome, "settings.json"), {}),
+    shared, machines: machineList,
+    home: os.homedir(), appHome, platform: host.platform(), hostname: os.hostname(),
+  };
+}
+
+// ---- the event stream, one per page -----------------------------------------------
+
+const clients = new Map(); // id -> { res, sockets: Map<id, WebSocket> }
+const send = (res, msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
+function broadcast(msg) { for (const c of clients.values()) send(c.res, msg); }
+
+async function events(req, res) {
+  const id = randomBytes(12).toString("hex");
+  res.writeHead(200, { ...HEADERS, "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+  const c = { res, sockets: new Map() };
+  clients.set(id, c);
+  send(res, await snapshot(id));
+  const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
+  req.on("close", () => {
+    clearInterval(ping);
+    for (const ws of c.sockets.values()) { try { ws.close(); } catch { /* gone */ } }
+    clients.delete(id);
+  });
+}
+
+// ---- a mod's sockets, proxied (R5, R9) ----------------------------------------------
+
+function openSocket(c, url) {
+  if (!socketAllowed(url)) return Promise.reject(new Error("the web host opens sockets to this machine's loopback only"));
+  if (typeof WebSocket !== "function") return Promise.reject(new Error("this Node has no WebSocket client (Node 22 or later)"));
+  return new Promise((resolve, reject) => {
+    const id = randomBytes(8).toString("hex");
+    const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    const timer = setTimeout(() => { try { ws.close(); } catch { /* */ } reject(new Error("the port does not answer")); }, 10_000);
+    ws.addEventListener("open", () => { clearTimeout(timer); c.sockets.set(id, ws); resolve(id); });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("could not connect")); });
+    ws.addEventListener("message", (m) => send(c.res, typeof m.data === "string"
+      ? { type: "ws", id, text: m.data }
+      : { type: "ws", id, base64: Buffer.from(m.data).toString("base64") }));
+    ws.addEventListener("close", (e) => {
+      if (!c.sockets.delete(id)) return;
+      send(c.res, { type: "ws-close", id, reason: `closed ${e.code}${e.reason ? ` ${e.reason}` : ""}` });
+    });
+  });
+}
+
+// ---- calls --------------------------------------------------------------------------
+
+const OPS = {
+  exec: ({ command, args, options }) => host.exec(String(command), args ?? [], options ?? {}),
+  hc: ({ args }) => host.hc(args ?? []),
+  readTextFile: ({ path: p, options }) => host.readTextFile(String(p), options ?? {}),
+  writeTextFile: ({ path: p, text, expected }) => host.writeTextFile(String(p), String(text), expected ?? null),
+  "fs.readFile": ({ path: p, encoding }) => host.fs.readFile(String(p), encoding),
+  "fs.writeFile": ({ path: p, text, base64 }) => host.fs.writeFile(String(p), base64 !== undefined ? Buffer.from(base64, "base64") : String(text)),
+  "fs.readdir": ({ path: p, withFileTypes }) => host.fs.readdir(String(p), withFileTypes),
+  "fs.exists": ({ path: p }) => host.fs.exists(String(p)),
+  "fs.unlink": ({ path: p }) => host.fs.unlink(String(p)),
+  "fs.mkdir": ({ path: p, recursive }) => host.fs.mkdir(String(p), recursive),
+  machines: () => machineList,
+  setShared: ({ key, value }) => {
+    const k = typeof key === "string" ? key : JSON.stringify(key);
+    shared[k] = value;
+    broadcast({ type: "shared", key: k, value });
+    return null;
+  },
+  "ws.open": ({ url }, c) => openSocket(c, String(url)),
+  "ws.write": ({ id, text, base64 }, c) => {
+    const ws = c.sockets.get(id);
+    if (!ws) throw new Error("the connection ended");
+    ws.send(base64 !== undefined ? Buffer.from(base64, "base64") : String(text));
+    return null;
+  },
+  "ws.close": ({ id }, c) => { c.sockets.get(id)?.close(); return null; },
+};
+
+async function call(req, res) {
+  const chunks = [];
+  let size = 0;
+  for await (const b of req) {
+    size += b.length;
+    if (size > MAX_BODY) return reply(res, 413, { ok: false, error: "too large" });
+    chunks.push(b);
+  }
+  let body;
+  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return reply(res, 400, { ok: false, error: "not JSON" }); }
+  const op = OPS[body?.op];
+  const c = clients.get(body?.client);
+  if (!op) return reply(res, 400, { ok: false, error: `unknown call ${body?.op}` });
+  if (!c) return reply(res, 409, { ok: false, error: "no event stream: reload the page" });
+  try {
+    reply(res, 200, { ok: true, value: (await op(body.args ?? {}, c)) ?? null });
+  } catch (e) {
+    reply(res, 200, { ok: false, error: String(e?.message ?? e) });
+  }
+}
+
+// ---- files --------------------------------------------------------------------------
+
+const TYPES = {
+  ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json",
+  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+  ".webp": "image/webp", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8",
+  ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8",
+};
+
+async function file(res, p) {
+  if (!p) return reply(res, 404, "not found");
+  try {
+    const st = await fsp.stat(p);
+    if (!st.isFile()) return reply(res, 404, "not found");
+    res.writeHead(200, { ...HEADERS, "content-type": TYPES[path.extname(p).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-cache" });
+    res.end(await fsp.readFile(p));
+  } catch { reply(res, 404, "not found"); }
+}
+
+// The installed mods a page can show: a folder with main.js and mod.json.
+async function modList() {
+  const out = [];
+  for (const name of (await fsp.readdir(modsRoot).catch(() => [])).sort()) {
+    const dir = path.join(modsRoot, name);
+    const meta = await readJson(path.join(dir, "mod.json"), null);
+    if (meta && await host.fs.exists(path.join(dir, "main.js"))) out.push({ name, title: meta.title ?? name });
+  }
+  return out;
+}
+
+// The page, with its import map inline: the CSP names the map by its hash (R9).
+const IMPORTS = {
+  herdr: "/web/shim/herdr.js", "gpui-kit": "/web/shim/gpui-kit.js", gpui: "/web/shim/gpui-kit.js",
+  "gpui-base": "/web/shim/gpui-base.js", crypto: "/web/shim/crypto.js", "fs/promises": "/web/shim/fs.js",
+  websocket: "/web/shim/websocket.js",
+};
+const importMap = JSON.stringify({ imports: IMPORTS });
+const mapHash = createHash("sha256").update(importMap).digest("base64");
+const CSP = [
+  "default-src 'self'", `script-src 'self' 'sha256-${mapHash}'`, "style-src 'self'", "img-src 'self' data: blob:",
+  "connect-src 'self'", "font-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'",
+  "frame-ancestors 'none'", "form-action 'none'",
+].join("; ");
+const HEADERS = { "content-security-policy": CSP, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
+
+async function page(res) {
+  const html = (await fsp.readFile(path.join(HERE, "page", "index.html"), "utf8"))
+    .replace("<!--importmap-->", `<script type="importmap">${importMap}</script>`);
+  res.writeHead(200, { ...HEADERS, "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
+  res.end(html);
+}
+
+function reply(res, status, body) {
+  const json = typeof body !== "string";
+  res.writeHead(status, { ...HEADERS, "content-type": json ? "application/json" : "text/plain; charset=utf-8", "cache-control": "no-store" });
+  res.end(json ? JSON.stringify(body) : body);
+}
+
+// ---- the server ---------------------------------------------------------------------
+
+const server = http.createServer(async (req, res) => {
+  const gate = checkRequest(req, cfg);
+  if (!gate.ok) return reply(res, gate.status, gate.reason);
+  const url = new URL(req.url, "http://bridge");
+  const p = url.pathname;
+  try {
+    if (req.method === "POST" && p === "/api/call") return await call(req, res);
+    if (req.method === "POST") return reply(res, 404, "not found");
+    if (p === "/" || p === "/index.html") return await page(res);
+    if (p === "/api/events") return await events(req, res);
+    if (p === "/api/mods") return reply(res, 200, await modList());
+    if (p.startsWith("/web/page/")) return await file(res, within(path.join(HERE, "page"), p.slice(10), path.sep));
+    if (p.startsWith("/web/shim/")) return await file(res, within(path.join(HERE, "shim"), p.slice(10), path.sep));
+    // A mod's files, under the app home's mods/ only (icons are named from the app home).
+    if (p.startsWith("/home/mods/")) return await file(res, within(modsRoot, p.slice(11), path.sep));
+    if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));
+    return reply(res, 404, "not found");
+  } catch (e) {
+    if (!res.headersSent) reply(res, 500, String(e?.message ?? e));
+  }
+});
+
+server.listen(cfg.port, "127.0.0.1", () => {
+  console.log(`herdr-web: http://127.0.0.1:${cfg.port} (mods from ${modsRoot}); allowed: ${cfg.allow.join(", ")}`);
+  console.log(`publish it: tailscale serve --bg ${cfg.port}`);
+});
