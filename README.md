@@ -113,6 +113,14 @@ Codex bridge isn't ported yet). A window on any system can show a chat with an a
 on any machine. Changing the model or effort backs up
 `~/.claude/settings.json` and puts it back about 2.4 s later (upstream behaviour).
 
+## The web tab (herdr-webtab)
+
+A browser in a Herdr tab, shared with agents over CDP and MCP, lives in its own
+repository: [ushineko/herdr-webtab](https://github.com/ushineko/herdr-webtab), a fork
+of Stormxftw/herdr-webtab (Apache-2.0) with fixes for high-resolution displays and
+Homebrew's node (issue #85). It is installed beside these mods, not by `install.sh`:
+INSTALL.md → "The web tab".
+
 ## hayami-js
 
 `lib/hayami.js` is a client for [hayami](https://github.com/ushineko/hayami)'s

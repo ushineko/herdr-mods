@@ -183,6 +183,42 @@ the person which ones they want.
 Per-machine "Open in <app>" rules go in `~/.config/herdr-mods/external.json`; start
 from `config/external.example.json`.
 
+### The web tab (optional, a separate repository)
+
+A browser in a Herdr tab that the person and agents share: headless Chromium, drawn
+by the `webtab` mod, driven by agents through the `webtab` MCP server
+(chrome-devtools-mcp) or CDP on `127.0.0.1:9333`. It is **not in this repository**:
+it is [ushineko/herdr-webtab](https://github.com/ushineko/herdr-webtab), this
+operator's fork of Stormxftw/herdr-webtab (Apache-2.0) with fixes for macOS (issue
+#85). It has its own installer, tests and docs; follow them, with these choices:
+
+- Needs Node 22+ and Chrome, Chromium, Brave or Edge. **Not Vivaldi** (headless, it
+  draws its own interface in the window and the page gets a crop). No browser on the
+  machine: ask the person which to install.
+- `--no-guard`: skip its Guard command hook; this setup has its own Claude Code hooks.
+- It registers a user-scope `webtab` MCP server with Claude Code (and Codex if
+  present) and writes a note to the app home's `AGENTS.local.md`.
+- It installs the `webtab` Claude Code skill (`~/.claude/skills/webtab`) and sets
+  `env.BROWSER` in `~/.claude/settings.json` to its opener,
+  `~/.config/herdr-app/data/webtab/bin/webtab-open`: pages an agent shows, and login
+  pages its commands open (`gh auth login --web`), ask the person in Herdr first,
+  then open in a web tab and switch to it (`switchOnOpen` in
+  `data/webtab/config.json`). An agent's own debugging tabs open in the background.
+  A `BROWSER` already set there is left alone.
+
+```sh
+git clone https://github.com/ushineko/herdr-webtab ~/git/herdr-webtab
+cd ~/git/herdr-webtab && git remote add upstream https://github.com/Stormxftw/herdr-webtab
+node install.mjs --no-guard            # add --chrome <path> if it finds no browser
+```
+
+Check: `curl -s http://127.0.0.1:9441/status` shows `"ready":true`; `claude mcp get
+webtab` shows it connected; `WEBTAB_OPEN_DRY_RUN=1
+~/.config/herdr-app/data/webtab/bin/webtab-open https://example.com` prints
+`"route":"webtab"`; the palette's "New web tab" opens a page that fills the
+tab, sharp on a high-resolution screen. Tried on mac-laptop only so far; not yet on
+linux-desktop or Windows.
+
 ## 5. Layout and keys
 
 `config/herdr-app/` holds the operator's working layout and keys:
@@ -438,7 +474,11 @@ Not covered: macOS, Windows, remote machines, and a real Claude session.
 ```sh
 cd ~/git/herdr-mods && git pull --ff-only && ./install.sh   # same flags as the first install
 ~/git/herdr-app/ushineko/install-build                      # then quit and reopen Herdr
+cd ~/git/herdr-webtab && git pull --ff-only && node install.mjs --no-guard   # if the web tab is installed
 ```
+
+- The web tab's installer keeps a running browser: to pick up engine changes, stop it
+  first with `node ~/.config/herdr-app/mods/webtab/node/webtabd.mjs --stop`.
 
 - If other agents commit in the same checkout, check `git status -sb` for "ahead"
   before pulling, and never rebase their work.
@@ -455,6 +495,7 @@ cd ~/git/herdr-mods && git pull --ff-only && ./install.sh   # same flags as the 
 | A mod change | `git checkout <good commit> && ./install.sh`; the changed mods reload |
 | The fork | `install-build <older version>`, or the release installer for upstream Herdr; quit and reopen |
 | Layout or keys | Copy them again from `config/herdr-app/` with Herdr quit |
+| The web tab | `node ~/git/herdr-webtab/uninstall.mjs` (add `--purge` to drop its browser profile) |
 
 ## Troubleshooting
 
