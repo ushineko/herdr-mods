@@ -87,8 +87,8 @@ Prototype defaults (2027-01-01). The usability assessment revisits D2–D4.
 
 ## Acceptance criteria
 
-- [x] Frame encode/decode unit tests pass (`npm test`). (mac-laptop; not yet
-      `./run-tests.sh` on linux-desktop or Windows.)
+- [x] Frame encode/decode unit tests pass (`npm test`). (2027-01-01: mac-laptop,
+      linux-desktop and win-vm.)
 - [x] The list shows local and remote terminals grouped by machine and the
       desktop's spaces (the `where` label, D3), with status. (Chromium, through
       `tailscale serve`: linux-desktop and the four machines its core reaches.)

@@ -93,8 +93,8 @@ From its code, as of 2027-01-01:
 ## Acceptance criteria
 
 - [x] Unit tests for the new pure parts pass (`npm test`): the layout class for
-      a width, the touch-to-wheel momentum, `Buffer`, sha1. (mac-laptop; also key
-      strokes and key contexts.)
+      a width, the touch-to-wheel momentum, `Buffer`, sha1. (mac-laptop,
+      linux-desktop and win-vm, 2027-01-01; also key strokes and key contexts.)
 - [x] An agent terminal opens as a chat from the list; the transcript draws
       with markdown, code and images; Chat | Terminal switches views. (Chromium
       at the three sizes; images not yet seen in a transcript.)

@@ -119,9 +119,14 @@ Mods are JavaScript written against two APIs (`~/.config/herdr-app/gpui-kit.d.ts
 - [x] `mods/hayami` draws in the browser, unchanged, from the installed copy,
       and its readings update live. (Chromium on mac-laptop; the operator's
       iPad over `tailscale serve`, 2027-01-01.)
-- [ ] Style mapping unit tests pass (`npm test`, `./run-tests.sh`,
-      `tools/test-windows.sh`).
-- [ ] The bridge starts on Windows (win-vm) and serves the page there.
+- [x] Style mapping unit tests pass (`npm test`, `./run-tests.sh`,
+      `tools/test-windows.sh`). (2027-01-01: mac-laptop and linux-desktop 603
+      tests, 588 pass, 0 fail; win-vm 566 pass, 1 fail: hayami's integration
+      test, which needs the hayami service running there, unrelated.)
+- [x] The bridge starts on Windows (win-vm) and serves the page there.
+      (2027-01-01: listens on 127.0.0.1 only; the page with its CSP, the mod
+      list and xterm.js answer 200; no login gets 403. The terminal list and
+      attach through `hc connect` there weren't tried.)
 - [x] A call with `on: <machine from hc machine ls>` runs on that machine
       (`exec("uname", ["-n"], { on })` prints its name); an unknown machine
       rejects within the call's timeout. (curl; hayami following each machine
