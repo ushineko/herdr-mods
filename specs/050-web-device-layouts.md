@@ -94,9 +94,11 @@ found:
       picture in a transcript not yet seen drawing.)
 - [x] A path outside `data/`, a non-image type, or `..` is refused (404). (curl,
       and `tests/web-access.test.js`.)
-- [ ] git and nav in the dock follow the open terminal or chat (its folder and
-      machine), local and remote. (2027-01-01, Chromium: local, a terminal in
-      herdr-mods: nav lists the folder, git shows the repository. Remote not yet.)
+- [x] git and nav in the dock follow the open terminal or chat (its folder and
+      machine), local and remote. (2027-01-01, Chromium through `tailscale serve`
+      on linux-desktop: a local agent's chat in the hayami repository, then a
+      mac-laptop terminal in herdr-mods: nav and git followed both, the second as
+      mac-laptop.)
 - [ ] nav loads and scrolls. (Loads and lists a folder; scrolling not yet tried.)
 - [x] R7: the work session's terminals and chats show when Work is chosen, and
       the default's when Default is; unit tests for `--session`. (2027-01-01,
