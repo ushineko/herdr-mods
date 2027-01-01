@@ -298,6 +298,21 @@ const OPS = {
   "term.resize": ({ id, cols, rows }, c) => { term(c, id).resize(clampSize(cols), clampSize(rows)); return null; },
   "term.focus": ({ id, on }, c) => { term(c, id).focus(Boolean(on)); return null; },
   "term.close": ({ id }, c) => { c.terms.get(id)?.close(); return null; },
+  // A program as a new terminal in the session's core (051 D1): a mod's tab.new with
+  // an argv (an editor), or a new tab's shell (D4). Its address comes back.
+  "term.run": async ({ argv, cwd, on, labels, name }, c) => {
+    if (!Array.isArray(argv) || !argv.length || !argv.every((a) => typeof a === "string")) throw new Error("term.run needs an argv");
+    const args = ["run", "--bg", "--json"];
+    if (on) args.push("--on", String(on));
+    if (cwd) args.push("--cwd", String(cwd));
+    if (name && /^[a-z0-9_-]{1,32}$/.test(name)) args.push("--name", name);
+    for (const [k, v] of Object.entries(labels ?? {})) if (/^[a-z_][a-z0-9_.]*$/.test(k)) args.push("--label", `${k}=${String(v)}`);
+    const r = await host.hc([...args, "--", ...argv], c.session.core);
+    let j;
+    try { j = JSON.parse(r.stdout.trim().split("\n").pop()); } catch { throw new Error(r.stderr.trim() || "hc run failed"); }
+    if (j.error) throw new Error(j.error.message ?? String(j.error));
+    return { address: j.address, cwd: j.cwd ?? cwd ?? null };
+  },
   "terminals.follow": (_a, c) => follow(c),
   "term.watch": ({ terminal }, c) => watchTerminal(c, String(terminal)),
   watchFolder: ({ path: p }, c) => watchFolder(c, String(p)),

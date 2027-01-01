@@ -89,9 +89,27 @@ function makeContext(copy) {
   return cx;
 }
 
+let mounts = 0;
+
+/**
+ * The copy running now: while its code runs synchronously, `current`; after an await
+ * (a mod's async loading), the mod named in the caller's stack (/mods/<name>/), its
+ * most recently opened copy. In the desktop app each copy has its own module, so
+ * props() never has to ask; here modules are shared between copies (051).
+ */
+export function currentCopy() {
+  if (runtime.current) return runtime.current;
+  const m = /\/mods\/([^/]+)\//.exec(new Error().stack ?? "");
+  if (!m) return null;
+  const name = decodeURIComponent(m[1]);
+  let best = null;
+  for (const c of runtime.copies) if (c.name === name && (!best || c.at > best.at)) best = c;
+  return best;
+}
+
 /** Draws `Class` in `node` with `props`; returns the copy. */
-export function mount(Class, node, props = {}) {
-  const copy = { Class, node, props, instance: null, cx: null, pending: false, error: null, sizes: new Map(), sized: new Map(), closed: false, focusWanted: null };
+export function mount(Class, node, props = {}, name = null) {
+  const copy = { Class, node, props, name, at: ++mounts, instance: null, cx: null, pending: false, error: null, sizes: new Map(), sized: new Map(), closed: false, focusWanted: null };
   copy.cx = makeContext(copy);
   wireBindings(copy);
   runtime.copies.add(copy);

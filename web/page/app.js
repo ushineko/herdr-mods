@@ -59,7 +59,7 @@ async function show(name) {
     runtime.classes.set(name, Class);
     const node = document.createElement("div");
     $("view").replaceChildren(node);
-    shown = mount(Class, node, {});
+    shown = mount(Class, node, {}, name);
     status("");
   } catch (e) {
     console.error(e);

@@ -4,7 +4,7 @@
 // as its state object, and Popover (a trigger with anchored content).
 
 import { div, el, Node_, handle } from "./gpui-kit.js";
-import { runtime } from "./runtime.js";
+import { runtime, schedule } from "./runtime.js";
 import { markdownToHtml } from "/web/lib/md-html.js";
 
 /** A row. */
@@ -258,3 +258,163 @@ class ScrollState {
   release() { this.node = null; return true; }
 }
 export const ScrollHandle = { new: () => new ScrollState() };
+
+// ---- Scrollbar, virtual lists (051 D2) ---------------------------------------------------
+
+// The page's own scrollbars do this job: a Scrollbar element draws nothing.
+const noBar = () => { const n = div(); n.raw._style.display = "none"; return n; };
+export const Scrollbar = { new: noBar, horizontal: noBar, vertical: noBar };
+
+class ListScroll {
+  constructor() { this.list = null; this.pending = null; }
+  offset() { return { x: this.list?.node?.scrollLeft ?? 0, y: this.list?.node?.scrollTop ?? 0 }; }
+  content_size() { return { width: this.list?.node?.scrollWidth ?? 0, height: this.list?.node?.scrollHeight ?? 0 }; }
+  viewport_size() { return { width: this.list?.node?.clientWidth ?? 0, height: this.list?.node?.clientHeight ?? 0 }; }
+  scroll_to_item(index, strategy = "top") { this.pending = { index, strategy }; this.apply(); }
+  scroll_to_bottom() { this.pending = { bottom: true }; this.apply(); }
+  apply() {
+    const l = this.list, p = this.pending;
+    if (!p || !l?.node?.isConnected) return;
+    this.pending = null;
+    const n = l.node, h = l.axis === "y";
+    const view = h ? n.clientHeight : n.clientWidth;
+    let to;
+    if (p.bottom) to = l.total - view;
+    else { const at = l.offsets[Math.max(0, Math.min(p.index, l.count - 1))] ?? 0; to = p.strategy === "center" ? at - (view - l.size(p.index)) / 2 : at; }
+    if (h) n.scrollTop = Math.max(0, to); else n.scrollLeft = Math.max(0, to);
+  }
+  release() { this.list = null; return true; }
+}
+export const VirtualListScrollHandle = { new: () => new ListScroll() };
+
+// Only the rows on screen (and a few around them) are built; the rest is space.
+const OVERSCAN = 6;
+class VirtualList extends Node_ {
+  constructor(id, count, sizes, getKey, renderItems, axis) {
+    super("div");
+    this._gid = String(id);
+    this._count = Math.max(0, count | 0);
+    this._sizes = sizes;
+    this._getKey = getKey;
+    this._items = renderItems;
+    this._axis = axis;
+    this._render = (copy) => this.tree(copy);
+  }
+  track_scroll(handle) { this._scroller = handle; return this; }
+  tree(copy) {
+    const y = this._axis === "y", n = this._count;
+    const size = (i) => (Array.isArray(this._sizes) ? this._sizes[i] ?? 0 : Number(this._sizes) || 0);
+    const offsets = new Array(n + 1);
+    offsets[0] = 0;
+    for (let i = 0; i < n; i++) offsets[i + 1] = offsets[i] + size(i);
+    const total = offsets[n];
+    const lists = (copy.vlists ??= new Map());
+    const st = lists.get(this._gid) ?? { off: 0, view: 800 };
+    lists.set(this._gid, st);
+    // The first row whose end is past the offset, by halving.
+    let lo = 0, hi = n;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (offsets[mid + 1] <= st.off) lo = mid + 1; else hi = mid; }
+    const start = Math.max(0, lo - OVERSCAN);
+    let end = lo;
+    while (end < n && offsets[end] < st.off + st.view) end++;
+    end = Math.min(n, end + OVERSCAN);
+    st.range = [start, end];
+    const items = n ? this._items({ start, end }, copy.cx) ?? [] : [];
+    const spacer = div().relative().flex_none();
+    spacer.raw._style[y ? "height" : "width"] = `${total}px`;
+    spacer.raw._style[y ? "width" : "height"] = "100%";
+    items.forEach((item, k) => {
+      const i = start + k;
+      const cell = div().id(`${this._gid}:${this._getKey?.(i) ?? i}`).absolute();
+      Object.assign(cell.raw._style, y ? { top: `${offsets[i]}px`, left: 0, right: 0, height: `${size(i)}px` } : { left: `${offsets[i]}px`, top: 0, bottom: 0, width: `${size(i)}px` });
+      spacer.child(cell.child(item));
+    });
+    const outer = div().id(this._gid).relative().child(spacer);
+    Object.assign(outer.raw._style, { ...this._style }, y ? { overflowY: "auto", overflowX: "hidden" } : { overflowX: "auto", overflowY: "hidden" });
+    const list = { node: null, offsets, total, count: n, axis: this._axis, size };
+    outer.raw._after = (node) => {
+      list.node = node;
+      if (this._scroller) { this._scroller.list = list; requestAnimationFrame(() => this._scroller.apply()); }
+      const measure = () => {
+        const off = y ? node.scrollTop : node.scrollLeft, view = y ? node.clientHeight : node.clientWidth;
+        const moved = off !== st.off || view !== st.view;
+        st.off = off; st.view = view || st.view;
+        // Redraw when the rows on screen are no longer the ones built.
+        if (moved) {
+          let first = 0; while (first < n && offsets[first + 1] <= off) first++;
+          let last = first; while (last < n && offsets[last] < off + st.view) last++;
+          if (first < st.range[0] || last > st.range[1]) schedule(copy);
+        }
+      };
+      if (!node.__vlist) { node.__vlist = true; node.addEventListener("scroll", measure, { passive: true }); }
+      requestAnimationFrame(measure);
+    };
+    return outer;
+  }
+}
+export const v_virtual_list = (id, count, sizes, getKey, render) => el(new VirtualList(id, count, sizes, getKey, render, "y"));
+export const h_virtual_list = (id, count, sizes, getKey, render) => el(new VirtualList(id, count, sizes, getKey, render, "x"));
+
+// ---- Editor (051 D2) ----------------------------------------------------------------------
+// A code view: line numbers beside a <textarea>, read-only or editable. No syntax
+// colours yet (the desktop's come from syntect, in the app).
+class EditorStateImpl {
+  constructor(opts = {}) {
+    this.copy = runtime.current;
+    this.handlers = {};
+    const wrap = (this.dom = document.createElement("div"));
+    wrap.__native = true;
+    wrap.__baseClass = "herdr-editor";
+    wrap.className = "herdr-editor";
+    wrap.__contexts = ["Editor"];
+    this.gutter = document.createElement("pre");
+    this.gutter.className = "herdr-editor-gutter";
+    this.gutter.hidden = opts.line_numbers === false;
+    const ta = (this.ta = document.createElement("textarea"));
+    ta.className = "herdr-editor-text";
+    ta.spellcheck = false;
+    ta.setAttribute("autocapitalize", "off");
+    ta.setAttribute("autocomplete", "off");
+    ta.readOnly = Boolean(opts.readonly);
+    ta.wrap = opts.soft_wrap ? "soft" : "off";
+    if (opts.font_family) ta.style.fontFamily = `"${String(opts.font_family).replace(/"/g, "")}", ui-monospace, monospace`;
+    if (opts.font_size) { ta.style.fontSize = `${opts.font_size}px`; this.gutter.style.fontSize = `${opts.font_size}px`; }
+    if (opts.soft_wrap) this.gutter.hidden = true; // wrapped lines don't match numbered rows
+    wrap.append(this.gutter, ta);
+    ta.value = opts.value ?? "";
+    this.numbers();
+    ta.addEventListener("scroll", () => { this.gutter.scrollTop = ta.scrollTop; });
+    ta.addEventListener("input", () => { this.numbers(); this.fire("change", {}); });
+    ta.addEventListener("focus", () => this.fire("focus", {}));
+    ta.addEventListener("blur", () => this.fire("blur", {}));
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" && !ta.readOnly) { e.preventDefault(); this.replace(this.hardTabs ? "\t" : " ".repeat(this.tabSize ?? 2)); }
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) this.fire("submit", { secondary: true });
+    });
+  }
+  numbers() {
+    if (this.gutter.hidden) return;
+    const n = this.ta.value.split("\n").length;
+    if (n === this.lines) return;
+    this.lines = n;
+    this.gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+  }
+  fire(type, ev) { const fn = this.handlers[type]; if (fn && this.copy) handle(this.copy, fn, null, ev); }
+  on(type, fn) { this.handlers[type] = fn; return true; }
+  value() { return this.ta.value; }
+  set_value(v) { this.ta.value = String(v ?? ""); this.numbers(); }
+  selected_range() { return { start: this.ta.selectionStart ?? 0, end: this.ta.selectionEnd ?? 0 }; }
+  set_selected_range(r) { try { this.ta.setSelectionRange(r.start, r.end); } catch { /* not shown yet */ } }
+  replace(text) {
+    const { start, end } = this.selected_range();
+    this.ta.setRangeText(String(text), start, end, "end");
+    this.numbers();
+    this.fire("change", {});
+  }
+  set_tab_size(size, hard) { this.tabSize = size; this.hardTabs = Boolean(hard); this.ta.style.tabSize = String(size); }
+  focus() { if (!touch || runtime.event) this.ta.focus({ preventScroll: true }); }
+  blur() { this.ta.blur(); }
+  release() { this.dom.remove(); return true; }
+}
+export const EditorState = { new: (opts) => new EditorStateImpl(opts) };
+export const Editor = { new: (state) => native(state.dom) };

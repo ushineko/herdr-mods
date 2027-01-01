@@ -97,17 +97,26 @@ body {
 
 /* ---- The dock (050 D1, D2) ---- */
 .terms-dock { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--background); }
-.terms-handle { flex: none; background: var(--border); touch-action: none; }
+.terms-handle { flex: none; background: var(--border); touch-action: none; position: relative; z-index: 5; }
+/* A finger-wide grab area around the thin line (the operator couldn't resize, 050). */
+.terms-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; right: -8px; }
+.terms[data-layout="tablet"] .terms-handle::after { left: 0; right: 0; top: -8px; bottom: -8px; }
+/* Between the dock's panels. */
+.terms-split { flex: none; position: relative; z-index: 4; background: var(--border); touch-action: none; }
+.terms-split.y { height: 1px; cursor: row-resize; }
+.terms-split.x { width: 1px; cursor: col-resize; }
+.terms-split::after { content: ""; position: absolute; }
+.terms-split.y::after { left: 0; right: 0; top: -8px; bottom: -8px; }
+.terms-split.x::after { top: 0; bottom: 0; left: -8px; right: -8px; }
+.terms-split:hover, .terms-split:active { background: var(--accent); }
 .terms-dock-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .terms-dock-strip { flex: none; display: flex; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); overflow-x: auto; }
 .terms-dock-tabbtn { flex: none; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; border-radius: 5px; padding: 3px 9px; cursor: pointer; }
 .terms-dock-tabbtn.on { color: var(--foreground); background: var(--raised); }
 .terms-dock-panels { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.terms-dock-row { flex: 1 1 0; min-height: 0; display: flex; border-top: 1px solid var(--border); }
-.terms-dock-row:first-child { border-top: 0; }
+.terms-dock-row { flex: 1 1 0; min-height: 0; display: flex; }
 .terms-dock-row.natural { flex: none; }
-.terms-dock-cell { flex: 1 1 0; min-width: 0; min-height: 0; position: relative; overflow: hidden; border-left: 1px solid var(--border); }
-.terms-dock-cell:first-child { border-left: 0; }
+.terms-dock-cell { flex: 1 1 0; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
 .terms-dock-cell.natural { flex: none; }
 .terms-dock-mod { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .terms-dock-mod > div { flex: 1; min-height: 0; }
@@ -182,3 +191,11 @@ body {
 .pic-img { max-width: 100%; max-height: calc(100% - 60px); object-fit: contain; background: #fff0; -webkit-touch-callout: default; }
 .pic-bar { display: flex; gap: 10px; }
 .pic-bar a.terms-btn { text-decoration: none; }
+
+/* ---- Editor: the viewer's code view (spec 051) ---- */
+.herdr-editor { display: flex; min-height: 0; min-width: 0; background: var(--background); overflow: hidden; }
+.herdr-editor-gutter { flex: none; margin: 0; padding: 8px 8px 8px 10px; text-align: right; color: var(--dim); overflow: hidden;
+  font: 13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; user-select: none; border-right: 1px solid var(--border); }
+.herdr-editor-text { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; border: 0; outline: none; resize: none; background: transparent;
+  color: var(--foreground); font: 13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; tab-size: 4; -webkit-user-select: text; user-select: text; }
+.herdr-editor-text[wrap="soft"] { white-space: pre-wrap; }

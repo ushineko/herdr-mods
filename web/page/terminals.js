@@ -9,7 +9,7 @@ import { call, on, state, toBase64, fromBase64, homeBase } from "/web/shim/bridg
 import { runtime, mount, unmount, redrawAll, withCurrent, schedule } from "/web/shim/runtime.js";
 import { layoutFor } from "/web/shim/touch.js";
 import { tabsModel, whereIs } from "/web/shim/tabs.js";
-import { focusChanged } from "/web/shim/herdr.js";
+import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
 const CHAT_MOD = "ushi-naruse";
@@ -166,6 +166,8 @@ export class TerminalsView {
       this.zoom(step);
     };
     document.addEventListener("keydown", this.onKey, true);
+    // What mods ask the desktop to open (051 D1): answered here, in the main area.
+    setRunHandler((name, args) => this.onRun(name, args));
     this.refresh();
     this.listTimer = setInterval(() => this.refresh(), LIST_REFRESH_MS);
   }
@@ -177,6 +179,7 @@ export class TerminalsView {
     clearTimeout(this.refitLate);
     removeEventListener("pagehide", this.onHide);
     document.removeEventListener("keydown", this.onKey, true);
+    setRunHandler(null);
     for (const off of this.offs) off();
     this.closeTerminal();
     if (this.chat) { unmount(this.chat); this.chat = null; }
@@ -208,6 +211,7 @@ export class TerminalsView {
   replaceHeader() {
     const old = this.pane.querySelector(".terms-head");
     if (!old || !this.current) return;
+    if (this.current.mode === "mod") return; // its header is the same on every device
     const head = this.header(this.current.t, this.current.mode);
     if (this.current.mode === "terminal") { head.append(this.sizeButton()); }
     old.replaceWith(head);
@@ -267,17 +271,20 @@ export class TerminalsView {
     }
     const panels = el("div", `terms-dock-panels ${bottom ? "bottom" : "column"}`);
     const views = [["Panels", panels]];
-    for (const row of spec.rows) {
+    spec.rows.forEach((row, ri) => {
       const r = el("div", "terms-dock-row");
       if (row.some((m) => NATURAL.has(m)) && row.length === 1) r.classList.add("natural");
-      for (const m of row) {
+      row.forEach((m, ci) => {
         const cell = el("div", `terms-dock-cell${NATURAL.has(m) ? " natural" : ""}`);
         cell.dataset.mod = m;
+        if (ci > 0) r.append(this.splitter(r, "x", `${layout}.r${ri}`));
         r.append(cell);
         this.mountDockMod(m, cell, props);
-      }
+      });
+      if (ri > 0) panels.append(this.splitter(panels, "y", `${layout}.rows`));
       panels.append(r);
-    }
+    });
+    this.restoreSplits(panels, layout, spec.rows.length);
     for (const m of spec.tabs) {
       const cell = el("div", "terms-dock-cell terms-dock-tab");
       views.push([m, cell, () => this.mountDockMod(m, cell, props)]);
@@ -314,10 +321,60 @@ export class TerminalsView {
       if (!cell.isConnected) return;
       const node = el("div", "terms-dock-mod");
       cell.replaceChildren(node);
-      this.dockCopies.push(mount(Class, node, props));
+      this.dockCopies.push(mount(Class, node, props, name));
     } catch (e) {
       cell.replaceChildren(el("div", "terms-note", `${name} didn't load: ${e?.message ?? e}`));
     }
+  }
+
+  // A divider between two of the dock's panels (rows, or cells side by side): dragging
+  // shares the space between its two neighbours. The shares are kept per device class
+  // and layout (050 R5; the operator found the panels couldn't be resized).
+  splitter(container, axis, key) {
+    const s = el("div", `terms-split ${axis}`);
+    s.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      try { s.setPointerCapture(e.pointerId); } catch { /* the document listeners below still follow it */ }
+      const items = [...container.children].filter((c) => !c.classList.contains("terms-split"));
+      const i = items.indexOf(s.nextElementSibling);
+      const a = items[i - 1], b = items[i];
+      if (!a || !b) return;
+      const dim = axis === "y" ? "height" : "width";
+      const sizes = items.map((c) => c.getBoundingClientRect()[dim]);
+      // From now on each item's share is its size: dragging moves size between a and b.
+      items.forEach((c, k) => { c.style.flex = `${sizes[k]} 1 0`; });
+      const start = axis === "y" ? e.clientY : e.clientX;
+      const [sa, sb] = [sizes[i - 1], sizes[i]];
+      const MIN = 60;
+      const move = (ev) => {
+        const d = Math.max(MIN - sa, Math.min(sb - MIN, (axis === "y" ? ev.clientY : ev.clientX) - start));
+        a.style.flex = `${sa + d} 1 0`;
+        b.style.flex = `${sb - d} 1 0`;
+      };
+      const up = () => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.removeEventListener("pointercancel", up);
+        const shares = items.map((c) => parseFloat(c.style.flex) || 1);
+        localStorage.setItem(`herdr-web.dock-split.${key}`, JSON.stringify(shares));
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+      document.addEventListener("pointercancel", up);
+    });
+    return s;
+  }
+
+  // The shares a person dragged the dock's panels to, put back when it's built again.
+  restoreSplits(panels, layout, rowCount) {
+    const apply = (container, key) => {
+      let shares;
+      try { shares = JSON.parse(localStorage.getItem(`herdr-web.dock-split.${key}`) ?? "null"); } catch { shares = null; }
+      const items = [...container.children].filter((c) => !c.classList.contains("terms-split"));
+      if (Array.isArray(shares) && shares.length === items.length) items.forEach((c, k) => { c.style.flex = `${shares[k]} 1 0`; });
+    };
+    apply(panels, `${layout}.rows`);
+    [...panels.querySelectorAll(":scope > .terms-dock-row")].forEach((r, ri) => { if (ri < rowCount) apply(r, `${layout}.r${ri}`); });
   }
 
   applyDockSize() {
@@ -331,7 +388,7 @@ export class TerminalsView {
   wireHandle() {
     this.handle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      this.handle.setPointerCapture(e.pointerId);
+      try { this.handle.setPointerCapture(e.pointerId); } catch { /* the document listeners below still follow it */ }
       const layout = this.root.dataset.layout;
       const box = this.body.getBoundingClientRect();
       const move = (ev) => {
@@ -345,9 +402,14 @@ export class TerminalsView {
           localStorage.setItem(DOCK_H_KEY, String(h));
         }
       };
-      const up = () => { this.handle.removeEventListener("pointermove", move); this.handle.removeEventListener("pointerup", up); };
-      this.handle.addEventListener("pointermove", move);
-      this.handle.addEventListener("pointerup", up);
+      const up = () => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.removeEventListener("pointercancel", up);
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+      document.addEventListener("pointercancel", up);
     });
   }
 
@@ -443,6 +505,7 @@ export class TerminalsView {
   // Shows a list entry: an agent as a chat unless asked otherwise (049 D2).
   show(t, mode = t.app ? "chat" : "terminal") {
     this.closeAll();
+    this.back = null;
     this.current = { t, mode };
     sessionStorage.setItem(OPEN_KEY, JSON.stringify({ address: t.address, mode }));
     this.root.classList.add("showing");
@@ -462,7 +525,79 @@ export class TerminalsView {
   closeAll() {
     this.closeTerminal();
     if (this.chat) { unmount(this.chat); this.chat = null; }
+    if (this.modCopy) { unmount(this.modCopy); this.modCopy = null; }
     this.pane.replaceChildren();
+  }
+
+  // ---- what mods open (051 D1) -----------------------------------------------------
+
+  // tab.new and agent.focus, as the desktop would answer them; true when handled.
+  onRun(name, args) {
+    if (name === "tab.new" && args.mod) { this.openMod(args.mod, args.props ?? {}, args.name ?? args.mod); return true; }
+    if (name === "tab.new" && Array.isArray(args.argv)) { this.startProgram(args); return true; }
+    if (name === "agent.focus" && args.terminal) {
+      const t = this.model.flatMap((sp) => sp.tabs).flatMap((tab) => tab.terminals).find((x) => x.address === args.terminal);
+      if (t) this.show(t);
+      return Boolean(t);
+    }
+    return false;
+  }
+
+  // A mod in the main area with the props it was given (the viewer, from git), until
+  // Close brings back what was open.
+  async openMod(mod, props, title) {
+    const back = this.current && this.current.mode !== "mod" ? this.current : this.back ?? null;
+    this.closeAll();
+    this.back = back;
+    this.current = { t: { address: null, title }, mode: "mod", mod, props };
+    this.root.classList.add("showing");
+    this.setDrawer(false);
+    const head = this.modHeader(title);
+    const body = el("div", "terms-chat");
+    const node = el("div", "terms-chat-root");
+    body.append(node);
+    this.pane.replaceChildren(head, body);
+    try {
+      let Class = runtime.classes.get(mod);
+      if (!Class) {
+        Class = (await import(`${homeBase()}/mods/${encodeURIComponent(mod)}/main.js`)).default;
+        runtime.classes.set(mod, Class);
+      }
+      if (this.current?.mod !== mod || this.current.props !== props) return;
+      this.modCopy = mount(Class, node, props, mod);
+    } catch (e) {
+      node.replaceChildren(el("div", "terms-note", `${mod} didn't load: ${e?.message ?? e}`));
+    }
+  }
+
+  modHeader(title) {
+    const head = el("div", "terms-head");
+    head.append(el("span", "terms-title", title));
+    const close = el("button", "terms-btn", "Close");
+    close.addEventListener("click", () => {
+      const back = this.back;
+      this.back = null;
+      if (back) this.show(back.t, back.mode);
+      else { this.closeAll(); this.current = null; this.root.classList.remove("showing"); this.setDrawer(true); }
+    });
+    head.append(close);
+    return head;
+  }
+
+  // A program (an editor from git) as a terminal through the session's core, on the
+  // machine of the space it was asked for (the open terminal's), shown here.
+  async startProgram({ argv, folder, name }) {
+    const f = runtime.focus;
+    const title = name || argv[0];
+    try {
+      const r = await call("term.run", {
+        argv, cwd: folder ?? null, on: f?.machine ?? null,
+        labels: { where: `${f?.space ?? "web"} / ${title}` },
+      });
+      this.show({ address: r.address, title, tab: title, space: f?.space ?? "web", machine: f?.machine ?? null, cwd: r.cwd ?? folder ?? "", app: null }, "terminal");
+    } catch (e) {
+      this.pane.append(el("div", "terms-note", `Couldn't start ${argv[0]}: ${e?.message ?? e}`));
+    }
   }
 
   // ---- the chat (049) ----------------------------------------------------------------
@@ -493,7 +628,7 @@ export class TerminalsView {
         e.stopPropagation();
         showPicture(img.currentSrc || img.src);
       }, true);
-      this.chat = mount(Class, node, { terminal: t.address });
+      this.chat = mount(Class, node, { terminal: t.address }, CHAT_MOD);
     } catch (e) {
       console.error(e);
       status.textContent = `The chat didn't load: ${e?.message ?? e}`;

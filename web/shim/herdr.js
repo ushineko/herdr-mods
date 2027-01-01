@@ -6,13 +6,30 @@
 // space reads.
 
 import { call, state, on } from "./bridge.js";
-import { runtime, ignored, mount, unmount } from "./runtime.js";
+import { runtime, ignored, mount, unmount, currentCopy } from "./runtime.js";
 
 const never = () => new Promise(() => {});
 
 // ---- programs and files ---------------------------------------------------------------
 
-export const exec = (command, args = [], options = {}) => call("exec", { command, args, options });
+// Opening a file with the desktop's own apps (open, xdg-open, Invoke-Item...) would show
+// it on the desktop's screen, not the person's (a picture opened Gwenview on
+// linux-desktop, 050): the page refuses it, and says so. Pure, for the tests.
+const OPENERS = /^(open|xdg-open|gio|gnome-open|kde-open5?|exo-open|wslview|start|explorer)(\.exe)?$/i;
+const SHELLS = /^(sh|bash|zsh|dash|powershell|pwsh|cmd)(\.exe)?$/i;
+export function opensOnDesktop(command, args = []) {
+  const base = String(command).split(/[\\/]/).pop();
+  if (OPENERS.test(base)) return true;
+  if (!SHELLS.test(base)) return false;
+  return /\bxdg-open\b|\bgio open\b|(^|[;&|\s])open\s+("|-a\b|\$)|Invoke-Item|Start-Process|\bstart\s+""/.test(args.join(" "));
+}
+export function exec(command, args = [], options = {}) {
+  if (opensOnDesktop(command, args)) {
+    notify({ title: "Not opened", body: "The web host doesn't open files with the desktop's apps." });
+    return Promise.reject(new Error("the web host doesn't open files on the desktop's screen"));
+  }
+  return call("exec", { command, args, options });
+}
 // The desktop's chats coordinate through these labels; a page never writes them
 // (049), so a web chat can't take a chat away from the desktop.
 const GUARDED = /^(ushi\.chat|chat\.tab|herdr\.[a-z_.]+)=/;
@@ -143,7 +160,15 @@ export const window = () => ({
   platform: state.platform, titlebar: "system", buttons: false, maximized: true, fullscreen: true,
   simple_fullscreen: false, active: document.hasFocus(), visible: document.visibilityState === "visible",
 });
-export const run = (name) => { ignored(`run("${name}")`); return null; };
+// Layout commands are the desktop's; the page answers the few that open things
+// (051 D1: tab.new, agent.focus) through the view that shows them.
+let runHandler = null;
+export function setRunHandler(fn) { runHandler = fn; }
+export const run = (name, args) => {
+  if (runHandler?.(name, args ?? {})) return null;
+  ignored(`run("${name}")`);
+  return null;
+};
 export const layout = () => null;
 export const layoutOptions = () => ({});
 export const layouts = () => [];
@@ -193,7 +218,7 @@ export const sendFeedback = async () => null;
 
 // ---- a copy's props, shared values, commands -----------------------------------------------
 
-export const props = () => runtime.current?.props ?? {};
+export const props = () => currentCopy()?.props ?? {};
 const keyOf = (key) => (typeof key === "string" ? key : JSON.stringify(key));
 export const shared = (key) => state.shared[keyOf(key)];
 export function setShared(key, value) {
@@ -224,7 +249,7 @@ export function openOverlay(spec) {
   box.style.top = `${Math.max(8, Math.min(y, innerHeight - 200))}px`;
   back.appendChild(box);
   layer.appendChild(back);
-  const copy = mount(Class, box, { ...(spec.props ?? {}), overlay: id });
+  const copy = mount(Class, box, { ...(spec.props ?? {}), overlay: id }, spec?.mod ?? runtime.current?.name ?? null);
   openCopies.set(id, { copy, back });
   back.addEventListener("click", (e) => { if (e.target === back) closeOverlay(id); });
   return id;

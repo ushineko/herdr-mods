@@ -61,9 +61,11 @@ it doesn't know is not established (R6 finds out).
 
 ## Acceptance criteria
 
-- [ ] git: view opens a file in the viewer in the page; diff shows its diff; edit
+- [x] git: view opens a file in the viewer in the page; diff shows its diff; edit
       opens the editor (the person's `$EDITOR`/nvim) in a terminal in the page.
-      Checked on a scratch repository, not a working one.
+      Checked on a scratch repository, not a working one. (2027-01-01, Chromium at
+      iPad landscape: view showed app.py in the viewer; diff showed +4 −1 with
+      Unified and Side by side; edit started nvim on the file in a terminal.)
 - [ ] The viewer shows code, Markdown, an image and a PDF from a local and a remote
       repository.
 - [ ] `/api/file` refuses other types and relative paths (unit tests, curl).
@@ -71,8 +73,25 @@ it doesn't know is not established (R6 finds out).
       in the desktop window's tab strip.
 - [ ] New chat starts an agent and opens its chat in the page.
 - [ ] R6 recorded: what the desktop does with a new space id.
-- [ ] Nothing opens on the desktop's screen (no `open`/`xdg-open` from the page).
+- [x] Nothing opens on the desktop's screen (no `open`/`xdg-open` from the page).
+      (The page's `exec` refuses the desktop's openers and says so;
+      `tests/web-openers.test.js`. The chat's picture tap is taken by the page, 050.)
 - [ ] Unit tests pass on macOS, Linux and Windows.
+
+## Found while building (2027-01-01)
+
+- **`props()` after an await returned nothing.** In the desktop app each copy of a
+  mod has its own module; in the page modules are shared between copies, so
+  `props()` knew its copy only while that copy's code ran synchronously. The viewer
+  reads `props().diff` while loading and showed the plain file. When no copy is
+  current, `props()` now finds the caller's mod from the call stack
+  (`/mods/<name>/`) and uses its most recently opened copy.
+- **Resizing** (operator: "panels are not resizeable"): the dock's edge was a 5 px
+  line, too thin for a finger, and its panels had no dividers. The edge now has a
+  finger-wide grab area, and dividers between the dock's rows and side-by-side
+  panels share the space between their neighbours, kept per device class and
+  layout. Both follow the pointer on the document, so a lost capture doesn't stop
+  a drag.
 
 ## Test strategy
 
