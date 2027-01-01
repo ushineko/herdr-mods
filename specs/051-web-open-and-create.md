@@ -1,0 +1,82 @@
+# 051 — Web host: opening and creating (git's file actions, the viewer, "+")
+
+**Issue**: #92
+
+## Status: INCOMPLETE
+
+## Context
+
+From the operator's devices (2027-01-01):
+
+1. **git's actions on files do nothing** in the web host. They ask the desktop for a
+   new tab. `openInViewer` (lib/open.js) runs `tab.new` with the viewer mod
+   (cria-file-preview) and `{ file, on, core, line, diff }` in its props.
+   `editFile` (lib/edit-open.js) runs `tab.new` with the editor's argv, in the
+   file's folder, in the active space. The shim ignores `run`. The viewer doesn't
+   load in the page either: it needs gpui-base's `Editor`/`EditorState`,
+   `v_virtual_list` with `VirtualListScrollHandle`, and `Scrollbar`.
+2. **No "+" to create things.** The desktop has "+" for a new space (spaces bar), a
+   new tab (tab strip) and a new chat (the chat's New chat form, Cmd+N).
+
+Tabs and spaces are the desktop app's. herdr-core has terminals and labels. A
+terminal labelled `herdr.space=<space id>` and `herdr.tab=<tab id>` is adopted by
+the desktop into that tab, which the chat's "Hide terminal" relies on
+(mods/ushi-naruse/backstage.js). Whether the desktop makes a space for a space id
+it doesn't know is not established (R6 finds out).
+
+## Decisions (2027-01-01)
+
+- D1 **The page answers `tab.new`** the way the desktop would, in its own main area:
+  with `mod`, that mod is opened there with the given props (as a chat is), with a
+  header to close it; with `argv`, the program is started as a terminal through the
+  session's core (on the active space's machine, in `folder`) and shown as a
+  terminal. `agent.focus { terminal }` opens that agent. Other layout commands stay
+  ignored.
+- D2 **The viewer runs unchanged** (047 D4's rule): the shim grows `Editor` /
+  `EditorState` (a code view over a `<textarea>`, read-only or editable, line
+  numbers, no syntax colours at first), `v_virtual_list` (only the visible rows, from
+  the scroll position), `VirtualListScrollHandle` and `Scrollbar` (the page's own
+  scrollbars).
+- D3 **Files by path through the bridge**: `/api/file?path=<abs>[&on=<machine>]`,
+  image and PDF types only, read-only. Local files are read directly; files on
+  another machine come through the core (`hc exec --on … base64`).
+- D4 **"+" as on the desktop**: a + after the tabs (a new tab: a shell terminal
+  labelled into that space, with a new tab id, in the space's folder and on its
+  machine); a + after the spaces (a new space, if R6 finds the desktop makes one
+  from labels; otherwise a new tab in a space the person picks); and New chat (the
+  chat's own New chat form, the mod opened in its dialog mode).
+
+## Requirements
+
+- R1 **`tab.new` and `agent.focus`** (D1), in Terminals and Chats.
+- R2 **Shim components** (D2): `Editor`, `EditorState`, `v_virtual_list`,
+  `h_virtual_list`, `VirtualListScrollHandle`, `Scrollbar`.
+- R3 **`/api/file`** (D3), with a pure path and type check and unit tests.
+- R4 **git's view, diff and edit** work from the dock: view and diff open the viewer
+  in the main area; edit opens the editor in a terminal.
+- R5 **"+" for a new tab and New chat** (D4).
+- R6 **A new space**: find out whether labels make the desktop create a space;
+  implement D4's choice accordingly and record what was found.
+- R7 **Docs**: `web/README.md`.
+
+## Acceptance criteria
+
+- [ ] git: view opens a file in the viewer in the page; diff shows its diff; edit
+      opens the editor (the person's `$EDITOR`/nvim) in a terminal in the page.
+      Checked on a scratch repository, not a working one.
+- [ ] The viewer shows code, Markdown, an image and a PDF from a local and a remote
+      repository.
+- [ ] `/api/file` refuses other types and relative paths (unit tests, curl).
+- [ ] + after the tabs makes a new tab with a shell in that space, in the page and
+      in the desktop window's tab strip.
+- [ ] New chat starts an agent and opens its chat in the page.
+- [ ] R6 recorded: what the desktop does with a new space id.
+- [ ] Nothing opens on the desktop's screen (no `open`/`xdg-open` from the page).
+- [ ] Unit tests pass on macOS, Linux and Windows.
+
+## Test strategy
+
+- Unit (`node --test`): the `/api/file` path and type check; the windowing of a
+  virtual list (which rows a scroll position shows).
+- No mock of the host or the core: a scratch repository and throwaway terminals,
+  in Chromium at device sizes and on the operator's devices.
