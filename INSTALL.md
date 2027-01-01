@@ -20,7 +20,7 @@ flowchart LR
   app["Herdr app<br/>(the ushineko fork, or the release)"]
   home["app home<br/>~/.config/herdr-app"]
   localbin["~/.local/bin"]
-  cskills["~/.claude/skills"]
+  cskills["~/.claude/skills<br/>~/.agents/skills"]
   csettings["~/.claude/settings.json<br/>(hooks, by hand)"]
   mods -- "install.sh copies" --> home
   cfg -- "copy once" --> home
@@ -150,7 +150,7 @@ cd ~/git/herdr-mods
 | Two app homes on one machine (see "Two windows on one Linux machine") | `./install.sh --home ~/.config/herdr-app --link ~/.config/herdr-app-work`. The first home gets copies; the second gets symlinks to those copies |
 | Windows (Git Bash) | `./install.sh --no-agent`; the agent commands are bash. Also run, once, from an elevated PowerShell: `powershell -ExecutionPolicy Bypass -File tools\windows\install-logon-tasks.ps1` (spec 013; see "Windows machines") |
 | One mod | `./install.sh nav` |
-| Machine with agents but no window | No app home, so `install.sh` stops with "no Herdr app home". Link by hand: `ln -s ~/git/herdr-mods/bin/* ~/.local/bin/` and `ln -s ~/git/herdr-mods/skills/* ~/.claude/skills/` |
+| Machine with agents but no window | No app home, so `install.sh` stops with "no Herdr app home". Link by hand: `ln -s ~/git/herdr-mods/bin/* ~/.local/bin/` and `ln -s ~/git/herdr-mods/skills/* ~/.claude/skills/` (and `~/.agents/skills/` for Codex, Antigravity and OpenCode) |
 
 How it works:
 
@@ -167,7 +167,7 @@ How it works:
 ```sh
 for m in ~/git/herdr-mods/mods/*/; do herdr-app check ~/.config/herdr-app/mods/$(basename "$m"); done
 herdr-app status          # "errors": [] — run it while the window is open
-ls -l ~/.local/bin/herdr-open ~/.claude/skills/herdr-open   # both point into ~/git/herdr-mods
+ls -l ~/.local/bin/herdr-open ~/.claude/skills/herdr-open ~/.agents/skills/herdr-open   # all point into ~/git/herdr-mods
 ```
 
 `herdr-app check` must print `check passed` for every mod.
@@ -198,8 +198,10 @@ operator's fork of Stormxftw/herdr-webtab (Apache-2.0) with fixes for macOS (iss
 - `--no-guard`: skip its Guard command hook; this setup has its own Claude Code hooks.
 - It registers a user-scope `webtab` MCP server with Claude Code (and Codex if
   present) and writes a note to the app home's `AGENTS.local.md`.
-- It installs the `webtab` Claude Code skill (`~/.claude/skills/webtab`) and sets
-  `env.BROWSER` in `~/.claude/settings.json` to its opener,
+- It installs the `webtab` skill in `~/.claude/skills/webtab` and, when Codex,
+  Antigravity or OpenCode is present, `~/.agents/skills/webtab`; registers the MCP
+  server with each of them; and sets `env.BROWSER` in `~/.claude/settings.json`
+  (and `[shell_environment_policy]` in `~/.codex/config.toml`) to its opener,
   `~/.config/herdr-app/data/webtab/bin/webtab-open`: pages an agent shows, and login
   pages its commands open (`gh auth login --web`), ask the person in Herdr first,
   then open in a web tab and switch to it (`switchOnOpen` in

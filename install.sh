@@ -10,18 +10,20 @@
 #
 # Editor grammars (./syntaxes) are copied into each home's syntaxes/ folder.
 #
-# The agent commands (./bin) and Claude Code skills (./skills) are symlinked, not
-# copied (they need no hot reload): into ~/.local/bin and ~/.claude/skills.
+# The agent commands (./bin) and agent skills (./skills) are symlinked, not copied
+# (they need no hot reload): into ~/.local/bin, and into ~/.claude/skills (Claude
+# Code) and ~/.agents/skills (Codex, Antigravity and OpenCode read it; #86).
 #
 # Needs bash, coreutils and node only (no rsync or python3), so it runs the same
 # on macOS, Linux and Windows (Git Bash; there with --no-agent, spec 013).
 #
-# Usage: install.sh [--home DIR]... [--link DIR]... [--bin DIR] [--skills DIR] [--no-agent] [MOD...]
+# Usage: install.sh [--home DIR]... [--link DIR]... [--bin DIR] [--skills DIR]... [--no-agent] [MOD...]
 #   --home DIR    app home to copy into (repeatable; default ~/.config/herdr-app)
 #   --link DIR    app home that gets symlinks to the first --home's copies
 #                 (linux-desktop' work home shares the default home's mods)
 #   --bin DIR     where bin/* is linked (default ~/.local/bin)
-#   --skills DIR  where skills/* is linked (default ~/.claude/skills)
+#   --skills DIR  where skills/* is linked (repeatable; default ~/.claude/skills
+#                 and ~/.agents/skills)
 #   --no-agent    skip bin and skills
 #   MOD           only these mods (default: all of ./mods)
 set -euo pipefail
@@ -32,7 +34,7 @@ homes=()
 links=()
 mods=()
 bin_dir="$HOME/.local/bin"
-skills_dir="$HOME/.claude/skills"
+skills_dirs=()
 agent=true
 
 die() { printf '%s: %s\n' "$prog" "$*" >&2; exit 1; }
@@ -42,7 +44,7 @@ while (($#)); do
     --home) [[ $# -ge 2 ]] || die "--home needs a folder"; homes+=("$2"); shift 2 ;;
     --link) [[ $# -ge 2 ]] || die "--link needs a folder"; links+=("$2"); shift 2 ;;
     --bin) [[ $# -ge 2 ]] || die "--bin needs a folder"; bin_dir=$2; shift 2 ;;
-    --skills) [[ $# -ge 2 ]] || die "--skills needs a folder"; skills_dir=$2; shift 2 ;;
+    --skills) [[ $# -ge 2 ]] || die "--skills needs a folder"; skills_dirs+=("$2"); shift 2 ;;
     --no-agent) agent=false; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed -n 's/^# \{0,1\}//p'; exit 0 ;;
     -*) die "unknown option: $1" ;;
@@ -51,6 +53,7 @@ while (($#)); do
 done
 
 ((${#homes[@]})) || homes=("$HOME/.config/herdr-app")
+((${#skills_dirs[@]})) || skills_dirs=("$HOME/.claude/skills" "$HOME/.agents/skills")
 if ((${#mods[@]} == 0)); then
   for d in "$repo"/mods/*/; do mods+=("$(basename "$d")"); done
 fi
@@ -162,5 +165,5 @@ link_into() {
 
 if $agent; then
   link_into "$bin_dir" "$repo"/bin/*
-  link_into "$skills_dir" "$repo"/skills/*
+  for d in "${skills_dirs[@]}"; do link_into "$d" "$repo"/skills/*; done
 fi
