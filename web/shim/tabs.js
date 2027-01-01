@@ -68,13 +68,43 @@ export function tabsFromApp(app, groups, { agentsOnly = false } = {}) {
           address: null, mod: m.mod, props: m.props ?? {}, pane: m.pane, paneName: m.pane_name ?? null, stack: m.stack ?? null,
           machine: sp.machine ?? null, space: sp.name, tab: tab.name, app: null, status: null, title: m.pane_name || m.mod,
         })),
-      ].filter((e) => !agentsOnly || e.app);
-      if (!entries.length) continue;
-      tabs.push({ key: `${sp.id}/${tab.id}`, id: tab.id, name: tab.name, terminals: entries });
+      ];
+      foldChats(entries, facts, sp, tab);
+      const kept = entries.filter((e) => !e.gone && (!agentsOnly || e.app));
+      if (!kept.length) continue;
+      tabs.push({ key: `${sp.id}/${tab.id}`, id: tab.id, name: tab.name, terminals: kept });
     }
     if (tabs.length) out.push({ key: sp.id, id: sp.id, machine: sp.machine ?? null, name: sp.name, folder: sp.folder ?? null, tabs });
   }
   return out;
+}
+
+// A chat pane (ushi-naruse, props.terminal: its agent) and its agent are one thing in
+// the page: the agent, shown as its chat (049 D2, Chat | Terminal). The agent's entry
+// takes the chat pane's place (its nested-tab slot, shown as the chat is); an agent
+// whose terminal isn't in this tab (a chat's hidden terminal) gets an entry here.
+const CHAT = "ushi-naruse";
+function foldChats(entries, facts, sp, tab) {
+  for (const e of entries) {
+    if (e.mod !== CHAT || !e.props?.terminal) continue;
+    const agent = entries.find((x) => x.address === e.props.terminal);
+    if (agent) {
+      agent.chatPane = e.pane;
+      if (e.stack) { agent.stack = { ...e.stack }; }
+      agent.paneName = agent.paneName ?? e.paneName;
+      e.gone = true;
+      continue;
+    }
+    const f = facts.get(e.props.terminal) ?? {};
+    Object.assign(e, {
+      ...f, address: e.props.terminal, mod: null, chatPane: e.pane, machine: f.machine ?? machineOf(e.props.terminal),
+      space: sp.name, tab: tab.name, app: f.app ?? "claude-code", title: f.title || e.paneName || "",
+    });
+  }
+  // A folded pair leaves the stack with one member: no longer a set of nested tabs.
+  const counts = new Map();
+  for (const e of entries) if (!e.gone && e.stack) counts.set(e.stack.id, (counts.get(e.stack.id) ?? 0) + 1);
+  for (const e of entries) if (!e.gone && e.stack && counts.get(e.stack.id) === 1) e.stack = null;
 }
 
 /** The entry a tab opens to: the member its window shows, else the first. */

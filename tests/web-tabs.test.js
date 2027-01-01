@@ -84,3 +84,24 @@ test("agents only keeps the agents", () => {
   const m = tabsFromApp(LS, FACTS, { agentsOnly: true });
   assert.deepEqual(m.flatMap((s) => s.tabs).flatMap((t) => t.terminals).map((t) => t.address), ["t2"]);
 });
+
+test("a chat pane and its agent are one entry: the agent, in the chat's nested-tab slot", () => {
+  const ls = { spaces: [{ id: "sp1", name: "work", machine: null, tabs: [{ id: "tb1", name: "1", settled: false,
+    terminals: [{ terminal: "t23", pane: "p2", app: "claude-code", pane_name: null, stack: { id: "s", index: 1, shown: false } }],
+    mods: [{ pane: "p1", mod: "ushi-naruse", props: { id: "x", terminal: "t23" }, pane_name: null, stack: { id: "s", index: 0, shown: true } }] }] }] };
+  const tab = tabsFromApp(ls, []).at(0).tabs[0];
+  assert.deepEqual(tab.terminals.map((t) => t.address), ["t23"]);
+  assert.equal(tab.terminals[0].chatPane, "p1");
+  assert.equal(tab.terminals[0].stack, null, "one member left: not a stack");
+  assert.equal(leadOf(tab).address, "t23");
+});
+
+test("a chat whose agent's terminal is elsewhere (hidden) stands for the agent", () => {
+  const ls = { spaces: [{ id: "sp1", name: "v", machine: null, tabs: [{ id: "tb1", name: "1", settled: false,
+    terminals: [], mods: [{ pane: "p1", mod: "ushi-naruse", props: { hide: true, terminal: "t15" }, pane_name: null, stack: null }] }] }] };
+  const e = tabsFromApp(ls, groupTerminals([{ address: "t15", state: "live", title: "Spec work", labels: { where: "v / 9" }, status: { app: "claude-code", state: "idle" } }])).at(0).tabs[0].terminals[0];
+  assert.equal(e.address, "t15");
+  assert.equal(e.mod, null);
+  assert.equal(e.title, "Spec work");
+  assert.equal(e.app, "claude-code");
+});

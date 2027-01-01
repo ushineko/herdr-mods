@@ -747,7 +747,7 @@ export class TerminalsView {
     this.renderTabs();
     this.root.classList.add("showing");
     this.setDrawer(false);
-    const head = this.modHeader(title);
+    const head = this.modHeader(title, pane);
     const body = el("div", "terms-chat");
     const node = el("div", "terms-chat-root");
     body.append(node);
@@ -765,9 +765,12 @@ export class TerminalsView {
     }
   }
 
-  modHeader(title) {
+  modHeader(title, pane = null) {
     const head = el("div", "terms-head");
     head.append(el("span", "terms-title", title));
+    // A mod tab of the window (a viewer): its tab's other panes and nested tabs.
+    const where = pane ? whereIs(this.model, null, pane) : null;
+    if (where && where.tab.terminals.length > 1) head.append(this.paneStrip(where.tab, { address: null }));
     const close = el("button", "terms-btn", "Close");
     close.addEventListener("click", () => {
       const back = this.back;
