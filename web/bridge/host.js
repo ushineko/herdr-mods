@@ -32,19 +32,29 @@ export function hcProgram() {
 const AGENT_VARS = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_CALLER"]; // not HC_SESSION: which core is deliberate
 // `core` names the herdr-core session a page works in (050 D6): set as HC_SESSION for
 // what runs for it. Without one (the default session) the bridge's own is kept.
-export function cleanEnv(core) {
+export function cleanEnv(core, extra = null) {
   const env = { ...process.env };
   for (const k of AGENT_VARS) delete env[k];
   if (core) env.HC_SESSION = core;
+  if (extra) Object.assign(env, extra);
   return env;
 }
 
+/** The desktop app's command line: on PATH, else where its installer puts it. */
+export function appProgram() {
+  if (process.platform === "win32") return path.join(os.homedir(), "AppData", "Local", "Programs", "herdr-app", "herdr-app.exe");
+  for (const dir of String(process.env.PATH ?? "").split(path.delimiter)) {
+    if (dir && existsSync(path.join(dir, "herdr-app"))) return path.join(dir, "herdr-app");
+  }
+  return path.join(os.homedir(), ".local", "bin", "herdr-app");
+}
+
 /** Runs a program (no shell): { code, stdout, stderr }, or rejects when it can't start. */
-export function run(command, args = [], { cwd, timeout, input, core } = {}) {
+export function run(command, args = [], { cwd, timeout, input, core, env = null } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(command, args.map(String), { cwd: cwd || os.homedir(), env: cleanEnv(core), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawn(command, args.map(String), { cwd: cwd || os.homedir(), env: cleanEnv(core, env), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch (e) { reject(e); return; }
     const out = [], err = [];
     let size = 0;

@@ -242,6 +242,134 @@ export class TerminalsView {
     else { o.term.options.fontSize = next; this.scale(); }
   }
 
+  // ---- "+" as the desktop's (051 D4) -------------------------------------------------
+  // The desktop app does the work (space.new, tab.new through its command line, never
+  // moving its own view); the page waits for the new terminal and opens it.
+
+  // A + that makes a new tab in `sp` on a tap; a long press or right click opens the
+  // menu the desktop's + has (New tab, an agent, a chat).
+  plusButton(sp, cls = "terms-tab-btn terms-plus") {
+    const b = el("button", cls, "+");
+    b.title = "New tab (long press: an agent, a chat)";
+    let pressed = false, timer = null;
+    const menu = () => { pressed = true; this.newMenu(b, sp); };
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); menu(); });
+    b.addEventListener("touchstart", () => { pressed = false; timer = setTimeout(menu, 500); }, { passive: true });
+    b.addEventListener("touchend", () => clearTimeout(timer));
+    b.addEventListener("click", () => { if (pressed) { pressed = false; return; } this.newTab(sp); });
+    return b;
+  }
+
+  // The desktop's ids for a space of the model: as its window names them.
+  spaceIdOf(sp) {
+    const t = sp.tabs.flatMap((x) => x.terminals).find((x) => x.spaceId);
+    return t ? (sp.machine ? `${sp.machine}/${t.spaceId}` : t.spaceId) : null;
+  }
+
+  // Where a new tab starts: the open terminal's folder when it's in that space, else
+  // the space's first terminal's (the desktop's + starts where the shown tab works).
+  folderOf(sp) {
+    const here = this.current?.t && whereIs(this.model, this.current.t.address);
+    if (here?.space.key === sp.key && this.current.t.cwd) return this.current.t.cwd;
+    return sp.tabs[0]?.terminals[0]?.cwd || null;
+  }
+
+  async newTab(sp, { argv = null, chat = false } = {}) {
+    const space = this.spaceIdOf(sp);
+    const before = new Set(this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).map((x) => x.address));
+    try {
+      await call("app.do", { command: "tab.new", args: { ...(space ? { space } : {}), ...(this.folderOf(sp) ? { folder: this.folderOf(sp) } : {}), ...(argv ? { argv } : {}) } });
+      await this.openNew(before, chat);
+    } catch (e) { this.toast(`Couldn't make the tab: ${e.message}`); }
+  }
+
+  // The terminal the desktop just made, once the core lists it.
+  async openNew(before, chat) {
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 600));
+      await this.refresh();
+      const t = this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).find((x) => !before.has(x.address));
+      if (t) { this.show(t, chat && t.app ? "chat" : "terminal"); return; }
+    }
+    this.toast("Made; it will show in the list shortly.");
+  }
+
+  toast(text) {
+    const box = document.getElementById("toasts");
+    if (!box) return;
+    const t = el("div", "toast", text);
+    box.append(t);
+    setTimeout(() => t.remove(), 5000);
+  }
+
+  // A small menu at `anchor`: [label, action] rows.
+  popup(anchor, rows) {
+    document.querySelector(".terms-menu")?.remove();
+    const m = el("div", "terms-menu");
+    for (const row of rows) {
+      if (!row) { m.append(el("div", "terms-menu-sep")); continue; }
+      const [label, act] = row;
+      const b = el("button", "terms-menu-item", label);
+      b.addEventListener("click", () => { m.remove(); act(); });
+      m.append(b);
+    }
+    const r = anchor.getBoundingClientRect();
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`;
+    m.style.top = `${Math.min(r.bottom + 4, innerHeight - 40)}px`;
+    document.body.append(m);
+    const away = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", away, true); } };
+    setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
+    return m;
+  }
+
+  // The desktop's + menu: New tab, an agent in a new tab, a chat (an agent, opened as
+  // its chat); and on a phone, where the spaces row isn't, New space.
+  async newMenu(anchor, sp) {
+    const m = this.popup(anchor, [["New tab", () => this.newTab(sp)], null, ["Looking for agents…", () => {}]]);
+    let agents = [];
+    try { agents = await call("app.agents", { on: sp.machine ?? null }); } catch { /* none listed */ }
+    if (!m.isConnected) return;
+    const rows = [["New tab", () => this.newTab(sp)]];
+    if (agents.length) rows.push(null);
+    for (const a of agents) rows.push([`${a.key}`, () => this.newTab(sp, { argv: a.run })]);
+    for (const a of agents) rows.push([`Chat with ${a.key}`, () => this.newTab(sp, { argv: a.run, chat: true })]);
+    if (this.root.dataset.layout === "phone") rows.push(null, ["New space…", () => this.newSpaceForm(anchor)]);
+    m.remove();
+    this.popup(anchor, rows);
+  }
+
+  // New space: its machine, folder and name, asked here (the desktop would ask in its
+  // own dialogs, on its own screen), then space.new.
+  newSpaceForm(anchor) {
+    document.querySelector(".terms-menu")?.remove();
+    const f = el("div", "terms-menu terms-form");
+    const machine = el("select", "terms-input");
+    machine.append(new Option(`${state.hostname} (this machine)`, ""), ...state.machines.map((x) => new Option(x.name, x.name)));
+    machine.value = runtime.focus?.machine ?? "";
+    const folder = el("input", "terms-input");
+    folder.placeholder = "Folder (default: the machine's home)";
+    folder.value = runtime.focus?.cwd && (runtime.focus.machine ?? "") === machine.value ? runtime.focus.cwd : "";
+    machine.addEventListener("change", () => { folder.value = ""; });
+    const name = el("input", "terms-input");
+    name.placeholder = "Name (default: after its folder)";
+    const go = el("button", "terms-btn on", "Create space");
+    go.addEventListener("click", async () => {
+      f.remove();
+      const before = new Set(this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).map((x) => x.address));
+      try {
+        await call("app.do", { command: "space.new", args: { machine: machine.value, ...(folder.value.trim() ? { folder: folder.value.trim() } : {}), ...(name.value.trim() ? { name: name.value.trim() } : {}) } });
+        await this.openNew(before, false);
+      } catch (e) { this.toast(`Couldn't make the space: ${e.message}`); }
+    });
+    f.append(el("div", "terms-form-title", "New space"), machine, folder, name, go);
+    const r = anchor.getBoundingClientRect();
+    f.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 300))}px`;
+    f.style.top = `${Math.min(r.bottom + 4, innerHeight - 220)}px`;
+    document.body.append(f);
+    const away = (e) => { if (!f.contains(e.target)) { f.remove(); document.removeEventListener("pointerdown", away, true); } };
+    setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
+  }
+
   // ---- the dock (050 D1, D2) ---------------------------------------------------------
 
   clearDock() {
@@ -431,6 +559,10 @@ export class TerminalsView {
       b.addEventListener("click", () => { this.selSpace = sp.key; this.renderTabs(); });
       spacesRow.append(b);
     }
+    const addSpace = el("button", "terms-space-btn terms-plus", "+");
+    addSpace.title = "New space";
+    addSpace.addEventListener("click", () => this.newSpaceForm(addSpace));
+    spacesRow.append(addSpace);
     const tabsRow = el("div", "terms-tabrow");
     for (const tab of space.tabs) {
       const b = el("button", `terms-tab-btn${here?.tab.key === tab.key ? " on" : ""}`);
@@ -439,6 +571,7 @@ export class TerminalsView {
       b.addEventListener("click", () => this.show(lead));
       tabsRow.append(b);
     }
+    tabsRow.append(this.plusButton(space));
     const scroll = [spacesRow.scrollLeft, tabsRow.scrollLeft];
     bar.replaceChildren(spacesRow, tabsRow);
     [spacesRow.scrollLeft, tabsRow.scrollLeft] = scroll;
@@ -494,6 +627,7 @@ export class TerminalsView {
       }
       head.append(sw);
     }
+    if (layout === "phone" && where) head.append(this.plusButton(where.space, "terms-btn"));
     if (layout === "phone") {
       const dock = el("button", "terms-btn", "Dock");
       dock.addEventListener("click", () => this.root.classList.toggle("dock-open"));

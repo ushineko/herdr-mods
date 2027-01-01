@@ -40,7 +40,15 @@ it doesn't know is not established (R6 finds out).
 - D3 **Files by path through the bridge**: `/api/file?path=<abs>[&on=<machine>]`,
   image and PDF types only, read-only. Local files are read directly; files on
   another machine come through the core (`hc exec --on … base64`).
-- D4 **"+" as on the desktop**: a + after the tabs (a new tab: a shell terminal
+- D4 (revised 2027-01-01, operator: "mirror the existing + controls") **"+" is the
+  desktop's**: the page asks the desktop app to run what its own + runs (`space.new`,
+  `tab.new`, `pane.stack`) through `herdr-app do` in the session's app home, with
+  `focus: false` so the desktop window stays where it was (operator). The new tab or
+  space is the desktop's, shown in its window too; the page opens its terminal. The
+  long-press menu mirrors the desktop's + menu: New tab, an agent, a chat with an
+  agent. New space asks its machine, folder and name in the page (the desktop would
+  ask in dialogs on its own screen). Needs the desktop app running for that session.
+  The first version of D4, kept for the record: a + after the tabs (a new tab: a shell terminal
   labelled into that space, with a new tab id, in the space's folder and on its
   machine); a + after the spaces (a new space, if R6 finds the desktop makes one
   from labels; otherwise a new tab in a space the person picks); and New chat (the
@@ -69,10 +77,15 @@ it doesn't know is not established (R6 finds out).
 - [ ] The viewer shows code, Markdown, an image and a PDF from a local and a remote
       repository.
 - [ ] `/api/file` refuses other types and relative paths (unit tests, curl).
-- [ ] + after the tabs makes a new tab with a shell in that space, in the page and
-      in the desktop window's tab strip.
+- [x] + after the tabs makes a new tab with a shell in that space, in the page and
+      in the desktop window's tab strip. (2027-01-01, mac-laptop's window: the tab
+      appeared there, the window stayed on its tab, the page opened the shell; the
+      tab closed again after.)
 - [ ] New chat starts an agent and opens its chat in the page.
-- [ ] R6 recorded: what the desktop does with a new space id.
+- [x] R6 recorded: the desktop app has `space.new` (name, folder, tab, argv, task,
+      machine, focus), so the page runs it rather than labelling terminals. New space
+      from the page's form made a space in mac-laptop's window without moving it; the
+      space closed again after.
 - [x] Nothing opens on the desktop's screen (no `open`/`xdg-open` from the page).
       (The page's `exec` refuses the desktop's openers and says so;
       `tests/web-openers.test.js`. The chat's picture tap is taken by the page, 050.)

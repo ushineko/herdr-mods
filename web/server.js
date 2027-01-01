@@ -264,6 +264,38 @@ function watchFolder(c, dir) {
   return new Promise((resolve, reject) => { f.waiters.push({ resolve, reject }); f.flush(); });
 }
 
+// ---- the desktop's own "+" (spec 051 D4) ----------------------------------------------
+// The page's "+" asks the desktop app to do what its own "+" does, through its command
+// line in the session's app home, so a new tab or space is the desktop's, shown in its
+// window too. Only these commands, and never moving the desktop's view (focus false:
+// the operator, 2027-01-01).
+const APP_COMMANDS = new Set(["space.new", "tab.new", "pane.stack"]);
+async function appDo(c, command, args) {
+  if (!APP_COMMANDS.has(command)) throw new Error(`the page doesn't run ${command}`);
+  const r = await host.run(host.appProgram(), ["do", command, JSON.stringify({ ...(args ?? {}), focus: false })],
+    { env: { HERDR_APP_HOME: c.session.appHome }, core: c.session.core, timeout: 30_000 });
+  let out = null;
+  try { out = JSON.parse(r.stdout); } catch { /* not JSON */ }
+  if (r.code !== 0 || out?.error) throw new Error(out?.error ?? (r.stderr.trim() || `${command} failed (is the desktop app running?)`));
+  return out;
+}
+
+// The agents a new tab can start (the desktop's menu lists its known agents): the app
+// home's programs.json entries that have a `run`, and the usual agents, kept when
+// installed on that machine.
+const USUAL_AGENTS = [["claude", ["claude"]], ["codex", ["codex"]], ["antigravity", ["agy"]], ["opencode", ["opencode"]]];
+async function agentsOn(c, on) {
+  const programs = (await readJson(path.join(c.session.appHome, "programs.json"), {}))?.programs ?? {};
+  const list = new Map(USUAL_AGENTS);
+  for (const [key, p] of Object.entries(programs)) if (Array.isArray(p?.run) && p.run.length) list.set(key, p.run);
+  const out = [];
+  for (const [key, run] of list) {
+    const r = await host.exec("sh", ["-c", 'command -v "$1" >/dev/null 2>&1', "check", run[0]], { on }, c.session.core).catch(() => ({ code: 1 }));
+    if (r.code === 0) out.push({ key, run });
+  }
+  return out;
+}
+
 // ---- calls --------------------------------------------------------------------------
 
 const OPS = {
@@ -316,6 +348,8 @@ const OPS = {
   "terminals.follow": (_a, c) => follow(c),
   "term.watch": ({ terminal }, c) => watchTerminal(c, String(terminal)),
   watchFolder: ({ path: p }, c) => watchFolder(c, String(p)),
+  "app.do": ({ command, args }, c) => appDo(c, String(command), args),
+  "app.agents": ({ on }, c) => agentsOn(c, on ?? null),
   // The desktop's dock, from the session's layout (050 D2).
   dock: async (_a, c) => {
     const s = c.session;
