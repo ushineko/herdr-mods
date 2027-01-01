@@ -28,6 +28,8 @@ test("ordinary commands are not openers", () => {
   assert.equal(opensOnDesktop("sh", ["-c", "cat opened.txt; echo open"]), false);
   assert.equal(opensOnDesktop("sh", ["-c", "uname -s"]), false);
   assert.equal(openedFile("cat", ["/tmp/x.png"]), null);
+  // Checking that an opener exists runs none (the viewer's ⋯ menu).
+  assert.equal(opensOnDesktop("sh", ["-c", "command -v xdg-open"]), false);
 });
 
 test("the file an opener names", () => {

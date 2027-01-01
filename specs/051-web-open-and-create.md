@@ -66,6 +66,21 @@ it doesn't know is not established (R6 finds out).
   the desktop too (`tab.new`: a real viewer or editor tab in the window, which stays
   where it was), so they show in the page's tab strip as on the desktop.
 
+- D6 (operator, 2027-01-01: "do the open on device too") **Open with the desktop's
+  app opens on the device.** What a mod runs to open a file with the desktop's apps
+  (`open`, `xdg-open`, `cmd /c start`, `Invoke-Item`, a program started with `setsid`
+  or `nohup`, as the Zettlr rule does) names a file; the page fetches it from the
+  bridge (`POST /api/file` with the calls' checks: the allowed login, the host, same
+  origin, `X-Herdr-Web`; a file, 50 MB at most; a remote file through the core with
+  sh, as the viewer's copies) and offers Open, Share and Download on the device. Only
+  pictures, PDFs and text open as a blob in the page's origin; anything else (HTML,
+  SVG) is only shared or downloaded, since opened there it could run with the page's
+  access to the bridge. A command that names no file, or a folder, is refused as
+  before. The mod is told it opened (code 0), or why not.
+- D7 **The viewer's narrow header** (herdr-mods' own change to cria-file-preview):
+  under 600 px the header is the name, size and ⋯, the viewer's controls take a
+  second row, and Edit and the external app lead the ⋯ menu.
+
 ## Requirements
 
 - R1 **`tab.new` and `agent.focus`** (D1), in Terminals and Chats.
@@ -77,7 +92,8 @@ it doesn't know is not established (R6 finds out).
 - R5 **"+" for a new tab and New chat** (D4).
 - R6 **A new space**: find out whether labels make the desktop create a space;
   implement D4's choice accordingly and record what was found.
-- R7 **Docs**: `web/README.md`.
+- R7 **Docs**: `web/README.md`. (Done: "Opening and creating", and "What works" brought up to date.)
+- R8 **Open on the device** (D6) and **the narrow header** (D7).
 
 ## Acceptance criteria
 
@@ -105,6 +121,17 @@ it doesn't know is not established (R6 finds out).
 - [x] Nothing opens on the desktop's screen (no `open`/`xdg-open` from the page).
       (The page's `exec` refuses the desktop's openers and says so;
       `tests/web-openers.test.js`. The chat's picture tap is taken by the page, 050.)
+- [x] Open with the desktop's app opens the file on the device (D6). (2027-01-01,
+      Chromium at iPhone size through `tailscale serve`: the viewer's Open in default
+      app on a PDF gave the sheet (name, size, Open, Share, Download, Close) and Open
+      showed the PDF in a new tab; a picture showed full screen; Markdown through the
+      Zettlr rule (`setsid -f zettlr`) and a PDF on mac-laptop got Open; an HTML file
+      got only Share and Download; a folder and a missing file were refused with "Not
+      a file". No app started on linux-desktop.)
+- [x] The viewer's header fits a phone (D7): name, size and ⋯ on one row, the PDF's
+      pager, Go to and zoom on the second; ⋯ leads with Edit in a new tab and Open
+      in default app. (2027-01-01, Chromium at 390 px.)
+- [ ] The viewer at desktop width unchanged, in the running app (`herdr-app shot`).
 - [ ] Unit tests pass on macOS, Linux and Windows.
 
 ## On linux-desktop with the fork build (2027-01-01)
@@ -121,10 +148,18 @@ for rollback). Both came back without errors. Through `tailscale serve`:
 
 ## Found while building (2027-01-01)
 
-- **The viewer's toolbar at phone width** runs past the screen: the file name is cut
-  to its first letter and Edit and "Open in default app" wrap off the right edge. The
-  desktop never draws the viewer that narrow. "Open in default app" is refused by the
-  page (it would open on the desktop's screen) and says so.
+- **The viewer's toolbar at phone width** ran past the screen: the file name was cut
+  to its first letter and Edit and "Open in default app" wrapped off the right edge
+  (the desktop never draws the viewer that narrow). D7.
+- **A check for an opener looked like one**: the ⋯ menu's `sh -c "command -v
+  xdg-open"` was refused as an opener; `command -v`, `which` and `type` checks now
+  pass.
+- **Taking the display away doesn't work**: running mods' programs without
+  `DISPLAY`/`WAYLAND_DISPLAY` would stop any desktop app from showing, but it also
+  stops the chat's copy (`wl-copy`). So the openers are caught by their command.
+- **The chat's Copy copies on the bridge's machine**: the chat copies with `wl-copy`
+  (or `pbcopy`) through `exec`, so from the page it lands on linux-desktop's
+  clipboard, not the device's. Not fixed here.
 
 - **`props()` after an await returned nothing.** In the desktop app each copy of a
   mod has its own module; in the page modules are shared between copies, so

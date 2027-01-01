@@ -162,6 +162,32 @@ tabs, read from the desktop layout's `dock-right` (the column) and `dock-bottom`
 (the bottom). Drag its edge to resize it. Its mods follow the open terminal or
 chat, as they follow the focused terminal on the desktop.
 
+## Opening and creating
+
+- **Nested tabs.** With the app fork's `herdr-app ls` (ushineko spec 012), a tab's
+  nested tabs show as a strip in the header (a dropdown on an iPhone). A chat and
+  its agent in one stack are one entry, with Chat | Terminal.
+- **+** runs what the desktop's own + runs, through `herdr-app do` in the
+  session's app home: + after the tabs makes a new tab, + in the nested-tab strip a
+  new nested tab (`pane.stack`), and a long press offers New tab, an agent, a chat
+  with an agent, or New space (asked in the page). They are the desktop's tabs and
+  spaces, in its window too, which stays on what it showed (`focus: false`). This
+  needs the desktop app running for that session.
+- **git's view, diff and edit** open as the desktop would: view and diff as a
+  viewer tab (cria-file-preview), edit as the editor in a terminal.
+- **The viewer** shows code, Markdown, pictures and PDFs, on this machine or
+  another: pictures and PDF pages are drawn on the bridge's machine (a remote file
+  is copied there first). Narrower than 600 px, its controls take a second row and
+  Edit and the external app move into ⋯.
+- **Open with the desktop's app** (the viewer's Open in default app or Open in
+  Zettlr, the ⋯ menu, the chat's file links) opens the file on this device, not on
+  the desktop's screen. The page fetches it from the bridge (`POST /api/file`, the
+  same checks as the calls, 50 MB at most) and offers **Open** (pictures, PDFs and
+  text, in a new tab), **Share** (the system's share sheet: Files, Photos, Books,
+  AirDrop) and **Download**. Other files (HTML, SVG and the rest) are only shared
+  or downloaded: opened in the page's origin they could run. A folder, or a
+  command that names no file, is refused and says so.
+
 ## Updates
 
 The bridge names what it serves (the page, the shim, `lib/`, the installed mods)
@@ -172,12 +198,13 @@ open. If you're typing, a notice offers the reload instead.
 ## What works
 
 - Mods that draw with gpui-kit's builders and use `exec`, `hc`,
-  `readTextFile`/`writeTextFile`, `fs/promises`, `websocket`, `shared`,
-  `settings`, `theme` and overlays. `mods/hayami` is the first of them.
-- Calls that belong to the desktop window (`run`, `panes`, layout, key commands)
-  do nothing, and the console says so once per call.
+  `readTextFile`/`writeTextFile`, `fs/promises`, `websocket`, `watchFolder`,
+  `shared`, `settings`, `theme`, overlays, text inputs and the editor.
+- `run` does what the page can: `tab.new` opens a mod or starts a program through
+  the desktop (above), `agent.focus` opens that agent. Other calls that belong to the
+  desktop window (layout, key commands) do nothing, and the console says so once
+  per call.
 - Shared values start from the desktop app's `shared.json`. Changes made in a
   page stay in the bridge; the desktop's file isn't touched.
 
-Not yet: nested views (`cx.new`), `watchFolder`, text inputs in mods, and the
-desktop app's own theme (see `--theme`).
+Not yet: nested views (`cx.new`) and the desktop app's own theme (see `--theme`).

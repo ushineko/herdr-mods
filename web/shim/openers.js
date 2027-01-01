@@ -18,7 +18,9 @@ export function opensOnDesktop(command, args = []) {
   if (!SHELLS.test(name)) return false;
   // cmd's `start` as its own argument (`cmd /c start "" <file>`, the default-app rule).
   if (/^cmd(\.exe)?$/i.test(name) && args.some((a) => /^start$/i.test(String(a)))) return true;
-  return /\bxdg-open\b|\bgio open\b|(^|[;&|\s])open\s+("|-a\b|\$)|Invoke-Item|Start-Process|\bstart\s+""/.test(args.map(String).join(" "));
+  // A check that an opener exists (`command -v xdg-open`, the viewer's ⋯ menu) runs none.
+  const script = args.map(String).join(" ").replace(/\b(command\s+-v|which|type)\s+\S+/g, "");
+  return /\bxdg-open\b|\bgio open\b|(^|[;&|\s])open\s+("|-a\b|\$)|Invoke-Item|Start-Process|\bstart\s+""/.test(script);
 }
 
 const absolute = (p) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(p);
