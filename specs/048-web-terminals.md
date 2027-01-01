@@ -128,6 +128,13 @@ Prototype defaults (2027-01-01). The usability assessment revisits D2–D4.
 
 ## Usability assessment (operator, after the build)
 
+2027-01-01, the iPad, through `tailscale serve` from linux-desktop:
+- First run: functional, but a terminal didn't fill the pane (D2 revised, see
+  above).
+- After the revision: works (operator).
+- Still to assess: typing latency, the key bar with Claude Code (esc,
+  shift-tab), scrolling back by touch, copy and paste.
+
 A short note in this spec: typing latency over the tailnet, whether D2's
 scaled font is readable on the iPad, whether the key bar is enough for Claude
 Code, and what to change before the bridge runs persistently.
