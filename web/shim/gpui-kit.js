@@ -316,11 +316,32 @@ export function render(tree, copy, root) {
     ? { node: active, start: active.selectionStart, end: active.selectionEnd, dir: active.selectionDirection } : null;
   patch(root, root.firstChild, tree, copy, "r");
   while (root.childNodes.length > 1) root.removeChild(root.lastChild);
+  for (const f of root.querySelectorAll(".herdr-textarea, .herdr-input")) fitCorners(f);
   if (kept && kept.node.isConnected && document.activeElement !== kept.node) {
     kept.node.focus({ preventScroll: true });
     try { kept.node.setSelectionRange(kept.start, kept.end, kept.dir); } catch { /* not a text field */ }
   }
   afterRender(copy);
+}
+
+// A text field flush against a rounded ancestor's edge paints its square background
+// over that ancestor's corners and border (the chat's composer lost its top corners,
+// 049). Clipping the ancestor would also clip the menus that open from inside it, so
+// the field takes the ancestor's radius, less its border, at the corners it touches.
+function fitCorners(field) {
+  let frame = field.parentElement;
+  for (let i = 0; frame && i < 3 && parseFloat(getComputedStyle(frame).borderTopLeftRadius) === 0; i++) frame = frame.parentElement;
+  if (!frame) return;
+  const cs = getComputedStyle(frame);
+  const radius = parseFloat(cs.borderTopLeftRadius);
+  if (!radius) return;
+  const inner = Math.max(0, radius - parseFloat(cs.borderTopWidth));
+  const a = field.getBoundingClientRect(), b = frame.getBoundingClientRect();
+  const near = (x, y) => Math.abs(x - y) <= parseFloat(cs.borderTopWidth) + 1;
+  const top = near(a.top, b.top), bottom = near(a.bottom, b.bottom), left = near(a.left, b.left), right = near(a.right, b.right);
+  const r = (v, h) => (v && h ? `${inner}px` : "0px");
+  const want = `${r(top, left)} ${r(top, right)} ${r(bottom, right)} ${r(bottom, left)}`;
+  if (field.__corners !== want) { field.style.borderRadius = want; field.__corners = want; }
 }
 
 // After a patch: report sizes that changed, and move focus where asked.

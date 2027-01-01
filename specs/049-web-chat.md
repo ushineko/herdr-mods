@@ -131,6 +131,12 @@ From its code, as of 2027-01-01:
   previous page), and sent a message to a working Claude Code session from it,
   which arrived.
 - 2027-01-01, the iPhone: working (operator).
+- 2027-01-01, phone and iPad: the composer's frame lost its top corners
+  (operator). The message box, flush against the frame's top edge when no
+  suggestion row is above it, painted its square background over the frame's
+  rounded corners and border. A text field touching a rounded ancestor's edge
+  now takes that radius, less the border, at the corners it touches (clipping
+  the frame would also clip the menus that open from it).
 
 ## Found while building (2027-01-01)
 
