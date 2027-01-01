@@ -100,6 +100,18 @@ it doesn't know is not established (R6 finds out).
       `tests/web-openers.test.js`. The chat's picture tap is taken by the page, 050.)
 - [ ] Unit tests pass on macOS, Linux and Windows.
 
+## On linux-desktop with the fork build (2027-01-01)
+
+The operator had both linux-desktop windows restarted on the CI build with ushineko
+spec 012 (the previous binary kept as `~/.local/share/herdr-app/herdr-app.before-spec012`
+for rollback). Both came back without errors. Through `tailscale serve`:
+
+- The work window's chat pairs (a chat pane and its agent in one stack) open as the
+  agent's chat with Chat | Terminal: the page folds a chat pane into its agent.
+- The page's + made a tab in the default window, and the strip's + added a nested tab
+  to it (`pane.stack`); the header showed both members, the new one open. The window
+  stayed on the tab it showed. The tab was closed again after.
+
 ## Found while building (2027-01-01)
 
 - **`props()` after an await returned nothing.** In the desktop app each copy of a
