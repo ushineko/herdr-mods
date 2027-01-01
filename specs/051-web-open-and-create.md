@@ -37,9 +37,12 @@ it doesn't know is not established (R6 finds out).
   numbers, no syntax colours at first), `v_virtual_list` (only the visible rows, from
   the scroll position), `VirtualListScrollHandle` and `Scrollbar` (the page's own
   scrollbars).
-- D3 **Files by path through the bridge**: `/api/file?path=<abs>[&on=<machine>]`,
-  image and PDF types only, read-only. Local files are read directly; files on
-  another machine come through the core (`hc exec --on … base64`).
+- D3 (revised 2027-01-01: not needed) ~~**Files by path through the bridge**:
+  `/api/file?path=<abs>[&on=<machine>]`~~. The viewer already draws pictures and PDF
+  pages from the app home's `data/cria-file-preview/` (it copies a picture there and
+  renders PDF pages there, with a remote file copied to the bridge's machine first,
+  `fetchHere`), and the page already serves the session's `data/` tree. Run
+  unchanged, it shows both with no new route.
 - D4 (revised 2027-01-01, operator: "mirror the existing + controls") **"+" is the
   desktop's**: the page asks the desktop app to run what its own + runs (`space.new`,
   `tab.new`, `pane.stack`) through `herdr-app do` in the session's app home, with
@@ -68,7 +71,7 @@ it doesn't know is not established (R6 finds out).
 - R1 **`tab.new` and `agent.focus`** (D1), in Terminals and Chats.
 - R2 **Shim components** (D2): `Editor`, `EditorState`, `v_virtual_list`,
   `h_virtual_list`, `VirtualListScrollHandle`, `Scrollbar`.
-- R3 **`/api/file`** (D3), with a pure path and type check and unit tests.
+- R3 ~~**`/api/file`**~~ (dropped with D3).
 - R4 **git's view, diff and edit** work from the dock: view and diff open the viewer
   in the main area; edit opens the editor in a terminal.
 - R5 **"+" for a new tab and New chat** (D4).
@@ -83,9 +86,13 @@ it doesn't know is not established (R6 finds out).
       Checked on a scratch repository, not a working one. (2027-01-01, Chromium at
       iPad landscape: view showed app.py in the viewer; diff showed +4 −1 with
       Unified and Side by side; edit started nvim on the file in a terminal.)
-- [ ] The viewer shows code, Markdown, an image and a PDF from a local and a remote
-      repository.
-- [ ] `/api/file` refuses other types and relative paths (unit tests, curl).
+- [x] The viewer shows code, Markdown, an image and a PDF from a local and a remote
+      repository. (2027-01-01, Chromium at iPad landscape through `tailscale serve`,
+      the default session: a PNG, a 12-page PDF and Markdown in a scratch folder on
+      linux-desktop; a PNG, a PDF, README.md and server.js on mac-laptop (`on`). PDF
+      pages render on linux-desktop with pdftoppm, remote files copied there first.
+      At phone width the pages fit the screen.)
+- ~~`/api/file` refuses other types and relative paths~~ (dropped with D3).
 - [x] + after the tabs makes a new tab with a shell in that space, in the page and
       in the desktop window's tab strip. (2027-01-01, mac-laptop's window: the tab
       appeared there, the window stayed on its tab, the page opened the shell; the
@@ -113,6 +120,11 @@ for rollback). Both came back without errors. Through `tailscale serve`:
   stayed on the tab it showed. The tab was closed again after.
 
 ## Found while building (2027-01-01)
+
+- **The viewer's toolbar at phone width** runs past the screen: the file name is cut
+  to its first letter and Edit and "Open in default app" wrap off the right edge. The
+  desktop never draws the viewer that narrow. "Open in default app" is refused by the
+  page (it would open on the desktop's screen) and says so.
 
 - **`props()` after an await returned nothing.** In the desktop app each copy of a
   mod has its own module; in the page modules are shared between copies, so
