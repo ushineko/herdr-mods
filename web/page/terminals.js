@@ -11,6 +11,7 @@ import { layoutFor } from "/web/shim/touch.js";
 import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf } from "/web/shim/tabs.js";
 import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
 import { showPicture } from "/web/page/device-open.js";
+import { keyboardInUse } from "/web/shim/gpui-base.js";
 import { DesktopBars } from "/web/page/desktop-bars.js";
 import { setLayout as setLayoutTree, settings, theme, setPageShared } from "/web/shim/herdr.js";
 
@@ -518,6 +519,14 @@ export class TerminalsView {
     this.renderTabs();
     this.buildDock();
     this.replaceHeader();
+  }
+
+  // The keyboard back to what's shown (a dialog closed over it): the terminal, or the
+  // chat's message box.
+  focusShown() {
+    if (touch && !keyboardInUse()) return; // a tap closed it: no on-screen keyboard
+    if (this.open?.term) { this.open.term.focus(); return; }
+    this.pane.querySelector(".terms-chat textarea, .terms-chat-root textarea")?.focus({ preventScroll: true });
   }
 
   // The space the page shows (for + and the bars' next/prev).

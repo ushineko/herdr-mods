@@ -237,7 +237,16 @@ export class DesktopBars {
   select(name, args) {
     const v = this.view, model = v.model;
     const tabs = model.flatMap((sp) => sp.tabs.map((tab) => ({ sp, tab })));
-    const openTab = (x) => { if (x) v.openEntry(leadOf(x.tab)); return Boolean(x); };
+    // What the page shows already stays as it is: a dialog closing gives the keyboard
+    // back with pane.focus, and reopening the tab redrew the whole page (052).
+    const shown = (e, mode) => {
+      const c = v.current;
+      if (!c || !e) return false;
+      if (e.mod) return c.mode === "mod" && c.pane === e.pane;
+      return c.t.address === e.address && (!mode || c.mode === mode);
+    };
+    const open = (e, mode) => { if (shown(e, mode)) { v.focusShown?.(); return; } if (mode) v.show(e, mode); else v.openEntry(e); };
+    const openTab = (x) => { if (x) open(leadOf(x.tab)); return Boolean(x); };
     if (name === "tab.select") {
       if (args.id) return openTab(tabs.find((x) => x.tab.id === args.id));
       const sp = v.spaceOfView();
@@ -253,7 +262,7 @@ export class DesktopBars {
     if (name === "terminal.show") {
       if (!args.terminal) return true;
       const e = tabs.flatMap(({ tab }) => tab.terminals).find((x) => x.address === args.terminal);
-      if (e) v.show(e, "terminal");
+      if (e) open(e, "terminal");
       return Boolean(e);
     }
     if (name === "pane.focus" || name === "pane.show") {
@@ -261,7 +270,7 @@ export class DesktopBars {
         const e = tab.terminals.find((x) => x.pane === args.pane || x.chatPane === args.pane);
         // A chat and its agent are one entry (051): its chat pane shows the chat, its
         // own pane the agent's terminal.
-        if (e) { if (e.chatPane === args.pane) v.show(e, "chat"); else if (e.chatPane && e.address) v.show(e, "terminal"); else v.openEntry(e); return true; }
+        if (e) { if (e.chatPane === args.pane) open(e, "chat"); else if (e.chatPane && e.address) open(e, "terminal"); else open(e); return true; }
       }
       return false;
     }

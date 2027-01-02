@@ -6,6 +6,11 @@
 import { div, el, Node_, handle } from "./gpui-kit.js";
 import { runtime, schedule } from "./runtime.js";
 import { markdownToHtml } from "/web/lib/md-html.js";
+
+// A key pressed in the last two seconds: a hardware keyboard is in use (052).
+let lastKeyAt = 0;
+if (typeof document !== "undefined") document.addEventListener("keydown", () => { lastKeyAt = Date.now(); }, true);
+export const keyboardInUse = () => Date.now() - lastKeyAt < 2000;
 import { setPastedImage } from "./herdr.js";
 
 /** A row. */
@@ -175,8 +180,10 @@ class TextState {
   set_min() {}
   set_max() {}
   // On a touch screen, focus only on a person's tap: a focus from code would pop
-  // the keyboard up whenever the chat redraws.
-  focus() { if (!touch || runtime.event) this.dom.focus({ preventScroll: true }); }
+  // the keyboard up whenever the chat redraws. With a hardware keyboard in use (a key
+  // in the last moments: the finder opened with Option+Space, 052) a dialog's box takes
+  // the keyboard as on the desktop; no on-screen keyboard comes up for it.
+  focus() { if (!touch || runtime.event || keyboardInUse()) this.dom.focus({ preventScroll: true }); }
   blur() { this.dom.blur(); }
   release() { this.dom.remove(); return true; }
 }
@@ -419,7 +426,7 @@ class EditorStateImpl {
     this.fire("change", {});
   }
   set_tab_size(size, hard) { this.tabSize = size; this.hardTabs = Boolean(hard); this.ta.style.tabSize = String(size); }
-  focus() { if (!touch || runtime.event) this.ta.focus({ preventScroll: true }); }
+  focus() { if (!touch || runtime.event || keyboardInUse()) this.ta.focus({ preventScroll: true }); }
   blur() { this.ta.blur(); }
   release() { this.dom.remove(); return true; }
 }
