@@ -164,6 +164,18 @@ button on a phone) have no desktop counterpart and stay.
   Chromium: Option+Tab, Tab, Option released switched to the selected row; Option+Space
   opened the finder; on a phone the Find button opened it, fitted to the screen.
 
+- **A pane header flashed between its forms on the iPad** (operator) while a second
+  page (Chromium, testing) had the same session open: shared values a mod sets were
+  passed by the bridge to every page of the session, and both pages' nested-tabs and
+  spaces-bar publish values about what their own page shows (the folded chat headers,
+  the recent tabs), overwriting each other. Each page now keeps its own, starting from
+  the desktop's shared.json, as each desktop window has its own.
+- **After reloading itself, the home-screen app on the iPad got letters but not Return
+  or the Option keys** (operator, with the key log: no key-down came for them at all;
+  quitting and reopening the app brought them back). The page no longer reloads itself
+  in an iPad's or iPhone's home-screen app: the "Updated · tap to reload" notice asks.
+  Whether a reload from that tap keeps the keys is for the iPad to show.
+
 ## Test strategy
 
 - Unit (`node --test`): the state with the page's view in place (active and focused

@@ -160,6 +160,8 @@ async function start() {
 // loaded until it's closed, so when the version changes the page reloads itself,
 // unless the person is typing, when a notice offers the reload instead.
 let loadedVersion = null;
+const homeScreenApple = () => (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches)
+  && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
 function typing() {
   const a = document.activeElement;
   if (a?.closest?.(".xterm")) return true; // a terminal with the keyboard
@@ -169,7 +171,10 @@ function checkVersion(v) {
   if (!v) return;
   if (!loadedVersion) { loadedVersion = v; return; }
   if (v === loadedVersion) return;
-  if (!typing()) { location.reload(); return; }
+  // Not in an iPad's or iPhone's home-screen app: reloaded by itself there, iPadOS went
+  // on passing letters but not Return or Option keys until the app was quit (operator,
+  // 2027-01-01). There the notice asks for a tap instead.
+  if (!typing() && !homeScreenApple()) { location.reload(); return; }
   if (document.getElementById("update-note")) return;
   const b = document.createElement("button");
   b.id = "update-note";
