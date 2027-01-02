@@ -580,7 +580,10 @@ export default class Chat extends View {
     const lines = [
       ...shown.slice(-12).map(row),
       live ? `LIVE streaming-${this.streamN}: ${snip(live)}` : null,
-      this.running ? `RUNNING ${snip(JSON.stringify(this.running))}` : null,
+      // What hid or showed the live copy and where the running card's call is drawn
+      // (flicker hunt: either flipping between frames shows as a row in and out).
+      this.stream ? `STREAM ${flat(this.stream).length} letters, logged as ${this.logged(this.stream)?.key ?? "none"}${this.matched.has(flat(this.stream)) ? " (matched before)" : ""}, head ${snip(flat(this.stream).slice(0, 24))}` : null,
+      this.running ? `RUNNING ${snip(JSON.stringify(this.running))} as ${this.runAt ? `${this.runAt.key}/${this.runAt.item?.name ?? "?"}` : "its own card"}` : null,
       ...this.pending.map((p) => `PENDING ${snip(p.text)}`),
     ].filter(Boolean);
     const sig = lines.join("\n");
