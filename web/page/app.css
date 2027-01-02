@@ -95,7 +95,10 @@ body {
 .desk-bar { flex: none; display: flex; min-width: 0; overflow: hidden; background: var(--chrome); }
 .desk-bar-mod { flex: 1; min-width: 0; display: flex; }
 .desk-bar-mod > * { flex: 1; min-width: 0; }
-.terms-tabs[data-desktop-bars] { border-bottom: 1px solid var(--border); }
+.terms-tabs[data-desktop-bars] { border-bottom: 1px solid var(--border); padding-top: 6px; }
+/* spaces-bar's badges (the inbox's count) reach above its 24 px, into the desktop's title
+   bar: room above it here, and clipped only sideways (operator, iPad: the badge was cut). */
+.desk-bar[data-mod="spaces-bar"] { overflow-x: clip; overflow-y: visible; }
 .terms-dock .desk-dock-tabs { border-bottom: 1px solid var(--border); }
 .terms.dock-hidden .terms-dock, .terms.dock-hidden .terms-handle { display: none; }
 /* Recent tabs and Find in the page's bar (052), and spaces-bar kept out of sight on a phone. */
