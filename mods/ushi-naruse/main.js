@@ -27,6 +27,7 @@ import { markdownHead, markdownBody, htmlRows, htmlPage, proofread, exportSlug, 
 import { PRINT_SH, PRINT_WINDOWS } from "./lib/html-pdf.js";
 import { openInViewer, viewerKey } from "./lib/open.js";
 import { parseDiff } from "./lib/diff.js";
+import { nextLive } from "./lib/chat-live.js";
 import { plainText, quote, commandOf, menuFor, keepLineBreaks, joinLines, sentHistory, recallStep, panelLinks, linkBareUrls, literalMarkdown, plainSpaces } from "./lib/chat-text.js";
 import { Tail, TAIL_BYTES, locate, agentKind, machineOf, subagentLog, onAgent } from "./source.js";
 import { catalog, launchArgv, modelName, switchModel } from "./models.js";
@@ -780,7 +781,8 @@ export default class Chat extends View {
     const run = now?.kind === "run" ? now : fresh ? null : this.running;
     // ushi-naruse: a reply the log doesn't have yet stays while a command runs under
     // it (the screen moves on before the log is written).
-    const shown = text ?? (this.stream && !this.seen(this.stream) ? this.stream : null);
+    // A reply the log already has doesn't take the place of a newer one (lib/chat-live.js).
+    const shown = nextLive(text, this.stream, (x) => this.seen(x));
     if (shown !== this.stream || JSON.stringify(run) !== JSON.stringify(this.running)) {
       this.streamShown(); // a reply now logged takes over its live copy's id
       this.stream = shown; this.running = run; this.streamAt = Date.now(); cx.notify();
