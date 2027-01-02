@@ -461,7 +461,7 @@ const FONTS_FRESH_MS = 10 * 60_000;
 const fontCache = new Map(); // session name -> { family, faces, at }
 async function sessionFonts(s) {
   const api = apiCache.get(s.name)?.value;
-  const family = String(api?.settings?.font ?? (await readJson(path.join(s.appHome, "settings.json"), {})).font ?? "");
+  const family = String(api?.settings?.font_family ?? api?.settings?.font ?? (await readJson(path.join(s.appHome, "settings.json"), {})).font ?? "");
   const hit = fontCache.get(s.name);
   if (hit && hit.family === family && Date.now() - hit.at < FONTS_FRESH_MS) return hit;
   const faces = family ? await findFaces(family, (cmd, args) => host.run(cmd, args, { timeout: 10_000 })) : [];

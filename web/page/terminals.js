@@ -43,7 +43,9 @@ const NATURAL = new Set(["hayami"]);
 // prompts draw (050), one cell wide.
 const FALLBACK_FONTS = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Symbols Nerd Font Mono", monospace';
 // The desktop's terminal font first (052 D5), used where this device has it.
-const termFonts = () => (settings()?.font ? `"${String(settings().font).replace(/"/g, "")}", ${FALLBACK_FONTS}` : FALLBACK_FONTS);
+// settings() says font_family (the app's); settings.json says font.
+const monoFamily = () => settings()?.font_family ?? settings()?.font ?? null;
+const termFonts = () => (monoFamily() ? `"${String(monoFamily()).replace(/"/g, "")}", ${FALLBACK_FONTS}` : FALLBACK_FONTS);
 // Loaded before a terminal first measures its cells, so icons don't draw as boxes.
 const iconsReady = document.fonts?.load('14px "Symbols Nerd Font Mono"', "\ue0b0").catch(() => {}) ?? Promise.resolve();
 
@@ -998,7 +1000,7 @@ export class TerminalsView {
     await iconsReady;
     // The desktop's terminal font (052), served by the bridge: loaded before xterm
     // measures its cells, regular and bold (a few seconds at most on a first visit).
-    const fam = settings()?.font;
+    const fam = monoFamily();
     if (fam && document.fonts) {
       const f = `"${String(fam).replace(/"/g, "")}"`;
       await Promise.race([

@@ -111,8 +111,10 @@ export class DesktopBars {
     if (s.ui_font_size) root.setProperty("--ui-font-size", `${s.ui_font_size}px`);
     if (s.font_size) root.setProperty("--font-size", `${s.font_size}px`);
     const fam = (name, fallback) => (name ? `"${String(name).replace(/"/g, "")}", ${fallback}` : fallback);
-    if (s.ui_font) root.setProperty("--ui-font", fam(s.ui_font, "system-ui, -apple-system, sans-serif"));
-    if (s.font) root.setProperty("--mono-font", fam(s.font, 'ui-monospace, "SF Mono", Menlo, monospace'));
+    // The app's settings() names them ui_font_family and font_family.
+    const ui = s.ui_font_family ?? s.ui_font, mono = s.font_family ?? s.font;
+    if (ui) root.setProperty("--ui-font", fam(ui, "system-ui, -apple-system, sans-serif"));
+    if (mono) root.setProperty("--mono-font", fam(mono, 'ui-monospace, "SF Mono", Menlo, monospace'));
   }
 
   // ---- the bars ----------------------------------------------------------------------
