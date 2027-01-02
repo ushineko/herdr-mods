@@ -14,7 +14,8 @@ const ID = /^[0-9a-z]+-[0-9a-z]+$/;
 const DATA = /^data\.[a-z0-9]{1,8}$/;
 
 const S = {
-  list: `d=${DIR}; [ -d "$d" ] || exit 0; for c in "$d"/*/clip.json; do [ -f "$c" ] && { cat "$c"; echo; }; done`,
+  // exit 0 at the end: with no clips, the loop's last test fails (and an empty store is fine).
+  list: `d=${DIR}; [ -d "$d" ] || exit 0; for c in "$d"/*/clip.json; do [ -f "$c" ] && { cat "$c"; echo; }; done; exit 0`,
   chunk: `d=${DIR}/"$1"; mkdir -p "$d" && printf %s "$3" | base64 -d >> "$d/$2"`,
   copyIn: `d=${DIR}/"$1"; mkdir -p "$d" && cp "$3" "$d/$2"`,
   commit: `d=${DIR}/"$1"; [ -d "$d" ] && printf %s "$2" > "$d/clip.json.tmp" && mv "$d/clip.json.tmp" "$d/clip.json"`,
