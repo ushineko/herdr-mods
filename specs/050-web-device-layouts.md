@@ -185,6 +185,13 @@ found:
   translucent; over something else (the phone's dock, the iPad's list drawer) it now
   sits on the theme's chrome at 95% (operator's suggestion).
 
+- **Tapping the chat's Allow (or any answer) brought the keyboard up**: code may
+  focus a text field on a touch screen during a tap, and the chat gives the message
+  box the keyboard after an answer. Now only a tap on the field itself (or what holds
+  it) may; with a hardware keyboard in use, as before (the finder, 052).
+- Confirmed on the iPhone (operator, 2027-01-01): the page stays on screen with the
+  keyboard up.
+
 ## E2E
 
 - iPad landscape and portrait, iPhone (operator): switch tabs, open a chat with

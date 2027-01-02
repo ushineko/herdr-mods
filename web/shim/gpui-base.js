@@ -11,6 +11,17 @@ import { markdownToHtml } from "/web/lib/md-html.js";
 let lastKeyAt = 0;
 if (typeof document !== "undefined") document.addEventListener("keydown", () => { lastKeyAt = Date.now(); }, true);
 export const keyboardInUse = () => Date.now() - lastKeyAt < 2000;
+
+// Whether code may give a text field the keyboard: always without a touch screen, or
+// with a hardware keyboard in use. On a touch screen otherwise, only during a tap on
+// that field itself: a tap on a button that focuses the message box afterwards (the
+// chat's Allow, a question's answer) brought the on-screen keyboard up for nothing
+// (operator, iPhone).
+function mayFocus(field) {
+  if (!touch || keyboardInUse()) return true;
+  const target = runtime.event?.target;
+  return Boolean(target && field && (target === field || field.contains?.(target) || target.contains?.(field)));
+}
 import { setPastedImage } from "./herdr.js";
 
 /** A row. */
@@ -183,7 +194,7 @@ class TextState {
   // the keyboard up whenever the chat redraws. With a hardware keyboard in use (a key
   // in the last moments: the finder opened with Option+Space, 052) a dialog's box takes
   // the keyboard as on the desktop; no on-screen keyboard comes up for it.
-  focus() { if (!touch || runtime.event || keyboardInUse()) this.dom.focus({ preventScroll: true }); }
+  focus() { if (mayFocus(this.dom)) this.dom.focus({ preventScroll: true }); }
   blur() { this.dom.blur(); }
   release() { this.dom.remove(); return true; }
 }
@@ -426,7 +437,7 @@ class EditorStateImpl {
     this.fire("change", {});
   }
   set_tab_size(size, hard) { this.tabSize = size; this.hardTabs = Boolean(hard); this.ta.style.tabSize = String(size); }
-  focus() { if (!touch || runtime.event || keyboardInUse()) this.ta.focus({ preventScroll: true }); }
+  focus() { if (mayFocus(this.ta)) this.ta.focus({ preventScroll: true }); }
   blur() { this.ta.blur(); }
   release() { this.dom.remove(); return true; }
 }
