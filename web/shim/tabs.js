@@ -111,12 +111,17 @@ function foldChats(entries, facts, sp, tab) {
   for (const e of entries) if (!e.gone && e.stack && counts.get(e.stack.id) === 1) e.stack = null;
 }
 
+// The agents' names as the chat's header gives them (ushi-naruse AGENTS), by herdr's app.
+const AGENT_NAMES = { "claude-code": "Claude Code", claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
+
 /**
- * A pane's name in the tab's strip, as the desktop's nested-tab strip names it
- * (nested-tabs stack.js label): a name given to the nested tab, the pane's name, an
- * agent's session title or its app, the terminal's title, the program it runs.
+ * A pane's name in the tab's strip, as the desktop's nested-tab strip names it: an agent
+ * shown as its chat by its agent ("Claude Code chat", nested-tabs' chat chip); else
+ * (stack.js label) a name given to the nested tab, the pane's name, an agent's session
+ * title or its app, the terminal's title, the program it runs.
  */
-export const entryLabel = (x) => x.tabTitle || x.paneName || (x.app ? (x.title || x.app) : x.title) || x.program || x.mod || x.address;
+export const entryLabel = (x) => (x.chatPane ? `${AGENT_NAMES[x.app] ?? "Agent"} chat` : null)
+  || x.tabTitle || x.paneName || (x.app ? (x.title || x.app) : x.title) || x.program || x.mod || x.address;
 
 /** The entry a tab opens to: the member its window shows, else the first. */
 export const leadOf = (tab) => tab.terminals.find((t) => t.stack?.shown) ?? tab.terminals[0];

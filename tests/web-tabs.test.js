@@ -136,4 +136,7 @@ test("nested tabs are named as the desktop's strip names them", () => {
   const names = tabsFromApp(ls, facts)[0].tabs[0].terminals.map(entryLabel);
   assert.deepEqual(names, ["bash", "server", "npm test"], "the program, a given name, the title");
   assert.equal(entryLabel({ address: "t9", paneName: "logs", tabTitle: "api" }), "api", "a given name over the pane's");
+  assert.equal(entryLabel({ address: "t6", app: "claude-code", title: "Orders route", chatPane: "p1" }), "Claude Code chat", "a chat by its agent");
+  assert.equal(entryLabel({ address: "t7", app: "opencode", title: "x", chatPane: "p2" }), "OpenCode chat");
+  assert.equal(entryLabel({ address: "t6", app: "claude-code", title: "Orders route" }), "Orders route", "an agent shown as its terminal: its title");
 });
