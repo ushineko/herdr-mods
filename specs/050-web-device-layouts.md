@@ -98,7 +98,11 @@ found:
       on linux-desktop: a local agent's chat in the hayami repository, then a
       mac-laptop terminal in herdr-mods: nav and git followed both, the second as
       mac-laptop.)
-- [ ] nav loads and scrolls. (Loads and lists a folder; scrolling not yet tried.)
+- [ ] nav loads and scrolls. (Loads and lists a folder. 2027-01-01, Chromium at iPad
+      landscape: in a 34-item folder, 30 presses of ↓ scrolled the list to 612 of 892 px
+      with the selection in view. Its list is the browser's own scroll box
+      (`overflow_y_scrollbar`), which a synthetic touch can't drive: a finger scroll
+      is for the iPad.)
 - [x] R7: the work session's terminals and chats show when Work is chosen, and
       the default's when Default is; unit tests for `--session`. (2027-01-01,
       through `tailscale serve` on linux-desktop: Default lists 15 agents, Work 6
@@ -110,11 +114,19 @@ found:
 - [x] The dock's panels match the desktop layout's dock (order, side by side).
       (The operator's `terminals-dock`: column nav, git, hayami; bottom nav | git,
       then hayami; jira-viewer as a dock tab.)
-- [ ] Unit tests for the pure parts (tab grouping from `where` labels, the dock
+- [x] Unit tests for the pure parts (tab grouping from `where` labels, the dock
       from a layout, the path check for `data/`) pass on macOS, Linux and
-      Windows.
-- [ ] The desktop is unchanged (no labels or layout written; `herdr-app status`
-      shows no errors while pages are open).
+      Windows. (2027-01-01 at 0be51f9: mac-laptop and linux-desktop 629 tests, 614
+      pass, 0 fail; win-vm 629, 593 pass, 0 fail.)
+- [x] The desktop is unchanged (no labels or layout written; `herdr-app status`
+      shows no errors while pages are open). (2027-01-01, linux-desktop: the
+      `herdr.*`, `ushi.*` and `chat.*` labels of every live terminal in both cores,
+      and the checksums of both app homes' layouts, settings, keys and view, taken
+      before and after the page opened 8 default and 6 work terminals and chats with
+      the dock following. Existing terminals' labels, layouts, settings and keys were
+      unchanged. The one new terminal, with the desktop's labels, was an OpenCode tab
+      made without moving the window, and the default window's `view.json` changed
+      with it. Both windows reported no errors.)
 
 ## Known (2027-01-01)
 
