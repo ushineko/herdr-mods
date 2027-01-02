@@ -162,8 +162,14 @@ for rollback). Both came back without errors. Through `tailscale serve`:
   clipboard. The page now recognises a shell script that pipes its argument into a
   clipboard tool (`copiedText`, tested against the chat's own script) and copies that
   text with the browser's clipboard. The chat's copies run in the tap's task
-  (`cx.spawn` is a microtask), which the browser's clipboard needs. Pasting an image
-  from the device's clipboard still reads the bridge's machine.
+  (`cx.spawn` is a microtask), which the browser's clipboard needs.
+- **A pasted screenshot came from the bridge's machine** too: the chat's paste runs a
+  script that saves the clipboard's picture (`wl-paste … > "$1"`). The page's message
+  box now keeps the picture the browser's paste event carries, and the shim answers
+  that script (`pastedImageFile`, tested against the chat's own) by writing the pasted
+  picture to the path through the bridge, as PNG (a JPEG or HEIC is drawn again as
+  one). Checked in Chromium with a JPEG pasted into a chat's message box: it attached
+  as a PNG; removed again, nothing sent.
 
 - **`props()` after an await returned nothing.** In the desktop app each copy of a
   mod has its own module; in the page modules are shared between copies, so
