@@ -113,7 +113,11 @@ it doesn't know is not established (R6 finds out).
       in the desktop window's tab strip. (2027-01-01, mac-laptop's window: the tab
       appeared there, the window stayed on its tab, the page opened the shell; the
       tab closed again after.)
-- [ ] New chat starts an agent and opens its chat in the page.
+- [x] New chat starts an agent and opens its chat in the page. (2027-01-01, Chromium
+      at iPad landscape, the default session: + → Chat with claude in linux-desktop's
+      sysadmin space made tab 6 in the window, which stayed on the tab it showed, and
+      the page opened t5s as its chat, "Claude Code is ready", the dock on its
+      folder. The tab was closed again after, its terminal ended.)
 - [x] R6 recorded: the desktop app has `space.new` (name, folder, tab, argv, task,
       machine, focus), so the page runs it rather than labelling terminals. New space
       from the page's form made a space in mac-laptop's window without moving it; the
@@ -149,6 +153,15 @@ for rollback). Both came back without errors. Through `tailscale serve`:
   stayed on the tab it showed. The tab was closed again after.
 
 ## Found while building (2027-01-01)
+
+- **New chat opened nothing the first time**: the new terminal was linux-desktop's
+  `t5r`, and the page already listed a `t5r`, in the mac-laptop space: that tab's
+  chat pane names its agent by the Mac's own name (`t5r`), which the page had taken
+  as a local terminal. A chat pane in a space on another machine now names that
+  machine's terminal (`machine/t5r`), as the window's own addresses do
+  (`tests/web-tabs.test.js`). New chat also waits until the core knows the new
+  terminal is an agent before opening it as a chat, and opens its terminal if it
+  never does.
 
 - **The viewer's toolbar at phone width** ran past the screen: the file name was cut
   to its first letter and Edit and "Open in default app" wrapped off the right edge
