@@ -1,13 +1,28 @@
-# herdr web host
+# herdr web
 
-Runs Herdr app mods in a browser: a phone, a tablet, any computer on your tailnet
-(spec 047, issue #88). Each mod runs unchanged from the installed copy in an app
-home. The bridge that serves it also answers its calls: programs, files,
-sockets, and other machines through herdr-core.
+herdr web puts the Herdr desktop app's window on phones and tablets, as close to the
+desktop as a browser allows. It draws the same spaces bar, tab bar, nested tabs, dock
+and chat, because it runs the same mods: each one unchanged, from the copy installed
+in an app home. It's tested on an iPhone and an iPad, in Safari and as a home-screen
+app, and on a desktop in Chromium. It should work on most other devices and browsers.
 
-**The bridge runs commands for the page, so it is a shell for whoever reaches
-it.** It listens on 127.0.0.1 only and lets in only the Tailscale logins you
-name.
+It's a lightweight service (Node 22, no packages to install) that you host on a machine
+on your [Tailscale](https://tailscale.com) network. Every other device on the tailnet can
+then reach that machine's agents and terminals, and those of every machine its
+herdr-core reaches, from anywhere. The desktop app doesn't have to be open. When it is,
+the page follows its window: its layout, theme, fonts and keys.
+
+![The same Herdr window from the demo projects three times: the desktop app on top, herdr web on an iPad and on an iPhone below it](../docs/gallery/web-together.png)
+
+*The desktop app (top), herdr web on an iPad (left) and on an iPhone (right): the
+same made-up projects, the same Claude Code chat, the dock's nav and git panels.*
+
+**The service runs commands for the page, so it is a shell for whoever reaches it.** It
+listens on 127.0.0.1 only, is published on the tailnet by `tailscale serve`, and lets
+in only the Tailscale logins you name.
+
+What it does, by spec: 047 (the web host), 048 (terminals), 049 (chats), 050 (layouts
+per device), 051 (opening and creating), 052 (the desktop's bars, keys and look).
 
 ## How it fits together
 
@@ -86,9 +101,11 @@ copy of it that a client sent. The bridge also refuses:
 - **Android (Chrome):** open the URL, then the menu, then Add to Home screen
   (or Install app).
 
-The bar at the top picks the mod and the machine it follows: this machine, or
-one that herdr-core here reaches (`hc machine ls`). A long press stands in for
-a right click.
+A long press stands in for a right click. On a touch screen a key bar sits above
+the keyboard (below). The iOS keyboard has no Ctrl+Tab or Ctrl+Space, so a hardware
+keyboard's **Option+Tab** and **Option+Space** open the recent-tab switcher and the
+finder, and the ⇆ and ⌕ buttons in the top bar open them too. **⋯** has the key log,
+for when a key doesn't arrive.
 
 ## Sessions
 
@@ -113,8 +130,13 @@ it's listed even while the chat has hidden it.
   terminal keeps its layout.
 - **Fit** resizes the terminal to your screen. The desktop's view of it
   changes too.
-- On a touch screen, a key bar sits above the keyboard: esc, tab, ⇧tab, ctrl
-  (applies to the next key), arrows and ^C.
+- On a touch screen, a key bar sits above the keyboard: ⌨ (show or hide the
+  keyboard), esc, tab, ⇧tab, ctrl (applies to the next key), arrows, ⌫ and ^C, and
+  A−/A+ for the text size. ⌫ and the arrows repeat while held.
+- A finger drag scrolls: the scrollback in a shell, the program's own scrolling
+  (wheel reports or arrows) in a full-screen one. A tap on the cursor's row brings
+  the keyboard up; in a program that takes taps (OpenCode, lazygit), a tap elsewhere
+  is a click and leaves the keyboard down.
 - On a narrow screen the list and the terminal take turns (‹ List goes back).
 - **Cmd +/−** (Ctrl outside a terminal) sizes the text: a chat's own text size (as
   its A−/A+), or the terminal's font, kept per device; **Cmd 0** resets it.
@@ -126,8 +148,8 @@ the terminal or close the page.
 
 ## Chats
 
-Tapping an agent in Terminals (Claude Code, Codex, Antigravity) opens it as a
-chat: the same chat as the desktop's, from the installed `ushi-naruse`. Its chat
+Tapping an agent in Terminals (Claude Code, Codex, Antigravity, OpenCode) opens it
+as a chat: the same chat as the desktop's, from the installed `ushi-naruse`. Its chat
 and its terminal are two nested tabs in the header on an iPad, as on the desktop
 (Chat | Terminal on a phone). `…/#chats` lists only the agents.
 
@@ -193,7 +215,9 @@ chat, as they follow the focused terminal on the desktop.
 The bridge names what it serves (the page, the shim, `lib/`, the installed mods)
 with a version and checks it every 10 s. When it changes (a `git pull` and
 restart, an `install.sh`), open pages reload by themselves and reopen what was
-open. If you're typing, a notice offers the reload instead.
+open. If you're typing, a notice offers the reload instead. A home-screen app on
+iOS only shows the notice: after a reload of its own, iOS stopped sending it some
+keys until it was closed and opened again.
 
 ## What works
 
@@ -207,4 +231,27 @@ open. If you're typing, a notice offers the reload instead.
 - Shared values start from the desktop app's `shared.json`. Changes made in a
   page stay in the bridge; the desktop's file isn't touched.
 
-Not yet: nested views (`cx.new`) and the desktop app's own theme (see `--theme`).
+## The desktop's window
+
+With the [app fork](../README.md#herdr-app-released-or-the-ushineko-fork)'s `herdr-app
+ls --api` (its spec 013), the page reads the desktop window's state once a second and
+follows it, as close to the app as a browser allows:
+
+- **Bars.** The desktop's `spaces-bar`, `terminals-bar-proc` and `dock-tabs`, and
+  `nested-tabs` in each pane's header, run in the page. The page keeps its own view
+  (which space and tab are shown) over the window's, so looking at a tab on the
+  iPad doesn't switch the desktop. `nested-tabs` runs with its housekeeping off; the
+  desktop does that.
+- **Closing.** × on a tab or pane closes it on the desktop, after a confirm.
+- **Look.** The window's theme (its translucent colours made solid, as the desktop
+  draws them over its backdrop), UI and terminal fonts (served from the desktop's
+  machine) and text sizes.
+- **Keys.** The window's key bindings; a command that belongs to the window (a
+  layout, a split) is run there with `herdr-app do`.
+- **Other windows.** A space of another session (`--session`) switches the page to
+  that session.
+
+On the released app, or with the window closed, the page draws its own tabs and dock
+from herdr-core and the saved layout, as above.
+
+Not yet: nested views (`cx.new`).

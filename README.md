@@ -18,7 +18,7 @@ JavaScript panels drawn natively by Herdr's GPUI shell.
 | `git` | Repository panel (spec 003): branch and upstream, worktrees with a light per agent (writes locked while an agent works there), changes with diffs, recent commits with their authors, drill-down (the message reflowed to the panel's width) and **Load 50 more** (**expand** makes the list fill the panel), lazygit keys, its own text size (A−/A+, keys `-` `=` `0`). **Clean up…** (spec 007) removes worktrees that are clean and pushed, with a checkbox each; root-owned files (Docker writing to a mapped volume) are handed back through default Docker; a kept worktree can be removed anyway with **Really remove…**, which says what is lost |
 | `hayami` | hayami's readings under the dock's nav and git (specs 010, 011): usage (one line and one meter per account, as hayami draws it), bandwidth, cooler, peripherals and clock, from the hayami service on the shown space's machine, local or remote, through `lib/hayami.js` (hayami-js, below). Side by side in the bottom dock, stacked in the right one, the block sized to fit. **☰** in its header, a right-click, or the palette (`hayami: show/hide …`) chooses the sections, once per app home |
 | `cria-file-preview` | File viewer in a tab (vendored from gsydler/herdr-cria, Apache-2.0; see `vendor/cria/VENDOR.md`): Markdown with images, links and Mermaid diagrams (needs `mmdc`, mermaid-cli), PDF, images, CSV/TSV, JSON, code, Jupyter notebooks, HTML (printed by a headless browser, scripts removed), Word/RTF/ODT and spreadsheets (via LibreOffice), a diff view (unified or side by side, words marked, a commit's files), and "Open in <app>"; a file on another machine is copied here first (spec 017) |
-| `ushi-naruse`, `ushi-naruse-file` | A chat view for Claude Code, Codex and Antigravity: our fork of naruse/herdr-chat, see [ushi-naruse](#ushi-naruse-chat-a-fork-of-naruseherdr-chat) |
+| `ushi-naruse`, `ushi-naruse-file` | A chat view for Claude Code, Codex, Antigravity and OpenCode: our fork of naruse/herdr-chat, see [ushi-naruse](#ushi-naruse-chat-a-fork-of-naruseherdr-chat) |
 | `term-menu` | Dock-aware terminal right-click menu |
 | `ui-lab` | Capability demo: Claude ↔ panel round trip, usage meters, floating window |
 
@@ -112,6 +112,23 @@ on Windows, PowerShell does that part instead (spec 014), for Claude Code only (
 Codex bridge isn't ported yet). A window on any system can show a chat with an agent
 on any machine. Changing the model or effort backs up
 `~/.claude/settings.json` and puts it back about 2.4 s later (upstream behaviour).
+
+## herdr web: the window on a phone or tablet
+
+`web/` is herdr web. It puts the desktop app's window on mobile devices, as close to the
+desktop as a browser allows. It runs the mods above, unchanged, in a page. It's tested
+on an iPhone and an iPad, and should work in most other devices and browsers.
+
+It's a lightweight service, Node with no packages to install. You host it on a machine
+on your Tailscale network, and its agents and terminals are then available to every
+other device on that tailnet, from anywhere. It lets in only the Tailscale logins you
+name. Setup, security and what works: [web/README.md](web/README.md).
+
+![The same Herdr window from the demo projects three times: the desktop app on top, herdr web on an iPad and on an iPhone below it, each with the spaces bar, the tab bar, a Claude Code chat and the dock](docs/gallery/web-together.png)
+
+| | |
+|---|---|
+| ![herdr web on an iPad](docs/gallery/web-ipad.png)<br>**iPad** (landscape): the desktop's spaces bar, tab bar and dock, the chat with its nested tabs, Chat \| Terminal. | ![herdr web on an iPhone](docs/gallery/web-iphone.png)<br>**iPhone**: the space and tab as dropdowns in the header; the Dock button shows the dock over the chat. |
 
 ## The web tab (herdr-webtab)
 
