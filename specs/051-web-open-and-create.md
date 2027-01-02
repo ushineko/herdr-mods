@@ -132,7 +132,9 @@ it doesn't know is not established (R6 finds out).
       pager, Go to and zoom on the second; ⋯ leads with Edit in a new tab and Open
       in default app. (2027-01-01, Chromium at 390 px.)
 - [ ] The viewer at desktop width unchanged, in the running app (`herdr-app shot`).
-- [ ] Unit tests pass on macOS, Linux and Windows.
+- [x] Unit tests pass on macOS, Linux and Windows. (2027-01-01, at 0be51f9: mac-laptop
+      and linux-desktop 629 tests, 614 pass, 15 skipped, 0 fail; win-vm 629, 593 pass,
+      0 fail.)
 
 ## On linux-desktop with the fork build (2027-01-01)
 
