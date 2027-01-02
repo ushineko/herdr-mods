@@ -293,14 +293,19 @@ export class TerminalsView {
   }
 
   // The terminal the desktop just made, once the core lists it.
+  // For a chat, until the core knows it is an agent (a chat needs its agent); if it
+  // never says so, the terminal.
   async openNew(before, chat) {
-    for (let i = 0; i < 20; i++) {
+    let found = null;
+    for (let i = 0; i < 25; i++) {
       await new Promise((r) => setTimeout(r, 600));
       await this.refresh();
-      const t = this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).find((x) => !before.has(x.address));
-      if (t) { this.show(t, chat && t.app ? "chat" : "terminal"); return; }
+      const t = this.model.flatMap((x) => x.tabs).flatMap((x) => x.terminals).find((x) => x.address && !before.has(x.address));
+      if (t && (!chat || t.app)) { this.show(t, chat ? "chat" : "terminal"); return; }
+      found = t ?? found;
     }
-    this.toast("Made; it will show in the list shortly.");
+    if (found) this.show(found, "terminal");
+    else this.toast("Made; it will show in the list shortly.");
   }
 
   toast(text) {

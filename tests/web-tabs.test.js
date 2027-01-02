@@ -105,3 +105,19 @@ test("a chat whose agent's terminal is elsewhere (hidden) stands for the agent",
   assert.equal(e.title, "Spec work");
   assert.equal(e.app, "claude-code");
 });
+
+test("a chat pane in a space on another machine names that machine's agent", () => {
+  // The mac-laptop space as linux-desktop's window lists it (2027-01-01): the chat's
+  // props say `t5r`, the Mac's own name; a local t5r (a new tab here) is another terminal.
+  const ls = { spaces: [
+    { id: "mac-laptop/sp1", name: "herdr-mods", machine: "mac-laptop", tabs: [{ id: "mac-laptop/tb1", name: "1", settled: false,
+      terminals: [{ terminal: "mac-laptop/t5r", pane: "mac-laptop/p2", app: "claude-code", stack: { id: "mac-laptop/s", index: 1, shown: false } }],
+      mods: [{ pane: "mac-laptop/p1", mod: "ushi-naruse", props: { terminal: "t5r" }, stack: { id: "mac-laptop/s", index: 0, shown: true } }] }] },
+    { id: "sp2", name: "sysadmin", machine: null, tabs: [{ id: "tb2", name: "6", settled: false,
+      terminals: [{ terminal: "t5r", pane: "p9", app: "claude-code", stack: null }], mods: [] }] },
+  ] };
+  const [mac, local] = tabsFromApp(ls, []);
+  assert.deepEqual(mac.tabs[0].terminals.map((t) => t.address), ["mac-laptop/t5r"]);
+  assert.equal(mac.tabs[0].terminals[0].chatPane, "mac-laptop/p1");
+  assert.deepEqual(local.tabs[0].terminals.map((t) => t.address), ["t5r"]);
+});

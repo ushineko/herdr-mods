@@ -84,10 +84,14 @@ export function tabsFromApp(app, groups, { agentsOnly = false } = {}) {
 // takes the chat pane's place (its nested-tab slot, shown as the chat is); an agent
 // whose terminal isn't in this tab (a chat's hidden terminal) gets an entry here.
 const CHAT = "ushi-naruse";
+// A chat pane's props are its machine's own: in a space on another machine its bare
+// `t5r` is that machine's, as the window's own addresses (`machine/t5r`) say.
+const onMachine = (address, machine) => (machine && !String(address).includes("/") ? `${machine}/${address}` : String(address));
 function foldChats(entries, facts, sp, tab) {
   for (const e of entries) {
     if (e.mod !== CHAT || !e.props?.terminal) continue;
-    const agent = entries.find((x) => x.address === e.props.terminal);
+    const address = onMachine(e.props.terminal, sp.machine);
+    const agent = entries.find((x) => x.address === address);
     if (agent) {
       agent.chatPane = e.pane;
       if (e.stack) { agent.stack = { ...e.stack }; }
@@ -95,9 +99,9 @@ function foldChats(entries, facts, sp, tab) {
       e.gone = true;
       continue;
     }
-    const f = facts.get(e.props.terminal) ?? {};
+    const f = facts.get(address) ?? {};
     Object.assign(e, {
-      ...f, address: e.props.terminal, mod: null, chatPane: e.pane, machine: f.machine ?? machineOf(e.props.terminal),
+      ...f, address, mod: null, chatPane: e.pane, machine: f.machine ?? machineOf(address),
       space: sp.name, tab: tab.name, app: f.app ?? "claude-code", title: f.title || e.paneName || "",
     });
   }
