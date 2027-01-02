@@ -80,6 +80,7 @@ body {
 .terms-box .xterm-viewport, .terms-box .xterm { background-color: var(--background) !important; }
 .terms-note { padding: 12px; color: var(--dim); }
 .terms-keys { flex: none; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; background: var(--chrome); border-top: 1px solid var(--border); }
+.terms-key.k-size { margin-left: 2px; }
 .terms-key { flex: none; min-width: 44px; height: 36px; font: inherit; font-size: 15px; color: inherit; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; touch-action: manipulation; }
 .terms-key.armed { background: var(--accent); color: var(--accent-foreground); }
 .terms-peers { display: inline-flex; gap: 4px; overflow-x: auto; max-width: 45%; }
@@ -161,6 +162,13 @@ body {
 /* iPhone: no dock beside the main area; Dock shows it over it. */
 .terms[data-layout="phone"] .terms-handle, .terms[data-layout="phone"] .terms-dock { display: none; }
 .terms[data-layout="phone"].dock-open .terms-dock { display: flex; position: absolute; inset: 0; z-index: 25; }
+/* Over something else (the phone's dock, the iPad's list drawer), the theme's
+   translucent background goes on its chrome colour at 95%, not on what's under it:
+   the terminal showed through and the dock was hard to read (operator, iPhone). */
+.terms[data-layout="phone"].dock-open .terms-dock,
+.terms:not([data-layout="phone"]) .terms-list {
+  background: linear-gradient(var(--background), var(--background)), color-mix(in srgb, var(--chrome, #1b1e23) 95%, transparent);
+}
 
 .terms-listbtn { min-width: 36px; }
 .terms-switch { display: inline-flex; gap: 0; flex: none; }

@@ -189,13 +189,19 @@ function checkVersion(v) {
 // follows the window too (Split View, Stage Manager, a rotation iOS reports late),
 // which left a blank gap at the bottom when only the keyboard was followed (050).
 {
+  // And where it starts: opening the keyboard, iOS pans the visible area down to the
+  // input (the terminal's sits at its cursor), and the page, drawn from the top, went
+  // off the top of the screen (operator, iPhone). The page is kept on the visible area.
   const follow = () => {
-    const h = window.visualViewport?.height ?? innerHeight;
-    document.body.style.height = `${Math.round(h)}px`;
+    const v = window.visualViewport;
+    const h = v?.height ?? innerHeight;
     window.scrollTo(0, 0);
+    document.body.style.height = `${Math.round(h)}px`;
+    document.body.style.transform = v && v.offsetTop > 0 ? `translateY(${Math.round(v.offsetTop)}px)` : "";
   };
   const soon = () => { follow(); setTimeout(follow, 250); setTimeout(follow, 700); };
   window.visualViewport?.addEventListener("resize", follow);
+  window.visualViewport?.addEventListener("scroll", follow);
   addEventListener("resize", soon);
   addEventListener("orientationchange", soon);
   follow();

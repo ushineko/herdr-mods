@@ -208,6 +208,8 @@ export class DesktopBars {
   /** A mod's run(): true when the page answered it. */
   run(name, args = {}) {
     if (!this.api) return false;
+    // A terminal's text size (nested-tabs' A− A+): this page's, kept per device.
+    if (name === "pane.font") { this.view.zoom(args.reset ? 0 : Math.sign(Number(args.step) || 1)); return true; }
     const kind = commandKind(name, args);
     const v = this.view;
     if (kind === "view") return this.select(name, args);

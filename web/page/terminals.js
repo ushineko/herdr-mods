@@ -23,7 +23,13 @@ const OPEN_KEY = "herdr-web.open"; // sessionStorage: { address, mode } of the o
 const TERM_FONT_KEY = "herdr-web.term-font";
 const DEFAULT_FONT = 14, FONT_MIN = 8, FONT_MAX = 24;
 // The desktop's terminal size (settings().font_size, 052 D5) until the person sets one here.
-const baseFont = () => Math.min(FONT_MAX, Math.max(FONT_MIN, Number(localStorage.getItem(TERM_FONT_KEY)) || Number(settings()?.font_size) || DEFAULT_FONT));
+// A phone starts smaller: the desktop's size leaves a terminal of 40 columns there.
+const PHONE_FONT = 11;
+const phoneSized = () => matchMedia("(max-width: 759px)").matches;
+const baseFont = () => Math.min(FONT_MAX, Math.max(FONT_MIN, Number(localStorage.getItem(TERM_FONT_KEY))
+  || (phoneSized() ? PHONE_FONT : Number(settings()?.font_size) || DEFAULT_FONT)));
+// The key bar's repeat, as a keyboard's: after a moment, then steadily.
+const KEY_DELAY_MS = 400, KEY_REPEAT_MS = 60;
 const LIST_REFRESH_MS = 5000;
 const KEY_BATCH_MS = 6;
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -519,6 +525,44 @@ export class TerminalsView {
     this.renderTabs();
     this.buildDock();
     this.replaceHeader();
+  }
+
+  // A finger drag scrolls the terminal (operator, iPhone: there was no way to): its own
+  // history in a shell; in a full-screen program, the wheel when it takes the mouse,
+  // else ↑ and ↓. A tap without a drag still brings the keyboard up.
+  touchScroll(box) {
+    let y = null, acc = 0;
+    box.addEventListener("touchstart", (e) => { y = e.touches.length === 1 ? e.touches[0].clientY : null; acc = 0; }, { passive: true, capture: true });
+    box.addEventListener("touchmove", (e) => {
+      const o = this.open;
+      if (y === null || !o) return;
+      const now = e.touches[0].clientY;
+      acc += y - now;
+      y = now;
+      const row = box.querySelector(".xterm-rows > div")?.offsetHeight || 16;
+      const n = Math.trunc(acc / row);
+      if (!n) return;
+      acc -= n * row;
+      e.preventDefault();
+      this.scrollTerm(o, n);
+    }, { passive: false, capture: true });
+    box.addEventListener("touchend", () => { y = null; }, { passive: true, capture: true });
+  }
+
+  // n rows: positive toward the newest (a finger moving up), as on a phone.
+  scrollTerm(o, n) {
+    const t = o.term;
+    if (t.buffer.active.type !== "alternate") { t.scrollLines(n); return; }
+    const times = Math.min(Math.abs(n), 10);
+    let seq = "";
+    if (t.modes.mouseTrackingMode !== "none") {
+      const col = Math.max(1, Math.floor(t.cols / 2)), r = Math.max(1, Math.floor(t.rows / 2));
+      for (let i = 0; i < times; i++) seq += `\x1b[<${n < 0 ? 64 : 65};${col};${r}M`;
+    } else {
+      const k = n < 0 ? "A" : "B";
+      for (let i = 0; i < times; i++) seq += t.modes.applicationCursorKeysMode ? `\x1bO${k}` : `\x1b[${k}`;
+    }
+    if (o.id) { o.queue += seq; this.type(""); }
   }
 
   // The keyboard back to what's shown (a dialog closed over it): the terminal, or the
@@ -1027,6 +1071,7 @@ export class TerminalsView {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box);
+    if (touch) this.touchScroll(box);
     const o = { id: null, address: t.address, term, fit, box, status, cols: t.cols || 80, rows: t.rows || 24, ctrl: false, queue: "", timer: null, mode: sizeMode(), native: null };
     this.open = o;
     this.showMode();
@@ -1178,20 +1223,32 @@ export class TerminalsView {
     const bar = el("div", "terms-keys");
     const app = () => this.open?.term.modes.applicationCursorKeysMode;
     const arrow = (c) => () => (app() ? `\x1bO${c}` : `\x1b[${c}`);
+    // Held down, ⌫ and the arrows repeat, as a keyboard's keys do: iOS doesn't repeat its
+    // own Backspace in the terminal's input, which is always empty (operator, iPhone).
     const keys = [
       ["esc", () => "\x1b"], ["tab", () => "\t"], ["⇧tab", () => "\x1b[Z"], ["ctrl", null, "k-ctrl"],
-      ["↑", arrow("A")], ["↓", arrow("B")], ["←", arrow("D")], ["→", arrow("C")], ["^C", () => "\x03"],
+      ["⌫", () => "\x7f", "", true],
+      ["↑", arrow("A"), "", true], ["↓", arrow("B"), "", true], ["←", arrow("D"), "", true], ["→", arrow("C"), "", true], ["^C", () => "\x03"],
     ];
-    for (const [label, seq, cls] of keys) {
+    const send = (seq) => { const o = this.open; if (o?.id) { o.queue += seq(); this.type(""); } };
+    for (const [label, seq, cls, repeats] of keys) {
       const b = el("button", `terms-key ${cls ?? ""}`, label);
+      let wait = null, every = null;
+      const stop = () => { clearTimeout(wait); clearInterval(every); wait = every = null; };
       // pointerdown, not click, and no default: the keyboard stays up.
       b.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         if (!seq) { this.setCtrl(!this.open?.ctrl); return; }
-        const s = seq();
-        const o = this.open;
-        if (o?.id) { o.queue += s; this.type(""); }
+        send(seq);
+        if (repeats) { stop(); wait = setTimeout(() => { every = setInterval(() => send(seq), KEY_REPEAT_MS); }, KEY_DELAY_MS); }
       });
+      for (const end of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(end, stop);
+      bar.append(b);
+    }
+    // Text size, kept per device (Cmd +/− with a keyboard).
+    for (const [label, step] of [["A−", -1], ["A+", 1]]) {
+      const b = el("button", "terms-key k-size", label);
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); this.zoom(step); });
       bar.append(b);
     }
     return bar;
