@@ -307,23 +307,26 @@ export function setShared(key, value) {
   return null;
 }
 // A mod's key commands (keys.json "ctrl-tab": "spaces-bar.switch", 052 R5): the page
-// sends them to the mod's copies on screen, each copy waiting in nextCommand().
+// sends them to the mod, each of its copies waiting in nextCommand() getting it, as on
+// the desktop. Kept by mod name: after an await, the copy that asks can't be told apart
+// from another copy of the same mod (a dialog), so a per-copy queue lost them.
+const commandWaiters = new Map(); // mod -> [resolve]
+const commandQueue = new Map(); // mod -> [command], sent while none waited
 export function nextCommand() {
-  const copy = currentCopy();
-  if (!copy) return never();
-  copy.commands ??= [];
-  if (copy.commands.length) return Promise.resolve(copy.commands.shift());
-  return new Promise((resolve) => { copy.commandWaiter = resolve; });
+  const mod = currentCopy()?.name;
+  if (!mod) return never();
+  const queued = commandQueue.get(mod);
+  if (queued?.length) return Promise.resolve(queued.shift());
+  return new Promise((resolve) => { if (!commandWaiters.has(mod)) commandWaiters.set(mod, []); commandWaiters.get(mod).push(resolve); });
 }
-/** A key command for a mod: every copy of it that waits gets it. True if one took it. */
+/** A key command for a mod: true if one of its copies runs (it gets it now, or at its next wait). */
 export function sendCommand(mod, command) {
-  let took = false;
-  for (const c of runtime.copies) {
-    if (c.name !== mod || c.closed) continue;
-    if (c.commandWaiter) { const w = c.commandWaiter; c.commandWaiter = null; w(command); took = true; }
-    else if (c.commands) { c.commands.push(command); took = true; } // between two waits
-  }
-  return took;
+  if (![...runtime.copies].some((c) => c.name === mod && !c.closed)) return false;
+  const waiters = commandWaiters.get(mod) ?? [];
+  commandWaiters.set(mod, []);
+  if (waiters.length) for (const w of waiters) w(command);
+  else { if (!commandQueue.has(mod)) commandQueue.set(mod, []); const q = commandQueue.get(mod); q.push(command); if (q.length > 8) q.shift(); }
+  return true;
 }
 
 
