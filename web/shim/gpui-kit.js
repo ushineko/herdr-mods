@@ -41,6 +41,8 @@ export class Node_ {
   on_mouse_down(button, fn) { (this._handlers.down ??= {})[button] = fn; return this; }
   on_mouse_up(button, fn) { (this._handlers.up ??= {})[button] = fn; return this; }
   on_key_down(fn) { this._handlers.key = fn; return this; }
+  on_key_up(fn) { this._handlers.keyup = fn; return this; }
+  on_modifiers_changed(fn) { this._handlers.mods = fn; return this; }
   on_size_change(fn) { this._handlers.size = fn; return this; }
   on_hover(fn) { this._handlers.hover = fn; return this; }
   on_scroll_wheel(fn) { this._handlers.wheel = fn; return this; }
@@ -123,6 +125,7 @@ function hoverClass(style) {
 }
 
 const KEYS = { Escape: "escape", Enter: "enter", Tab: "tab", Backspace: "backspace", Delete: "delete", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", " ": "space", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown" };
+const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 export const keyName = (e) => KEYS[e.key] ?? String(e.key).toLowerCase();
 export const mods = (e) => ({ shift: e.shiftKey, control: e.ctrlKey, alt: e.altKey, platform: e.metaKey, function: false });
 
@@ -174,6 +177,13 @@ function wireEvents(dom, copy) {
     listen(dom, "mouseleave", (e) => dom.__h.hover && handle(copy, dom.__h.hover, e, false));
   }
   if (h.key) listen(dom, "keydown", (e) => dom.__h.key && handle(copy, dom.__h.key, e, { key: keyName(e), key_char: e.key.length === 1 ? e.key : null, modifiers: mods(e) }));
+  if (h.keyup) listen(dom, "keyup", (e) => dom.__h.keyup && handle(copy, dom.__h.keyup, e, { key: keyName(e), key_char: e.key.length === 1 ? e.key : null, modifiers: mods(e) }));
+  // A modifier pressed or released (052: the Ctrl+Tab switcher switches on Ctrl's release).
+  if (h.mods) {
+    const send = (e) => { if (MODIFIER_KEYS.has(e.key) && dom.__h.mods) handle(copy, dom.__h.mods, e, { modifiers: mods(e) }); };
+    listen(dom, "keydown", send, undefined, "mods:keydown");
+    listen(dom, "keyup", send, undefined, "mods:keyup");
+  }
   if (h.wheel) wireScroll(dom, copy);
 }
 
