@@ -121,3 +121,16 @@ test("Option+Tab and Option+Space stand in for the Ctrl keys iPadOS keeps (052)"
   assert.equal(ctrlStandIn({ key: "tab", alt: true, ctrl: true }), null);
   assert.equal(ctrlStandIn({ key: "tab" }), null);
 });
+
+test("the desktop's translucent backgrounds made solid over its chrome, overlays left alone", async () => {
+  // herdr.js imports the page's bridge; the pure function is read from the source.
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../web/shim/herdr.js", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("const SOLID_KEYS"), src.indexOf("export const theme = ()"));
+  const solidTheme = new Function(`${body.replace("export function", "function")}; return solidTheme;`)();
+  const t = solidTheme({ chrome: "#101114", background: "#131619bf", canvas: "#13161900", surface: "#17191c", hover: "#ffffff0d" });
+  assert.equal(t.background, "#121518");
+  assert.equal(t.canvas, "#101114", "clear: the chrome itself");
+  assert.equal(t.surface, "#17191c", "opaque already");
+  assert.equal(t.hover, "#ffffff0d", "an overlay keeps its alpha");
+});

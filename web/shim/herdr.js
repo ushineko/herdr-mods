@@ -296,7 +296,30 @@ export const commands = () => [];
 export const setWindowTitle = (title) => { document.title = title ? `${title} — herdr web` : "herdr web"; return null; };
 export const setBadge = () => null;
 export const placement = () => ({ kind: "tab", dock: null });
-export const theme = () => win()?.theme ?? state.theme;
+// The desktop's background colours can be translucent (its window shows the wallpaper
+// through them). In a page, a strip drawn in one over the conversation (the chat's pinned
+// message) let the text under it show through (operator, iPad): mods get them solid,
+// laid over the theme's chrome, as the desktop's backdrop is. Overlays (hover, selected)
+// keep their alpha.
+const SOLID_KEYS = ["background", "canvas", "surface", "popover", "raised", "input"];
+let solidFor = null, solidOut = null;
+export function solidTheme(t) {
+  if (!t) return t;
+  const rgb = (h) => { const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(String(h)); return m ? { c: [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)), a: m[2] ? parseInt(m[2], 16) / 255 : 1 } : null; };
+  const base = rgb(t.chrome)?.c ?? [27, 30, 35];
+  const out = { ...t };
+  for (const k of SOLID_KEYS) {
+    const v = rgb(t[k]);
+    if (!v || v.a >= 1) continue;
+    out[k] = "#" + v.c.map((x, i) => Math.round(x * v.a + base[i] * (1 - v.a)).toString(16).padStart(2, "0")).join("");
+  }
+  return out;
+}
+export const theme = () => {
+  const t = win()?.theme ?? state.theme;
+  if (t !== solidFor) { solidFor = t; solidOut = solidTheme(t); }
+  return solidOut;
+};
 export const themes = () => [{ name: "web", light: false, colors: state.theme }];
 export const fonts = () => [];
 export const syntaxes = () => [];
