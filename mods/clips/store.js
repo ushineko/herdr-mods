@@ -109,6 +109,21 @@ export async function cached(clip, on) {
   return path;
 }
 
+/** A file only on its way into a clip: a paste's picture here, a browser's upload (052). */
+export const isTemporary = (path) => /\/data\/clips\/paste-\d+\.png$|\/data\/herdr-web\/uploads\//.test(String(path).replace(/\\/g, "/"));
+
+/** The cache keeps only what the store still has (and pastes still on their way, a minute). */
+export async function pruneCache(clips) {
+  const keep = new Set(clips.map((c) => c.id));
+  let names = [];
+  try { names = await fs.readdir(cacheDir()); } catch { return; }
+  for (const n of names) {
+    const m = /^([0-9a-z]+-[0-9a-z]+)\./.exec(n);
+    const paste = /^paste-(\d+)\.png$/.exec(n);
+    if ((m && !keep.has(m[1]) && !n.endsWith(".b64")) || (paste && Date.now() - Number(paste[1]) > 60_000)) await fs.unlink(`${cacheDir()}/${n}`).catch(() => {});
+  }
+}
+
 /** The clip saved as a file at `dest` on this computer. */
 export async function saveTo(clip, dest, on) {
   if (!on) return run(S.copyOut, [clip.id, clip.data, dest]);

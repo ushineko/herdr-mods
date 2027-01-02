@@ -13,6 +13,7 @@ import { theme, exec, notify, appHome, home, pickFiles, checking, window as win 
 import { clipId, clipRecord, kindOf, ordered, sizeLabel, ageLabel } from "./lib/clips.js";
 import { pictureIn, pictureOut, openFile, downloads, pictureFailure } from "./lib/clipboard.js";
 import * as Store from "./store.js";
+import * as fs from "fs/promises";
 
 const REFRESH_MS = 4000;
 const platform = () => win()?.platform ?? "linux";
@@ -60,6 +61,7 @@ export default class Clips extends View {
       this.error = `The store${this.on ? ` on ${this.on}` : ""} can't be read: ${e.message ?? e}`;
       cx.notify();
     }
+    Store.pruneCache(this.clips).catch(() => {});
     for (const c of this.clips) if (c.kind === "image" && !this.thumbs.has(c.id)) {
       this.thumbs.set(c.id, null);
       Store.cached(c, this.on).then((p) => { this.thumbs.set(c.id, `data/clips/${p.split("/").pop()}`); cx.notify(); }).catch(() => {});
@@ -86,6 +88,8 @@ export default class Clips extends View {
     cx.spawn(async (cx) => this.doing("adding", cx, async () => {
       const rec = clipRecord({ id: clipId(), kind, name, size: await Store.sizeOf(path), from: this.from, at: Date.now() });
       await Store.add(rec, { path }, this.on);
+      // A paste's picture or a browser's upload was only on its way in.
+      if (Store.isTemporary(path)) await fs.unlink(path).catch(() => {});
     }));
   }
 
