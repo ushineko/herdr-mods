@@ -303,9 +303,14 @@ const keyOf = (key) => (typeof key === "string" ? key : JSON.stringify(key));
 const PAGE_SHARED = {};
 export function setPageShared(key, value) { if (value === undefined) delete PAGE_SHARED[key]; else PAGE_SHARED[key] = value; redrawAll(); }
 export const shared = (key) => { const k = keyOf(key); return k in PAGE_SHARED ? PAGE_SHARED[k] : state.shared[k]; };
+// Each page is a window of its own (052): it starts from the desktop's shared.json and
+// keeps its changes to itself, as each desktop window has its own. Passed to the other
+// pages, the values mods publish about what their page shows (nested-tabs' folded chat
+// headers, spaces-bar's recent tabs) made two pages overwrite each other, and a pane
+// header flashed between its forms.
 export function setShared(key, value) {
-  state.shared[keyOf(key)] = value; // seen at once; the bridge tells the other pages
-  call("setShared", { key: keyOf(key), value }).catch((e) => console.error(e));
+  state.shared[keyOf(key)] = value;
+  wake("shared"); // what the bridge's echo did before
   for (const c of runtime.copies) c.cx.notify();
   return null;
 }
