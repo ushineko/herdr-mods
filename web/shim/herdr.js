@@ -295,7 +295,11 @@ export const sendFeedback = async () => null;
 
 export const props = () => currentCopy()?.props ?? {};
 const keyOf = (key) => (typeof key === "string" ? key : JSON.stringify(key));
-export const shared = (key) => state.shared[keyOf(key)];
+// Values the page answers for itself: no nested-tabs pane header runs in the page
+// (its housekeeping is the desktop window's), so no chat's header is folded into one,
+// whatever the desktop's shared.json says (052).
+const PAGE_SHARED = { "nested-tabs.folded": [] };
+export const shared = (key) => { const k = keyOf(key); return k in PAGE_SHARED ? PAGE_SHARED[k] : state.shared[k]; };
 export function setShared(key, value) {
   state.shared[keyOf(key)] = value; // seen at once; the bridge tells the other pages
   call("setShared", { key: keyOf(key), value }).catch((e) => console.error(e));
