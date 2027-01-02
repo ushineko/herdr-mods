@@ -556,7 +556,10 @@ export default class Chat extends View {
   // data/ushi-naruse/trace-<chat>.log (the last 4000 lines), written at most every 2 s.
   watchTrace(cx) {
     const dir = `${appHome()}/${CACHE}`;
-    const look = () => fs.exists(`${dir}/trace-on`).then((on) => { this.tracing = on; }).catch(() => {});
+    // fs.exists can throw before it returns a promise (an app home reached through a
+    // symlink, /tmp on macOS: outside the granted roots); that ended the chat's whole
+    // listening task, and the chat stayed on Loading (2027-01-01).
+    const look = () => Promise.resolve().then(() => fs.exists(`${dir}/trace-on`)).then((on) => { this.tracing = on; }).catch(() => {});
     look();
     cx.spawn(async () => {
       for (;;) {
