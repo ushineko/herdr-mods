@@ -14,7 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { parseArgs, checkRequest, socketAllowed, within, dataFile } from "./bridge/access.js";
+import { parseArgs, checkRequest, socketAllowed, within, dataFile, iconFile } from "./bridge/access.js";
 import * as host from "./bridge/host.js";
 import { DEFAULT_THEME } from "./bridge/theme.js";
 import { listTerminals, rawTerminals, asDesktop, Attachment } from "./bridge/terminals.js";
@@ -89,6 +89,8 @@ setInterval(async () => {
 async function snapshot(client, s) {
   return {
     type: "snapshot", client, version, session: s.name, sessions: sessionNames,
+    // Each session's app home, by name (052: spaces-bar names another window by its home).
+    sessionHomes: Object.fromEntries([...SESSIONS.values()].map((x) => [x.name, x.appHome])),
     theme: { ...DEFAULT_THEME, ...themeOverride },
     settings: await readJson(path.join(s.appHome, "settings.json"), {}),
     shared: s.shared, machines: s.machines,
@@ -269,10 +271,33 @@ function watchFolder(c, dir) {
 // line in the session's app home, so a new tab or space is the desktop's, shown in its
 // window too. Only these commands, and never moving the desktop's view (focus false:
 // the operator, 2027-01-01).
-const APP_COMMANDS = new Set(["space.new", "tab.new", "pane.stack"]);
+const API_FRESH_MS = 700;
+const apiCache = new Map(); // session name -> { at, value | promise }
+function appApi(session) {
+  const hit = apiCache.get(session.name);
+  if (hit && (hit.promise || Date.now() - hit.at < API_FRESH_MS)) return hit.promise ?? hit.value;
+  const promise = host.run(host.appProgram(), ["ls", "--api"], { env: { HERDR_APP_HOME: session.appHome }, core: session.core, timeout: 10_000, maxOutput: 32 * 1024 * 1024 })
+    .then((r) => {
+      let out = null;
+      try { out = JSON.parse(r.stdout); } catch { /* not JSON */ }
+      if (r.code !== 0 || !Array.isArray(out?.spaces)) {
+        throw new Error(/usage/.test(r.stderr) ? "this desktop app has no ls --api (the fork's spec 013)" : r.stderr.trim() || "the desktop app isn't running for this session");
+      }
+      apiCache.set(session.name, { at: Date.now(), value: out });
+      return out;
+    })
+    .catch((e) => { apiCache.delete(session.name); throw e; });
+  apiCache.set(session.name, { promise });
+  return promise;
+}
+
+// What the page asks the desktop to do (051 D4, 052 D4). Those that can move the window
+// get focus: false, so it stays where it was; the others change tabs without moving it.
+const APP_COMMANDS = new Set(["space.new", "tab.new", "pane.stack", "tab.close", "tab.move", "tab.rename", "space.rename"]);
+const TAKES_FOCUS = new Set(["space.new", "tab.new", "pane.stack"]);
 async function appDo(c, command, args) {
   if (!APP_COMMANDS.has(command)) throw new Error(`the page doesn't run ${command}`);
-  const r = await host.run(host.appProgram(), ["do", command, JSON.stringify({ ...(args ?? {}), focus: false })],
+  const r = await host.run(host.appProgram(), ["do", command, JSON.stringify(TAKES_FOCUS.has(command) ? { ...(args ?? {}), focus: false } : (args ?? {}))],
     { env: { HERDR_APP_HOME: c.session.appHome }, core: c.session.core, timeout: 30_000 });
   let out = null;
   try { out = JSON.parse(r.stdout); } catch { /* not JSON */ }
@@ -357,6 +382,9 @@ const OPS = {
     if (r.code !== 0 || !out?.spaces) throw new Error(r.stderr.trim() || "the desktop app isn't running for this session");
     return out;
   },
+  // What the window's mods read (052 D3; the app fork's ushineko spec 013): one run
+  // per session at a time, kept a moment, as every page polls it.
+  "app.api": (_a, c) => appApi(c.session),
   "app.agents": ({ on }, c) => agentsOn(c, on ?? null),
   // The desktop's dock, from the session's layout (050 D2).
   dock: async (_a, c) => {
@@ -504,11 +532,13 @@ const server = http.createServer(async (req, res) => {
     // A mod's files, under the app home's mods/ only (icons are named from the app home),
     // and the chat's pictures and diagrams from its cache (050 D5): /home/... for the
     // default session, /session/<name>/... for another (050 D6).
-    const at = /^\/(?:home|session\/([a-z0-9][a-z0-9_-]*))\/(mods|data)\/(.*)$/.exec(p);
+    // The app home's program icons too (052: the desktop's bars draw them).
+    const at = /^\/(?:home|session\/([a-z0-9][a-z0-9_-]*))\/(mods|data|icons)\/(.*)$/.exec(p);
     if (at) {
       const s = at[1] ? SESSIONS.get(at[1]) : DEFAULT;
       if (!s) return reply(res, 404, "not found");
-      return await file(res, at[2] === "mods" ? within(s.modsRoot, at[3], path.sep) : dataFile(s.appHome, at[3], path.sep));
+      const f = at[2] === "mods" ? within(s.modsRoot, at[3], path.sep) : at[2] === "icons" ? iconFile(s.appHome, at[3], path.sep) : dataFile(s.appHome, at[3], path.sep);
+      return await file(res, f);
     }
     if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));
     return reply(res, 404, "not found");

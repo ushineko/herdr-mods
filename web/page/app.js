@@ -3,6 +3,7 @@
 
 import { connect, ready, state, on, chooseSession, homeBase } from "/web/shim/bridge.js";
 import { runtime, mount, unmount, redrawAll } from "/web/shim/runtime.js";
+import { windowState } from "/web/shim/herdr.js";
 import { TerminalsView } from "/web/page/terminals.js";
 import "/web/page/device-open.js"; // a mod's "open with the desktop's app" opens here (051)
 
@@ -12,9 +13,11 @@ const CHATS = "chats"; // spec 049: the agents only, each opening as a chat
 const $ = (id) => document.getElementById(id);
 const status = (text, offline = false) => { $("status").textContent = text; $("status").classList.toggle("offline", offline); };
 
+// The desktop's theme when the page has the window's state (052 D5), else the bridge's.
 function applyTheme() {
-  for (const [k, v] of Object.entries(state.theme)) document.documentElement.style.setProperty(`--${k.replace(/_/g, "-")}`, v);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", state.theme.chrome ?? "#1b1e23");
+  const theme = windowState()?.theme ?? state.theme;
+  for (const [k, v] of Object.entries(theme)) if (typeof v === "string") document.documentElement.style.setProperty(`--${k.replace(/_/g, "-")}`, v);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.chrome ?? "#1b1e23");
 }
 
 document.addEventListener("pointerdown", (e) => { runtime.pointer = { x: e.clientX, y: e.clientY }; }, true);

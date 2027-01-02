@@ -6,7 +6,8 @@
 // space reads.
 
 import { call, state, on } from "./bridge.js";
-import { runtime, ignored, mount, unmount, currentCopy } from "./runtime.js";
+import { runtime, ignored, mount, unmount, currentCopy, redrawAll } from "./runtime.js";
+import { withView, desktopDrive } from "./window-state.js";
 import { opensOnDesktop, openedFile, copiedText, pastedImageFile } from "./openers.js";
 import { writeFile } from "./fs.js";
 
@@ -43,7 +44,18 @@ async function savePasted(path) {
   return { code: 0, stdout: "", stderr: "" };
 }
 
+// A mod driving a desktop window (spaces-bar's showInWindow, a bare herdr-app do):
+// the page switches to that window's session instead, or refuses (052 D4).
+let windowSwitcher = null;
+export function setWindowSwitcher(fn) { windowSwitcher = fn; }
+
 export function exec(command, args = [], options = {}) {
+  const drive = options?.on ? null : desktopDrive(command, args);
+  if (drive) {
+    if (drive.home && windowSwitcher) { windowSwitcher(drive); return Promise.resolve({ code: 0, stdout: "", stderr: "" }); }
+    ignored("herdr-app do from a mod (the page asks the desktop itself)");
+    return Promise.resolve({ code: 1, stdout: "", stderr: "the web host doesn't drive the desktop's windows" });
+  }
   const pasteTo = options?.on ? null : pastedImageFile(command, args);
   if (pasteTo) return savePasted(pasteTo).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
   // The desktop's clipboard tools copy on the bridge's machine: this device's instead.
@@ -98,7 +110,33 @@ export function watchFolder(path) {
 
 // ---- machines, spaces, terminals ------------------------------------------------------
 
-export const machines = () => state.machines.map((m) => ({ name: m.name, layout: m.layout }));
+// The desktop window's state (052 D3: herdr-app ls --api), when the page has it, with
+// the page's view in place of the window's (D4). Without it, the page's own (below).
+let windowApi = null, pageView = {}, viewed = null;
+const win = () => (windowApi ? (viewed ??= withView(windowApi, pageView)) : null);
+/** The window's state from the bridge (null: none for this session). Mods redraw when it changes. */
+export function setWindowState(api) {
+  const same = api && windowApi && JSON.stringify(api) === JSON.stringify(windowApi);
+  if (same) return false;
+  windowApi = api ?? null;
+  viewed = null;
+  for (const k of ["spaces", "panes", "focused", "agents", "terminals", "machines", "layout"]) wake(k);
+  redrawAll();
+  return true;
+}
+/** What the page shows: { space, tab, pane, shown }, the active and focused ones for mods. */
+export function setView(view) {
+  pageView = view ?? {};
+  viewed = null;
+  for (const k of ["spaces", "panes", "focused", "agents"]) wake(k);
+  redrawAll();
+}
+export const windowState = () => win();
+/** The page's dock, as the layout() mods read: the window's, with the page's changes (052 D4). */
+let layoutOverride = null;
+export function setLayout(tree) { layoutOverride = tree; wake("layout"); redrawAll(); }
+
+export const machines = () => win()?.machines ?? state.machines.map((m) => ({ name: m.name, layout: m.layout }));
 const SPACE = "web";
 // Where the person is working (050 D3): the terminal or chat the page has open, as the
 // desktop would describe a focused terminal pane: its space (with its machine), its
@@ -111,6 +149,7 @@ const onMachine = (f, id) => (f.machine ? `${f.machine}/${id}` : id);
 const spaceIdOf = (f) => onMachine(f, f.spaceId ?? `web-${f.space ?? "space"}`);
 const tabIdOf = (f) => onMachine(f, f.tabId ?? `web-${f.tab ?? "tab"}`);
 export const spaces = () => {
+  if (win()) return win().spaces;
   const f = runtime.focus;
   if (f) return [{
     id: spaceIdOf(f), name: f.space ?? "", folder: "", machine: f.machine ?? null, active: true,
@@ -122,12 +161,14 @@ export const spaces = () => {
   }];
 };
 export const focused = () => {
+  if (win()) return win().focused;
   const f = runtime.focus;
   if (!f) return null;
   return { space: spaceIdOf(f), tab: tabIdOf(f), pane: WEB_PANE, terminal: f.address, shown: null, agent: f.app ? f.address : null, cwd: f.cwd || null, selection: null };
 };
-export const agents = () => [];
+export const agents = () => win()?.agents ?? [];
 export const panes = () => {
+  if (win()) return win().panes;
   const f = runtime.focus;
   if (!f) return [];
   return [{ pane: WEB_PANE, terminal: f.address, cwd: f.cwd || null, tab: tabIdOf(f), space: spaceIdOf(f), focused: true, zoomed: false, mod: null }];
@@ -143,7 +184,7 @@ function follow() {
   following = true;
   call("terminals.follow").then((list) => { if (!state.terminals) state.terminals = list; wake("terminals"); }).catch(() => { following = false; });
 }
-export function terminals() { follow(); return state.terminals ?? []; }
+export function terminals() { follow(); return win()?.terminals ?? state.terminals ?? []; }
 
 // nextChange(keys): resolves on the next change to a key the page can see change
 // (terminals, shared, machines); focus, panes and the window don't change here.
@@ -203,22 +244,22 @@ export const run = (name, args) => {
   ignored(`run("${name}")`);
   return null;
 };
-export const layout = () => null;
-export const layoutOptions = () => ({});
+export const layout = () => layoutOverride ?? win()?.layout ?? null;
+export const layoutOptions = () => win()?.layout_options ?? ({});
 export const layouts = () => [];
 export const commands = () => [];
 export const setWindowTitle = (title) => { document.title = title ? `${title} — herdr web` : "herdr web"; return null; };
 export const setBadge = () => null;
 export const placement = () => ({ kind: "tab", dock: null });
-export const theme = () => state.theme;
+export const theme = () => win()?.theme ?? state.theme;
 export const themes = () => [{ name: "web", light: false, colors: state.theme }];
 export const fonts = () => [];
 export const syntaxes = () => [];
 export const updates = () => ({ available: [] });
 export const presentUpdateNotes = () => null;
 export const telemetry = () => ({ enabled: false });
-export const settings = () => state.settings;
-export const keys = () => [];
+export const settings = () => win()?.settings ?? state.settings;
+export const keys = () => win()?.keys ?? [];
 
 // System notifications: the browser's, when the person allowed them.
 export function systemNotify({ tag, title, body }) {
@@ -261,7 +302,25 @@ export function setShared(key, value) {
   for (const c of runtime.copies) c.cx.notify();
   return null;
 }
-export const nextCommand = never; // no palette or keys.json in the browser
+// A mod's key commands (keys.json "ctrl-tab": "spaces-bar.switch", 052 R5): the page
+// sends them to the mod's copies on screen, each copy waiting in nextCommand().
+export function nextCommand() {
+  const copy = currentCopy();
+  if (!copy) return never();
+  copy.commands ??= [];
+  if (copy.commands.length) return Promise.resolve(copy.commands.shift());
+  return new Promise((resolve) => { copy.commandWaiter = resolve; });
+}
+/** A key command for a mod: every copy of it that waits gets it. True if one took it. */
+export function sendCommand(mod, command) {
+  let took = false;
+  for (const c of runtime.copies) {
+    if (c.name !== mod || c.closed) continue;
+    if (c.commandWaiter) { const w = c.commandWaiter; c.commandWaiter = null; w(command); took = true; }
+    else if (c.commands) { c.commands.push(command); took = true; } // between two waits
+  }
+  return took;
+}
 
 
 // ---- overlays: a popup over the page ------------------------------------------------------
@@ -278,9 +337,19 @@ export function openOverlay(spec) {
   box.className = "overlay-box";
   if (spec.width) box.style.width = `${spec.width}px`;
   if (spec.height) box.style.height = `${spec.height}px`;
-  const { x, y } = runtime.pointer;
-  box.style.left = `${Math.max(8, Math.min(x, innerWidth - (spec.width ?? 240) - 8))}px`;
-  box.style.top = `${Math.max(8, Math.min(y, innerHeight - 200))}px`;
+  if (spec.kind === "dialog") {
+    // A dialog (052: the Ctrl+Tab switcher, the Ctrl+Space finder): centred near the
+    // top, as the desktop places it, no wider than the page.
+    const w = Math.min(spec.width ?? 480, innerWidth - 16);
+    box.style.width = `${w}px`;
+    box.style.left = `${Math.round((innerWidth - w) / 2)}px`;
+    box.style.top = `${Math.round(innerHeight * 0.12)}px`;
+    box.classList.add("dialog");
+  } else {
+    const { x, y } = runtime.pointer;
+    box.style.left = `${Math.max(8, Math.min(x, innerWidth - (spec.width ?? 240) - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(y, innerHeight - 200))}px`;
+  }
   back.appendChild(box);
   layer.appendChild(back);
   const copy = mount(Class, box, { ...(spec.props ?? {}), overlay: id }, spec?.mod ?? runtime.current?.name ?? null);

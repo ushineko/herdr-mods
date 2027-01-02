@@ -113,3 +113,14 @@ export function dataFile(appHome, rel, sep = "/") {
   if (!DATA_TYPES.has(ext)) return null;
   return within(`${String(appHome).replace(/[\\/]+$/, "")}${sep}data`, rel, sep);
 }
+
+/**
+ * The app home's program icon that the URL path `rel` names (icons/<name>.svg, .png), or
+ * null: pictures only, and never outside icons/ (052: the desktop's bars draw them).
+ */
+const ICON_TYPES = new Set(["svg", "png"]);
+export function iconFile(appHome, rel, sep = "/") {
+  const ext = String(rel).split(/[?#]/)[0].split(".").pop().toLowerCase();
+  if (!ICON_TYPES.has(ext)) return null;
+  return within(`${String(appHome).replace(/[\\/]+$/, "")}${sep}icons`, rel, sep);
+}

@@ -11,6 +11,8 @@ import { layoutFor } from "/web/shim/touch.js";
 import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf } from "/web/shim/tabs.js";
 import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
 import { showPicture } from "/web/page/device-open.js";
+import { DesktopBars } from "/web/page/desktop-bars.js";
+import { setLayout as setLayoutTree, settings, theme } from "/web/shim/herdr.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
 const CHAT_MOD = "ushi-naruse";
@@ -19,7 +21,8 @@ const OPEN_KEY = "herdr-web.open"; // sessionStorage: { address, mode } of the o
 // The terminal's font size (Cmd+/−, 050), per device.
 const TERM_FONT_KEY = "herdr-web.term-font";
 const DEFAULT_FONT = 14, FONT_MIN = 8, FONT_MAX = 24;
-const baseFont = () => Math.min(FONT_MAX, Math.max(FONT_MIN, Number(localStorage.getItem(TERM_FONT_KEY)) || DEFAULT_FONT));
+// The desktop's terminal size (settings().font_size, 052 D5) until the person sets one here.
+const baseFont = () => Math.min(FONT_MAX, Math.max(FONT_MIN, Number(localStorage.getItem(TERM_FONT_KEY)) || Number(settings()?.font_size) || DEFAULT_FONT));
 const LIST_REFRESH_MS = 5000;
 const KEY_BATCH_MS = 6;
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -38,7 +41,9 @@ const NATURAL = new Set(["hayami"]);
 
 // The terminal's fonts: a monospace face, then the Nerd Font symbols for the icons
 // prompts draw (050), one cell wide.
-const TERM_FONTS = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Symbols Nerd Font Mono", monospace';
+const FALLBACK_FONTS = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", "Symbols Nerd Font Mono", monospace';
+// The desktop's terminal font first (052 D5), used where this device has it.
+const termFonts = () => (settings()?.font ? `"${String(settings().font).replace(/"/g, "")}", ${FALLBACK_FONTS}` : FALLBACK_FONTS);
 // Loaded before a terminal first measures its cells, so icons don't draw as boxes.
 const iconsReady = document.fonts?.load('14px "Symbols Nerd Font Mono"', "\ue0b0").catch(() => {}) ?? Promise.resolve();
 
@@ -134,6 +139,8 @@ export class TerminalsView {
     document.addEventListener("keydown", this.onKey, true);
     // What mods ask the desktop to open (051 D1): answered here, in the main area.
     setRunHandler((name, args) => this.onRun(name, args));
+    // The desktop's own bars, once the window's state is here (052).
+    this.bars = new DesktopBars(this);
     this.refresh();
     this.listTimer = setInterval(() => this.refresh(), LIST_REFRESH_MS);
   }
@@ -146,6 +153,7 @@ export class TerminalsView {
     removeEventListener("pagehide", this.onHide);
     document.removeEventListener("keydown", this.onKey, true);
     setRunHandler(null);
+    this.bars?.destroy();
     for (const off of this.offs) off();
     this.closeTerminal();
     if (this.chat) { unmount(this.chat); this.chat = null; }
@@ -202,8 +210,10 @@ export class TerminalsView {
     }
     const o = this.open;
     if (!o) return;
-    const next = step === 0 ? DEFAULT_FONT : Math.min(FONT_MAX, Math.max(FONT_MIN, baseFont() + step));
-    localStorage.setItem(TERM_FONT_KEY, String(next));
+    // Cmd 0: back to the desktop's size (no size of this device's own).
+    if (step === 0) localStorage.removeItem(TERM_FONT_KEY);
+    const next = step === 0 ? baseFont() : Math.min(FONT_MAX, Math.max(FONT_MIN, baseFont() + step));
+    if (step !== 0) localStorage.setItem(TERM_FONT_KEY, String(next));
     if (o.mode === "fit") this.fitToScreen();
     else { o.term.options.fontSize = next; this.scale(); }
   }
@@ -431,6 +441,25 @@ export class TerminalsView {
       const cell = el("div", "terms-dock-cell terms-dock-tab");
       views.push([m, cell, () => this.mountDockMod(m, cell, props)]);
     }
+    // The desktop's dock-tabs for the strip when the page has the window's state (052):
+    // its tabs are the dock's stack's children, the panels or a mod each.
+    const deskStrip = this.bars?.active ? this.bars.dockStrip(props.dock) : null;
+    if (deskStrip) {
+      const kids = this.bars.dockChildren(props.dock);
+      this.dockShow = (childId) => {
+        const kid = kids.find((k) => k.id === childId) ?? kids[0];
+        const i = kid?.mod ? Math.max(0, views.findIndex(([name]) => name === kid.mod)) : 0;
+        views.forEach(([, node, lazy], j) => {
+          node.hidden = i !== j;
+          if (i === j && lazy && !node.dataset.mounted) { node.dataset.mounted = "1"; lazy(); }
+        });
+        this.dockShown = kid?.id ?? null;
+        this.dockLayout();
+      };
+      this.dockBox.append(deskStrip, ...views.map(([, node]) => node));
+      this.dockShow(this.dockShown);
+      return;
+    }
     if (views.length > 1) {
       const strip = el("div", "terms-dock-strip");
       const show = (i) => {
@@ -448,6 +477,60 @@ export class TerminalsView {
       this.dockBox.append(strip, ...views.map(([, node]) => node));
       show(0);
     } else this.dockBox.append(panels);
+  }
+
+  // The dock commands the desktop's dock-tabs and terminals-bar-proc send (052 D4).
+  dockCommand(name, args) {
+    const dock = this.root.dataset.layout === "tablet" ? "dock-bottom" : "dock-right";
+    if (name === "layout.select" && args.child) { this.dockShow?.(args.child); return true; }
+    if (name === "layout.hide" || name === "layout.show" || name === "layout.toggle") {
+      if (args.id && !/^dock-(right|bottom)$/.test(args.id)) return false;
+      if (args.id && args.id !== dock) return true; // the other dock: not drawn in the page
+      const hide = name === "layout.hide" ? true : name === "layout.show" ? false : !this.root.classList.contains("dock-hidden");
+      this.root.classList.toggle("dock-hidden", hide);
+      this.dockLayout();
+      return true;
+    }
+    return false;
+  }
+
+  // layout() as dock-tabs reads it: the window's, with the page's dock (its shown tab,
+  // hidden or not) in place.
+  dockLayout() {
+    const tree = this.bars?.api?.layout;
+    if (!tree) return;
+    const copy = JSON.parse(JSON.stringify(tree));
+    const dock = this.root.dataset.layout === "tablet" ? "dock-bottom" : "dock-right";
+    const walk = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (n.id === `${dock}-stack` && this.dockShown) n.active = this.dockShown;
+      if (n.id === dock) n.hidden = this.root.classList.contains("dock-hidden");
+      for (const c of n.children ?? []) walk(c);
+    };
+    walk(copy);
+    setLayoutTree(copy);
+  }
+
+  // The window's state came or went (052): the bars and the dock's strip follow.
+  barsChanged() {
+    this.renderTabs();
+    this.buildDock();
+  }
+
+  // The space the page shows (for + and the bars' next/prev).
+  spaceOfView() {
+    const here = this.current && whereIs(this.model, this.current.t.address, this.current.t.pane ?? this.current.pane);
+    return here?.space ?? this.model.find((x) => x.key === this.selSpace) ?? null;
+  }
+
+  // After the shown tab closed: its space's next tab, else the list.
+  async openAfterClose() {
+    const sp = this.spaceOfView();
+    await this.refresh();
+    const still = sp && this.model.find((x) => x.id === sp.id);
+    const tab = still?.tabs[0];
+    if (tab) this.openEntry(leadOf(tab));
+    else { this.closeAll(); this.current = null; this.root.classList.remove("showing"); this.setDrawer(true); }
   }
 
   async mountDockMod(name, cell, props) {
@@ -561,6 +644,10 @@ export class TerminalsView {
   // its agent (as a chat) or its first terminal.
   renderTabs() {
     const bar = this.tabsBar;
+    // The desktop's spaces-bar and terminals-bar-proc when the page has the window's
+    // state, on an iPad or wider (052 D1); a phone keeps its dropdowns.
+    if (this.bars?.active && this.root.dataset.layout !== "phone") { this.bars.placeTop(bar); return; }
+    this.bars?.clearTop(bar);
     if (this.root.dataset.layout === "phone" || !this.model.length) { bar.replaceChildren(); return; }
     const here = this.current ? whereIs(this.model, this.current.t.address, this.current.pane) : null;
     const space = this.model.find((x) => x.key === this.selSpace) ?? here?.space ?? this.model[0];
@@ -665,6 +752,7 @@ export class TerminalsView {
     }
     this.selSpace = null;
     this.renderTabs();
+    this.bars?.viewChanged();
     for (const row of this.listBox.querySelectorAll(".terms-item")) row.classList.toggle("active", row.dataset.address === t.address);
     return mode === "chat" ? this.openChat(t) : this.openTerminal(t);
   }
@@ -680,6 +768,8 @@ export class TerminalsView {
 
   // tab.new and agent.focus, as the desktop would answer them; true when handled.
   onRun(name, args) {
+    // The desktop's bars' commands (052 D4): what the page shows, or the desktop's.
+    if (this.bars?.run(name, args)) return true;
     if (name === "tab.new" && (args.mod || Array.isArray(args.argv))) { this.tabNew(args); return true; }
     if (name === "agent.focus" && args.terminal) {
       const t = this.model.flatMap((sp) => sp.tabs).flatMap((tab) => tab.terminals).find((x) => x.address === args.terminal);
@@ -714,8 +804,9 @@ export class TerminalsView {
     const back = this.current && this.current.mode !== "mod" ? this.current : this.back ?? null;
     this.closeAll();
     this.back = back;
-    this.current = { t: { address: null, title }, mode: "mod", mod, props, pane };
+    this.current = { t: { address: null, title, pane }, mode: "mod", mod, props, pane };
     this.renderTabs();
+    this.bars?.viewChanged();
     this.root.classList.add("showing");
     this.setDrawer(false);
     const head = this.modHeader(title, pane);
@@ -881,8 +972,8 @@ export class TerminalsView {
     if (this.current?.t !== t) return;
 
     const term = new Terminal({
-      fontFamily: TERM_FONTS,
-      fontSize: baseFont(), scrollback: 5000, theme: xtermTheme(state.theme),
+      fontFamily: termFonts(),
+      fontSize: baseFont(), scrollback: 5000, theme: xtermTheme(theme()),
       allowProposedApi: false, cursorBlink: false, macOptionIsMeta: true,
     });
     const fit = new FitAddon();

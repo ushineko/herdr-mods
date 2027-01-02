@@ -99,9 +99,10 @@ function assetUrl(p) {
   const s = String(p ?? "");
   if (/^(data|blob|https?):/.test(s)) return s;
   if (s.startsWith("/")) return `/api/file?path=${encodeURIComponent(s)}`;
-  // Relative to the app home: a mod's own files, or the pictures under data/ (050).
+  // Relative to the app home: a mod's own files, the pictures under data/ (050), or
+  // the program icons under icons/ (052: the desktop's bars draw them).
   // A session's own (050 D6): /home/... for the default, /session/<name>/... otherwise.
-  if (s.startsWith("mods/") || s.startsWith("data/")) return `${homeBase()}/${s.split("/").map(encodeURIComponent).join("/")}`;
+  if (s.startsWith("mods/") || s.startsWith("data/") || s.startsWith("icons/")) return `${homeBase()}/${s.split("/").map(encodeURIComponent).join("/")}`;
   return `${homeBase()}/mods/${s.split("/").map(encodeURIComponent).join("/")}`;
 }
 

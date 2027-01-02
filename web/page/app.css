@@ -13,7 +13,8 @@ html, body { margin: 0; height: 100%; }
 body {
   display: flex; flex-direction: column;
   background: var(--background, #1e2127); color: var(--foreground, #c8ccd4);
-  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif, "Symbols Nerd Font Mono";
+  /* The desktop's UI font and size when the page has its settings (052 D5). */
+  font: var(--ui-font-size, 13px)/1.35 var(--ui-font, system-ui, -apple-system, "Segoe UI", sans-serif), "Symbols Nerd Font Mono";
   -webkit-user-select: none; user-select: none;
   -webkit-text-size-adjust: 100%;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -85,6 +86,16 @@ body {
 /* ---- Tabs (050 D4): spaces, then the chosen space's tabs ---- */
 .terms-tabs { flex: none; background: var(--chrome); border-bottom: 1px solid var(--border); }
 .terms-tabs:empty { display: none; }
+/* The desktop's bars (spec 052): the installed spaces-bar, terminals-bar-proc and
+   dock-tabs, each at its layout block's height. */
+.desk-bar { flex: none; display: flex; min-width: 0; overflow: hidden; background: var(--chrome); }
+.desk-bar-mod { flex: 1; min-width: 0; display: flex; }
+.desk-bar-mod > * { flex: 1; min-width: 0; }
+.terms-tabs[data-desktop-bars] { border-bottom: 1px solid var(--border); }
+.terms-dock .desk-dock-tabs { border-bottom: 1px solid var(--border); }
+.terms.dock-hidden .terms-dock, .terms.dock-hidden .terms-handle { display: none; }
+/* A dialog overlay (the Ctrl+Tab switcher, the Ctrl+Space finder): the desktop's look. */
+.overlay-box.dialog { border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); }
 .terms-spaces, .terms-tabrow { display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; }
 .terms-spaces::-webkit-scrollbar, .terms-tabrow::-webkit-scrollbar { display: none; }
 .terms-tabrow { padding-top: 0; }

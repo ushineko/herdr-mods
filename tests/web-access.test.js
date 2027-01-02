@@ -1,7 +1,7 @@
 // Who may use the web host's bridge, and its command line (spec 047 R2, R9).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, checkRequest, socketAllowed, within, dataFile, DEFAULT_PORT } from "../web/bridge/access.js";
+import { parseArgs, checkRequest, socketAllowed, within, dataFile, iconFile, DEFAULT_PORT } from "../web/bridge/access.js";
 
 const cfg = { allow: ["person@example.com"], host: null };
 const ok = (extra = {}) => ({ "tailscale-user-login": "person@example.com", host: "linux-desktop.tail0.ts.net", ...extra });
@@ -96,4 +96,12 @@ test("--session: other herdr sessions, each an app home and a core session (050 
   assert.throws(() => parseArgs(["--allow", "a@x", "--session", "work=/a", "--session", "work=/b"]), /twice/);
   assert.throws(() => parseArgs(["--allow", "a@x", "--session", "Bad Name=/h"]), /name=appHome/);
   assert.deepEqual(parseArgs(["--allow", "a@x"]).sessions, []);
+});
+
+test("program icons: pictures under icons/ only (052)", () => {
+  assert.equal(iconFile("/h", "claude.svg"), "/h/icons/claude.svg");
+  assert.equal(iconFile("/h/", "nvim.PNG"), "/h/icons/nvim.PNG");
+  assert.equal(iconFile("/h", "../settings.json"), null);
+  assert.equal(iconFile("/h", "../../etc/x.svg"), null);
+  assert.equal(iconFile("/h", "notes.txt"), null);
 });
