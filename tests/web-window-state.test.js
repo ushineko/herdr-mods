@@ -110,3 +110,14 @@ test("a mod driving a desktop window is caught: showInWindow's script, a bare he
   assert.equal(desktopDrive("sh", ["-c", "uname -s"]), null);
   assert.equal(desktopDrive("git", ["status"]), null);
 });
+
+test("Option+Tab and Option+Space stand in for the Ctrl keys iPadOS keeps (052)", async () => {
+  const { ctrlStandIn, keyAction } = await import("../web/shim/window-state.js");
+  const keys = [{ keys: "ctrl-tab", action: "spaces-bar.switch" }, { keys: "ctrl-shift-tab", action: "spaces-bar.switch-back" }, { keys: "ctrl-space", action: "spaces-bar.find" }];
+  assert.equal(keyAction(keys, ctrlStandIn({ key: "tab", alt: true })), "spaces-bar.switch");
+  assert.equal(keyAction(keys, ctrlStandIn({ key: "tab", alt: true, shift: true })), "spaces-bar.switch-back");
+  assert.equal(keyAction(keys, ctrlStandIn({ key: "space", alt: true })), "spaces-bar.find");
+  assert.equal(ctrlStandIn({ key: "e", alt: true }), null, "Option+letter types a character");
+  assert.equal(ctrlStandIn({ key: "tab", alt: true, ctrl: true }), null);
+  assert.equal(ctrlStandIn({ key: "tab" }), null);
+});

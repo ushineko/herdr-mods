@@ -97,6 +97,11 @@ body {
 .terms-tabs[data-desktop-bars] { border-bottom: 1px solid var(--border); }
 .terms-dock .desk-dock-tabs { border-bottom: 1px solid var(--border); }
 .terms.dock-hidden .terms-dock, .terms.dock-hidden .terms-handle { display: none; }
+/* Recent tabs and Find in the page's bar (052), and spaces-bar kept out of sight on a phone. */
+.desk-nav { display: flex; gap: 6px; margin-left: auto; }
+.desk-nav-btn { font: inherit; font-size: 18px; line-height: 1; color: inherit; background: var(--input, #262a31);
+  border: 1px solid var(--border, #3a3f4b); border-radius: 6px; padding: 5px 10px; min-width: 40px; }
+.desk-hidden { position: fixed; left: -10000px; top: 0; width: 800px; height: 24px; overflow: hidden; }
 /* A dialog overlay (the Ctrl+Tab switcher, the Ctrl+Space finder): the desktop's look. */
 /* The desktop's pane header (nested-tabs) in the page's header row, after its ☰. */
 .terms-head.desk { padding: 0 0 0 6px; gap: 4px; align-items: center; }

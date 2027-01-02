@@ -9,7 +9,7 @@
 import { call, state, homeBase, chooseSession } from "/web/shim/bridge.js";
 import { runtime, mount, unmount } from "/web/shim/runtime.js";
 import { setWindowState, setView, setWindowSwitcher, sendCommand, windowState } from "/web/shim/herdr.js";
-import { commandKind, keyAction, modCommand } from "/web/shim/window-state.js";
+import { commandKind, keyAction, modCommand, ctrlStandIn } from "/web/shim/window-state.js";
 import { keyName } from "/web/shim/gpui-kit.js";
 import { whereIs, leadOf } from "/web/shim/tabs.js";
 
@@ -59,6 +59,8 @@ export class DesktopBars {
     clearTimeout(this.timer);
     document.removeEventListener("keydown", this.onKey, true);
     setWindowSwitcher(null);
+    document.getElementById("desk-nav")?.remove();
+    document.getElementById("desk-hidden-bar")?.remove();
     for (const c of this.copies.values()) unmount(c);
     this.copies.clear();
     this.head = null;
@@ -76,9 +78,9 @@ export class DesktopBars {
         this.api = api;
         this.down = 0;
         if (setWindowState(api) || first) this.applyLook();
-        if (first) { this.view.barsChanged(); this.openPending(); }
+        if (first) { this.view.barsChanged(); this.openPending(); this.placeButtons(); }
       } catch {
-        if (this.api) { this.api = null; setWindowState(null); this.view.barsChanged(); }
+        if (this.api) { this.api = null; setWindowState(null); this.view.barsChanged(); this.placeButtons(); }
         this.down = Date.now();
       }
     }
@@ -311,12 +313,20 @@ export class DesktopBars {
   // to that mod, as the desktop sends them, before the focused element sees the key.
   key(e) {
     if (!this.api || e.isComposing) return;
-    const action = keyAction(this.api.keys, { key: keyName(e), ctrl: e.ctrlKey, cmd: e.metaKey, alt: e.altKey, shift: e.shiftKey });
+    const k = { key: keyName(e), ctrl: e.ctrlKey, cmd: e.metaKey, alt: e.altKey, shift: e.shiftKey };
+    let action = keyAction(this.api.keys, k), standIn = false;
+    // Option+Tab, Option+Space: the Ctrl keys iPadOS keeps for itself (052).
+    if (!action && ctrlStandIn(k)) { action = keyAction(this.api.keys, ctrlStandIn(k)); standIn = Boolean(action); }
     if (!action) return;
     const mods = new Set([...this.copies.values()].map((c) => c.name));
     const mc = modCommand(action, mods);
     if (mc) {
-      if (sendCommand(mc.mod, mc.command)) { e.preventDefault(); e.stopPropagation(); }
+      if (sendCommand(mc.mod, mc.command)) {
+        e.preventDefault();
+        e.stopPropagation();
+        // The switcher opened with Option: Option is its Ctrl until it's released.
+        if (standIn) this.holdOptionAsCtrl();
+      }
       return;
     }
     // An app command the page answers itself (tab.next, space.select ...).
@@ -324,6 +334,49 @@ export class DesktopBars {
     let args = {};
     try { if (json) args = JSON.parse(json); } catch { /* a bare command */ }
     if (commandKind(cmd, args) === "view" && this.select(cmd, args)) { e.preventDefault(); e.stopPropagation(); }
+  }
+
+  holdOptionAsCtrl() {
+    if (runtime.ctrlFromAlt) return;
+    runtime.ctrlFromAlt = true;
+    const up = (e) => {
+      if (e.key !== "Alt") return;
+      document.removeEventListener("keyup", up, true);
+      setTimeout(() => { runtime.ctrlFromAlt = false; }, 0); // after the dialog has seen it
+    };
+    document.addEventListener("keyup", up, true);
+  }
+
+  // ---- buttons in the page's bar (052): the switcher and the finder by touch ------------
+
+  /** Recent tabs and Find, in the page's top bar, while the page has the window's state. */
+  placeButtons() {
+    const bar = document.getElementById("bar");
+    if (!bar) return;
+    let box = document.getElementById("desk-nav");
+    if (!this.active) { box?.remove(); return; }
+    if (box) return;
+    box = el("span", "desk-nav");
+    box.id = "desk-nav";
+    for (const [label, tip, command] of [["⇆", "Recent tabs (Option+Tab)", "switch"], ["⌕", "Find a tab (Option+Space)", "find"]]) {
+      const b = el("button", "desk-nav-btn");
+      b.textContent = label;
+      b.title = tip;
+      b.setAttribute("aria-label", tip);
+      b.addEventListener("click", async () => { await this.commandCopy(); sendCommand("spaces-bar", command); });
+      box.append(b);
+    }
+    bar.append(box);
+  }
+
+  // spaces-bar takes the commands; on a phone, where its bar isn't drawn, a copy kept
+  // out of sight does.
+  async commandCopy() {
+    if ([...this.copies.values()].some((c) => c.name === "spaces-bar")) return;
+    let slot = document.getElementById("desk-hidden-bar");
+    if (!slot) { slot = el("div", "desk-hidden"); slot.id = "desk-hidden-bar"; document.body.append(slot); }
+    await this.mountInto(slot, "spaces-bar", {});
+    await new Promise((r) => setTimeout(r, 50)); // its init starts waiting for commands
   }
 
   // ---- another window (spaces-bar's switcher and finder, 052 D4) -------------------------

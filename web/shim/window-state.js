@@ -110,3 +110,15 @@ export function desktopDrive(command, args = []) {
   }).filter(Boolean);
   return { home: String(args[3] ?? ""), steps, window: args[5] ? String(args[5]) : null };
 }
+
+/**
+ * The page's stand-ins for the desktop's Ctrl keys that iPadOS keeps for itself (052:
+ * Ctrl+Space switches input sources there, Ctrl+Tab never reaches a page): Option+Tab,
+ * Option+Shift+Tab and Option+Space are looked up as Ctrl+Tab, Ctrl+Shift+Tab and
+ * Ctrl+Space. Other Option keys type characters, so they are left alone. Returns the key
+ * event to look up instead, or null.
+ */
+export function ctrlStandIn(e) {
+  if (!e?.alt || e.ctrl || e.cmd || (e.key !== "tab" && e.key !== "space")) return null;
+  return { ...e, alt: false, ctrl: true };
+}

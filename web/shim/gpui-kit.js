@@ -129,7 +129,9 @@ function hoverClass(style) {
 const KEYS = { Escape: "escape", Enter: "enter", Tab: "tab", Backspace: "backspace", Delete: "delete", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", " ": "space", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown" };
 const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 export const keyName = (e) => KEYS[e.key] ?? String(e.key).toLowerCase();
-export const mods = (e) => ({ shift: e.shiftKey, control: e.ctrlKey, alt: e.altKey, platform: e.metaKey, function: false });
+// While a dialog the page opened with Option in place of Ctrl is up (the switcher,
+// 052), Option counts as Ctrl, so releasing it switches as releasing Ctrl does.
+export const mods = (e) => ({ shift: e.shiftKey, control: e.ctrlKey || (runtime.ctrlFromAlt && e.altKey), alt: e.altKey, platform: e.metaKey, function: false });
 
 export function handle(copy, fn, e, arg) {
   runtime.event = e;
