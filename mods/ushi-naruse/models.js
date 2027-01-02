@@ -5,6 +5,7 @@ import { onAgent } from "./source.js";
 import { exec } from "herdr";
 import { parseModels, savedModel, joinModel, AGY_RESTORE_PY } from "./lib/antigravity.js";
 import { program } from "./sdk.js";
+import { api as ocApi } from "./opencode.js";
 import { sameModel, switchMark, switchDone } from "./lib/model-pick.js";
 
 // Until a chat has the list Claude reports (commands.js; spec 035 R4), and for the
@@ -30,6 +31,13 @@ export async function catalog(kind, on) {
     const model = CLAUDE_MODELS.find((m) => m.alias === s.model || m.id === s.model)?.id ?? CLAUDE_MODELS[0].id;
     const effort = s.modelSettings?.[model]?.effortLevel ?? s.effortLevel ?? "medium";
     return { models: CLAUDE_MODELS.map((m) => ({ ...m, efforts: CLAUDE_EFFORTS })), model, effort };
+  }
+  // herdr-mods spec 054: OpenCode's models through its server; ids are provider/model,
+  // its variants the efforts. The menu lists the default model's provider (OpenRouter
+  // alone lists hundreds); the session's own provider is added by the chat.
+  if (kind === "opencode") {
+    const [list, def] = await Promise.all([ocApi("model.list", {}, undefined, { on }), ocApi("model.default", {}, undefined, { on }).catch(() => null)]);
+    return opencodeCatalog(list ?? [], def);
   }
   if (kind === "antigravity") {
     const r = await exec(await program(kind, on), ["models"], { on, timeout: 30000 });
@@ -126,4 +134,12 @@ export async function switchModel(term, kind, model, effort, on, sleep, log, bus
     await onAgent(on, `cp ${f}.chat-bak ${f} && rm -f ${f}.chat-bak`,
       settings + "Copy-Item -LiteralPath ($f + '.chat-bak') -Destination $f -Force; Remove-Item -LiteralPath ($f + '.chat-bak') -Force", []);
   }
+}
+
+// herdr-mods spec 054: OpenCode's model list as the chat's catalogue. Pure.
+export function opencodeCatalog(list, def, providers = null) {
+  const keep = new Set(providers ?? [def?.providerID].filter(Boolean));
+  const models = list.filter((m) => !keep.size || keep.has(m.providerID)).filter((m) => m.enabled !== false)
+    .map((m) => ({ id: `${m.providerID}/${m.id}`, name: m.name ?? m.id, efforts: (m.variants ?? []).map((v) => v.id), providerID: m.providerID, model: m.id }));
+  return { models, model: def ? `${def.providerID}/${def.id}` : models[0]?.id, effort: null, all: list };
 }

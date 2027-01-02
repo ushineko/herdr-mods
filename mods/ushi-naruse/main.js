@@ -18,6 +18,7 @@ import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import { Transcript, summarize } from "./parse.js";
 import * as OC from "./opencode.js"; // herdr-mods (spec 054)
+import { opencodeCatalog } from "./models.js";
 import { latest } from "./lib/latest.js";
 import { changes, changed, nextChange } from "./lib/folder-changes.js";
 import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-tasks.js";
@@ -2793,6 +2794,22 @@ export default class Chat extends View {
     const kind = this.t?.kind ?? agentKind(this.terminal());
     if (!kind || this.switching) return;
     const cur = this.current();
+    // OpenCode (spec 054 R5): through its server; the session's model shows once read back.
+    if (kind === "opencode" && this.ocSession) {
+      const id = model ?? cur.model, picked = cur.cat?.models.find((m) => m.id === id);
+      if (!picked) return;
+      const variant = effort ?? (picked.efforts.includes(cur.effort) ? cur.effort : picked.efforts.at(-1)) ?? undefined;
+      this.chosen = { model: id, effort: variant, seq: this.t?.seq ?? 0 };
+      this.switching = true;
+      cx.spawn(async (cx) => {
+        try { await OC.switchModel(this.ocSession, { id: picked.model, providerID: picked.providerID, ...(variant ? { variant } : {}) }, this.ocWhere ?? { on: machineOf(this.term) }); }
+        catch (e) { this.error = `OpenCode: ${e.message ?? e}`; }
+        this.chosen = null;
+        this.switching = false;
+        cx.notify();
+      });
+      return cx.notify();
+    }
     this.switching = true;
     // Shown while it switches; then whatever the log says since (current()).
     this.chosen = { model: model ?? cur.model, effort: effort ?? cur.effort, seq: this.t?.seq ?? 0 };
@@ -2832,6 +2849,8 @@ export default class Chat extends View {
     let cat = kind ? this.loadCatalogCached(kind, machineOf(this.term)) : null;
     // The models Claude reports, once the chat has them (spec 035 R4).
     if (cat && kind === "claude" && this.models?.length) cat = { ...cat, models: pickable(this.models, t?.model) };
+    // OpenCode (spec 054): the default's provider and the session's own.
+    if (cat?.all && kind === "opencode" && t?.model) cat = { ...opencodeCatalog(cat.all, null, [String(cat.model ?? "").split("/")[0], t.model.split("/")[0]].filter(Boolean)), model: cat.model };
     const entry = (q) => findModel(cat?.models, q)?.id;
     const foot = kind === "antigravity" ? this.foot : null;
     // What the log says (spec 035 R1): the reply's model, or /model's output since.
@@ -3778,7 +3797,7 @@ export default class Chat extends View {
   // opens upward. The riskier modes show in the warning color.
   modeMenu(term, t) {
     const { kind, mode } = this.current();
-    if (!kind) return div();
+    if (!kind || kind === "opencode") return div(); // OpenCode: no modes here (spec 054)
     const modes = modesOf(kind);
     const now = modes.find((m) => m.id === mode);
     const risky = mode === "bypassPermissions" || mode === "full";
@@ -3812,6 +3831,15 @@ export default class Chat extends View {
   // How full the session's context window is, beside the model: tokens used by
   // the latest reply of the log, and the model's window (the log's when it has one).
   contextGauge(t) {
+    // OpenCode (spec 054 R5): the window as its server measures it.
+    if (this.agentKind() === "opencode") {
+      const g = this.ocGauge;
+      if (!g) return div();
+      const pct = Math.round(g.share * 100), color = pct >= 90 ? t.ansi1 : pct >= 75 ? t.blocked : t.dim;
+      const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+      return div().id("context-gauge").flex_none().px(6).text_size(tsz(11.5)).text_color(color).tooltip(`${k(g.used)} / ${k(g.limit)} context`)
+        .child(this.width < NARROW_BAR ? `${pct}%` : `${pct}% · ${k(g.used)} / ${k(g.limit)} context`);
+    }
     const m = contextMeter(this.t?.context, this.t?.model ?? this.current().model);
     if (!m) return div();
     const color = m.level === "full" ? t.ansi1 : m.level === "high" ? t.blocked : t.dim;
@@ -4273,7 +4301,7 @@ export default class Chat extends View {
       .when(working, (el) => el.child(h_flex().w_full().justify_center().child(this.workingLine(term, t))))
       .when(status === "blocked" && wantsReply(this.screen, this.agentKind()), (el) => el.child(div().text_size(tsz(12)).text_color(t.blocked)
         .child("Waiting for your answer: send it as a message.")))
-      .when((status === "blocked" || Boolean(this.idleAsk)) && Boolean(this.t) && !wantsReply(this.screen, this.agentKind()), (el) => el.child(h_flex().w_full().justify_center()
+      .when((status === "blocked" || Boolean(this.idleAsk)) && Boolean(this.t) && this.agentKind() !== "opencode" && !wantsReply(this.screen, this.agentKind()), (el) => el.child(h_flex().w_full().justify_center()
         .child(div().w_full().max_w(COLUMN).child(this.promptBox("The agent is asking:", t)))))
       .when(Boolean(this.error), (el) => el.child(h_flex().w_full().justify_center()
         .child(div().w_full().max_w(COLUMN).px(6).text_size(tsz(11.5)).text_color(t.blocked).child(this.error))))

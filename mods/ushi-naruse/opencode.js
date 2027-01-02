@@ -42,20 +42,26 @@ export function transcriptOf(messages) {
 
 /** One read of the session: its transcript, whether it works, what it asks, its gauge. */
 export async function readSession(id, { on, cwd }) {
-  const [messages, active, permissions, forms, usage] = await Promise.all([
+  const [messages, active, permissions, forms, usage, session] = await Promise.all([
     api("session.message.list", { sessionID: id, limit: MESSAGES, order: "desc" }, undefined, { on, cwd }),
     api("session.active", {}, undefined, { on, cwd }).catch(() => ({})),
     api("session.permission.list", { sessionID: id }, undefined, { on, cwd }).catch(() => []),
     api("session.form.list", { sessionID: id }, undefined, { on, cwd }).catch(() => []),
     api("experimental.session.contextUsage", { sessionID: id }, undefined, { on, cwd }).catch(() => null),
+    api("session.get", { sessionID: id }, undefined, { on, cwd }).catch(() => null),
   ]);
   const runs = Boolean(active && typeof active === "object" && id in active);
+  const t = transcriptOf(messages ?? []);
+  // The session's model and variant, as the chat's model menu names them (provider/model).
+  const m = session?.model;
+  if (m) { t.model = `${m.providerID}/${m.id}`; t.effort = m.variant ?? null; }
+  t.title = session?.title ?? null;
   return {
-    t: transcriptOf(messages ?? []),
+    t,
     working: working(messages ?? [], runs),
     cards: [...(permissions ?? []).map(permissionCard), ...(forms ?? []).map(formCard)],
     gauge: contextGauge(usage),
-    signature: JSON.stringify([messages, permissions, forms, runs]),
+    signature: JSON.stringify([messages, permissions, forms, runs, m]),
   };
 }
 
