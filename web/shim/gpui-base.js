@@ -6,6 +6,7 @@
 import { div, el, Node_, handle } from "./gpui-kit.js";
 import { runtime, schedule } from "./runtime.js";
 import { markdownToHtml } from "/web/lib/md-html.js";
+import { setPastedImage } from "./herdr.js";
 
 /** A row. */
 export const h_flex = () => div().flex().flex_row().items_center();
@@ -104,7 +105,13 @@ class TextState {
     });
     d.addEventListener("paste", (e) => {
       const text = e.clipboardData?.getData("text/plain");
-      if (!text && e.clipboardData?.files?.length) this.fire("paste_other", {});
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (text || !files.length) return;
+      // A picture pasted on this device: kept for the mod's "save the clipboard image",
+      // which the shim answers with it (051; the chat's screenshot paste).
+      e.preventDefault();
+      setPastedImage(files.find((f) => f.type.startsWith("image/")) ?? null);
+      this.fire("paste_other", {});
     });
   }
 

@@ -64,6 +64,20 @@ export function copiedText(command, args = []) {
 }
 
 /**
+ * The file a command saves the desktop's clipboard image into, or null: a shell
+ * script that reads the clipboard's picture (`wl-paste --type image/png > "$1"`,
+ * osascript's «class PNGf», `xclip … -o`), the chat's pasteImage; the path is the last
+ * argument. From the page the picture is the one pasted on the device instead.
+ */
+export function pastedImageFile(command, args = []) {
+  if (!SHELLS.test(base(command)) || String(args[0]) !== "-c" || args.length < 3) return null;
+  const script = String(args[1]);
+  if (!/\bwl-paste\b|«class PNGf»|\bxclip\b[^\n]*-o\b/.test(script) || !/>\s*"\$1"|POSIX file \\?"\$1/.test(script)) return null;
+  const file = String(args.at(-1));
+  return absolute(file) ? file : null;
+}
+
+/**
  * What the page may show a file as when it opens it on the device (a blob in the
  * bridge's origin): pictures, PDFs and text. Anything else (HTML, SVG, scripts) would
  * run in the page's origin if opened, so it is only ever downloaded.

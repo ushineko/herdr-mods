@@ -2,7 +2,7 @@
 // the desktop's screen; the file it names opens on the person's device instead.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { opensOnDesktop, openedFile, deviceType, copiedText } from "../web/shim/openers.js";
+import { opensOnDesktop, openedFile, deviceType, copiedText, pastedImageFile } from "../web/shim/openers.js";
 import { readFileSync } from "node:fs";
 
 // The viewer's Windows commands carry values as character codes (cria-file-preview/platform.js).
@@ -67,4 +67,15 @@ test("other scripts and clipboard reads are not copies", () => {
   assert.equal(copiedText("sh", ["-c", "command -v wl-copy"]), null);
   assert.equal(copiedText("sh", ["-c", 'wl-paste --type image/png > "$1"', "sh", "/tmp/x.png"]), null);
   assert.equal(copiedText("git", ["-c", "x", "y"]), null);
+});
+
+test("the chat's clipboard picture is the one pasted on the device", () => {
+  const src = readFileSync(new URL("../mods/ushi-naruse/platform.js", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("export async function pasteImage"));
+  // The script as the chat runs it: a template literal, its escapes applied.
+  const script = new Function(`return \`${/sh\(`([\s\S]*?)`, path\)/.exec(body)[1]}\`;`)();
+  assert.equal(pastedImageFile("sh", ["-c", script, "sh", "/home/u/.config/herdr-app/data/ushi-naruse/paste-1.png"]), "/home/u/.config/herdr-app/data/ushi-naruse/paste-1.png");
+  assert.equal(pastedImageFile("sh", ["-c", 'wl-paste --type image/png > "$1"', "sh", "relative.png"]), null);
+  assert.equal(pastedImageFile("sh", ["-c", 'cat "$1"', "sh", "/tmp/x.png"]), null);
+  assert.equal(copiedText("sh", ["-c", script, "sh", "/tmp/x.png"]), null);
 });

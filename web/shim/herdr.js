@@ -7,7 +7,8 @@
 
 import { call, state, on } from "./bridge.js";
 import { runtime, ignored, mount, unmount, currentCopy } from "./runtime.js";
-import { opensOnDesktop, openedFile, copiedText } from "./openers.js";
+import { opensOnDesktop, openedFile, copiedText, pastedImageFile } from "./openers.js";
+import { writeFile } from "./fs.js";
 
 const never = () => new Promise(() => {});
 
@@ -20,7 +21,31 @@ const never = () => new Promise(() => {});
 export { opensOnDesktop } from "./openers.js";
 let deviceOpener = null;
 export function setDeviceOpener(fn) { deviceOpener = fn; }
+// The picture pasted into a text field on this device (gpui-base's paste), for the
+// chat's "save the clipboard image": taken once, within a minute.
+let pasted = null;
+export function setPastedImage(file) { pasted = file ? { file, at: Date.now() } : null; }
+async function savePasted(path) {
+  const p = pasted;
+  pasted = null;
+  if (!p || Date.now() - p.at > 60_000) return { code: 2, stdout: "", stderr: "no picture was pasted" };
+  let blob = p.file;
+  if (blob.type !== "image/png") {
+    // The chat saves the paste as PNG: a JPEG or HEIC from the device is drawn again as one.
+    const bitmap = await createImageBitmap(blob);
+    const canvas = Object.assign(document.createElement("canvas"), { width: bitmap.width, height: bitmap.height });
+    canvas.getContext("2d").drawImage(bitmap, 0, 0);
+    blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+  }
+  const dir = path.replace(/[\\/][^\\/]*$/, "");
+  await call("fs.mkdir", { path: dir, recursive: true }).catch(() => {});
+  await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+  return { code: 0, stdout: "", stderr: "" };
+}
+
 export function exec(command, args = [], options = {}) {
+  const pasteTo = options?.on ? null : pastedImageFile(command, args);
+  if (pasteTo) return savePasted(pasteTo).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
   // The desktop's clipboard tools copy on the bridge's machine: this device's instead.
   const copied = options?.on ? null : copiedText(command, args);
   if (copied !== null) {
