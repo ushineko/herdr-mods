@@ -62,6 +62,9 @@ test("a running tool has no result yet; a failed command is an error; edits carr
   assert.deepEqual(patch.structuredPatch[0].lines, ["-a", "-b", "+a", "+c"]);
   assert.deepEqual(toolOutput("write", { status: "completed", input: { path: "/r/n.md", content: "hi" } })[2], { filePath: "/r/n.md", type: "create", content: "hi" });
   assert.deepEqual(toolInput({ path: "/r/x", oldString: "a", newString: "b" }), { file_path: "/r/x", old_string: "a", new_string: "b" });
+  // Denied at its permission (the probe, 2027-01-01): declined, not failed.
+  assert.deepEqual(toolOutput("shell", { status: "error", input: { command: "uname -r" }, error: { type: "aborted", message: "The user declined this tool call" } }), ["", false, "User rejected tool use"]);
+  assert.deepEqual(toolOutput("shell", { status: "error", error: { type: "failed", message: "boom" } }).slice(0, 2), ["boom", true]);
 });
 
 test("working: until the turn's end (idle) is the newest message", () => {
