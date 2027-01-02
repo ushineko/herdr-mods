@@ -527,6 +527,18 @@ export class TerminalsView {
     this.replaceHeader();
   }
 
+  // While the program takes the mouse (OpenCode, a TUI's prompts), a tap is a click
+  // for it: the terminal's input is marked inputmode "none", so iOS keeps its keyboard
+  // down (operator, iPhone: tapping a prompt's answer brought it up). ⌨ asks for it.
+  syncKeyboard(o) {
+    const ta = o.box.querySelector(".xterm-helper-textarea");
+    if (!ta) return;
+    const mouse = o.term.modes.mouseTrackingMode !== "none";
+    const want = mouse && !o.wantKeyboard ? "none" : "text";
+    if (ta.getAttribute("inputmode") !== want) ta.setAttribute("inputmode", want);
+    if (!mouse) o.wantKeyboard = false; // back in a shell: a tap brings it up again
+  }
+
   // A finger drag scrolls the terminal (operator, iPhone: there was no way to): its own
   // history in a shell; in a full-screen program, the wheel when it takes the mouse,
   // else ↑ and ↓. A tap without a drag still brings the keyboard up.
@@ -1075,6 +1087,9 @@ export class TerminalsView {
     const o = { id: null, address: t.address, term, fit, box, status, cols: t.cols || 80, rows: t.rows || 24, ctrl: false, queue: "", timer: null, mode: sizeMode(), native: null };
     this.open = o;
     this.showMode();
+    // A touch screen: whether a tap brings the keyboard up follows the program (it may
+    // take the mouse, then a tap is a click). Checked as output is parsed.
+    if (touch) { this.syncKeyboard(o); term.onWriteParsed(() => this.syncKeyboard(o)); }
     term.onData((d) => this.type(d));
     term.onBinary((d) => { if (o.id) call("term.keys", { id: o.id, base64: toBase64(Uint8Array.from(d, (c) => c.charCodeAt(0) & 255)) }).catch(() => {}); });
     try {
@@ -1231,6 +1246,21 @@ export class TerminalsView {
       ["↑", arrow("A"), "", true], ["↓", arrow("B"), "", true], ["←", arrow("D"), "", true], ["→", arrow("C"), "", true], ["^C", () => "\x03"],
     ];
     const send = (seq) => { const o = this.open; if (o?.id) { o.queue += seq(); this.type(""); } };
+    // ⌨: the on-screen keyboard up or away. A program that takes the mouse gets taps as
+    // clicks without it (syncKeyboard); this brings it up to type there.
+    const kb = el("button", "terms-key k-kb", "⌨");
+    kb.title = "Keyboard";
+    kb.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const o = this.open;
+      if (!o) return;
+      const ta = o.box.querySelector(".xterm-helper-textarea");
+      const up = document.activeElement === ta && ta?.getAttribute("inputmode") !== "none";
+      o.wantKeyboard = !up;
+      this.syncKeyboard(o);
+      if (o.wantKeyboard) o.term.focus(); else ta?.blur();
+    });
+    bar.append(kb);
     for (const [label, seq, cls, repeats] of keys) {
       const b = el("button", `terms-key ${cls ?? ""}`, label);
       let wait = null, every = null;
