@@ -65,6 +65,8 @@ export function groupTerminals(terminals) {
       title: t.title || "", cwd: t.foreground?.cwd || t.cwd || "",
       app: t.status?.app ?? null, status: t.status?.state ?? null,
       chat: Boolean(t.labels?.["chat.tab"]), cols: t.cols, rows: t.rows,
+      // The desktop's name for it as a nested tab (nested-tabs' rename), and its program.
+      tabTitle: t.labels?.["nt.title"] || null, program: t.foreground?.name || null,
       // The desktop's ids for its space and tab (050 D3: the page reports them as focus).
       spaceId: t.labels?.["herdr.space"] ?? null, tabId: t.labels?.["herdr.tab"] ?? null, machine,
     };

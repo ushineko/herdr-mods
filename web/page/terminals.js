@@ -8,7 +8,7 @@ import { FitAddon } from "/web/vendor/xterm/addon-fit.mjs";
 import { call, on, state, toBase64, fromBase64, homeBase } from "/web/shim/bridge.js";
 import { runtime, mount, unmount, redrawAll, withCurrent, schedule } from "/web/shim/runtime.js";
 import { layoutFor } from "/web/shim/touch.js";
-import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf } from "/web/shim/tabs.js";
+import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf, entryLabel } from "/web/shim/tabs.js";
 import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
 import { showPicture } from "/web/page/device-open.js";
 import { keyboardInUse } from "/web/shim/gpui-base.js";
@@ -230,7 +230,7 @@ export class TerminalsView {
   // A tab's nested tabs and other panes, in the header (iPad) or as a dropdown (iPhone).
   paneStrip(tab, open) {
     const isOpen = (x) => (x.address && x.address === open.address) || (x.pane && x.pane === this.current?.pane);
-    const label = (x) => x.paneName || (x.app ? (x.title || x.app) : x.title) || x.mod || x.address;
+    const label = entryLabel;
     if (this.root.dataset.layout === "phone") {
       const pick = el("select", "terms-tabpick terms-panepick");
       panesOf(tab).forEach((g, gi) => g.members.forEach((x, i) => pick.append(new Option(`${g.stack ? "↳ " : ""}${label(x)}`, `${gi}:${i}`))));

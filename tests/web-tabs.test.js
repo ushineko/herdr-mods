@@ -40,7 +40,7 @@ test("whereIs finds a terminal's space and tab", () => {
   assert.equal(whereIs(m, "nope"), null);
 });
 
-import { tabsFromApp, leadOf, panesOf } from "../web/shim/tabs.js";
+import { tabsFromApp, leadOf, panesOf, entryLabel } from "../web/shim/tabs.js";
 
 // The shape of herdr-app ls with ushineko spec 012 (2027-01-01), trimmed.
 const LS = { spaces: [
@@ -120,4 +120,20 @@ test("a chat pane in a space on another machine names that machine's agent", () 
   assert.deepEqual(mac.tabs[0].terminals.map((t) => t.address), ["mac-laptop/t5r"]);
   assert.equal(mac.tabs[0].terminals[0].chatPane, "mac-laptop/p1");
   assert.deepEqual(local.tabs[0].terminals.map((t) => t.address), ["t5r"]);
+});
+
+test("nested tabs are named as the desktop's strip names them", () => {
+  const facts = groupTerminals([
+    { address: "t3", state: "live", title: "", foreground: { name: "bash" }, labels: { where: "acme / 1" } },
+    { address: "t4", state: "live", title: "", foreground: { name: "bash" }, labels: { where: "acme / 1", "nt.title": "server" } },
+    { address: "t5", state: "live", title: "npm test", foreground: { name: "node" }, labels: { where: "acme / 1" } },
+  ]);
+  const ls = { spaces: [{ id: "sp", name: "acme", machine: null, tabs: [{ id: "tb", name: "1", settled: false, mods: [], terminals: [
+    { terminal: "t3", pane: "p", stack: { id: "s", index: 0, shown: true } },
+    { terminal: "t4", pane: "p4", stack: { id: "s", index: 1, shown: false } },
+    { terminal: "t5", pane: "p5", stack: { id: "s", index: 2, shown: false } },
+  ] }] }] };
+  const names = tabsFromApp(ls, facts)[0].tabs[0].terminals.map(entryLabel);
+  assert.deepEqual(names, ["bash", "server", "npm test"], "the program, a given name, the title");
+  assert.equal(entryLabel({ address: "t9", paneName: "logs", tabTitle: "api" }), "api", "a given name over the pane's");
 });

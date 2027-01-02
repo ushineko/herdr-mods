@@ -78,6 +78,9 @@ do_() { herdr-app "do" "$@" >/dev/null; }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 pane_of() { herdr-app ls | json "next(t['pane'] for s in d['spaces'] for tb in s['tabs'] for t in tb['terminals'] if t['terminal']=='$1')"; }
 tab_named() { herdr-app ls | json "next(t['id'] for s in d['spaces'] for t in s['tabs'] if t['name']=='$1')"; }
+# The chat of agent terminal $1: "<tab> <pane>". A nested tab of the pane on a fork
+# window, a tab of its own on the released app; props.terminal may carry the machine.
+chat_of() { herdr-app ls | json "next(' '.join((t['id'], m['pane'])) for s in d['spaces'] for t in s['tabs'] for m in t.get('mods') or [] if m['mod']=='ushi-naruse' and str((m.get('props') or {}).get('terminal','')).split('/')[-1]=='$1'.split('/')[-1])"; }
 shot() { sleep "${2:-3}"; herdr-app shot "$work/$1.png" >/dev/null; }
 
 # ---- made-up projects ------------------------------------------------------------
@@ -172,13 +175,18 @@ for f in settings.json keys.json seen.json update-notes.json; do [[ -f $real_hom
 [[ -d $real_home_app/themes ]] && cp -R "$real_home_app/themes" "$HERDR_APP_HOME/"
 [[ -f $real_home_app/layouts/terminals-dock.json ]] || die "no terminals-dock layout in $real_home_app"
 # Your layout without the usage strip and dock-follow (it starts a usage terminal
-# showing plan usage and spending), with the right dock shown.
-python3 - "$real_home_app/layouts/terminals-dock.json" "$HERDR_APP_HOME/layouts/terminals-dock.json" <<'EOF'
-import json, sys
+# showing plan usage and spending), and without blocks of mods that aren't this
+# repository's (your own, which the demo doesn't install), with the right dock shown.
+python3 - "$real_home_app/layouts/terminals-dock.json" "$HERDR_APP_HOME/layouts/terminals-dock.json" "$repo/mods" <<'EOF'
+import json, os, sys
 d = json.load(open(sys.argv[1]))
+ours = set(os.listdir(sys.argv[3]))
+def keep(c):
+    mod = (c.get("content") or {}).get("mod") if isinstance(c.get("content"), dict) else None
+    return c.get("id") not in ("usage-dock", "dock-follow") and (not mod or mod in ours)
 def walk(n):
     if isinstance(n, dict) and "children" in n:
-        n["children"] = [c for c in n["children"] if c.get("id") not in ("usage-dock", "dock-follow")]
+        n["children"] = [c for c in n["children"] if keep(c)]
         for c in n["children"]: walk(c)
     if isinstance(n, dict) and n.get("id") == "dock-right": n["hidden"] = False
     if isinstance(n, dict) and n.get("id") == "dock-bottom": n["hidden"] = True
@@ -226,6 +234,11 @@ do_ nested-tabs.prev '{}'; sleep 1; do_ nested-tabs.prev '{}'
 space=$(herdr-app ls | json "next(s['id'] for s in d['spaces'] if s['name']=='acme-api')")
 do_ tab.new "{\"space\":\"$space\",\"name\":\"README.md\",\"mod\":\"cria-file-preview\",\"props\":{\"file\":\"$demo/acme-api/README.md\"},\"focus\":false}"
 
+# The overview first: on a fork window the chat joins acme-api's pane as a nested tab
+# and is shown there from then on.
+say "taking the screenshots"
+do_ tab.select "{\"id\":\"$api_tab\"}"; shot overview
+
 if $have_claude; then
   say "starting a chat (a question about the demo code; nothing is edited)"
   do_ pane.focus "{\"pane\":\"$(pane_of "$base")\"}"
@@ -254,9 +267,11 @@ if $have_claude; then
 fi
 
 # ---- shots -----------------------------------------------------------------------
-say "taking the screenshots"
-do_ tab.select "{\"id\":\"$api_tab\"}"; shot overview
-if $have_claude; then do_ tab.select "{\"id\":\"$(tab_named 'Claude Code chat')\"}"; shot chat; fi
+if $have_claude; then
+  read -r chat_tab chat_pane < <(chat_of "$agent")
+  [[ -n $chat_pane ]] || die "no chat for $agent in the window"
+  do_ tab.select "{\"id\":\"$chat_tab\"}"; do_ pane.focus "{\"pane\":\"$chat_pane\"}"; shot chat
+fi
 do_ tab.select "{\"id\":\"$(tab_named README.md)\"}"; shot viewer
 # Recent expanded: the git panel's own setting, read when it starts.
 stop_app; sleep 1
