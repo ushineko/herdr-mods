@@ -15,6 +15,9 @@ const TAB_STRIP = "dock-tabs";
 
 const modOf = (n) => n?.mod ?? (n?.content && typeof n.content === "object" ? n.content.mod : null) ?? null;
 const kids = (n) => (Array.isArray(n?.children) ? n.children : []);
+// A block hidden in the layout ("hidden": true) isn't drawn on the desktop: nor here.
+// (A whole dock may be hidden on the desktop and still be the page's: found by kids.)
+const shown = (n) => kids(n).filter((c) => !c?.hidden);
 
 function find(n, id) {
   if (!n || typeof n !== "object") return null;
@@ -27,21 +30,21 @@ function find(n, id) {
 function mods(n) {
   const m = modOf(n);
   if (m) return m === TAB_STRIP ? [] : [m];
-  return kids(n).flatMap(mods);
+  return shown(n).flatMap(mods);
 }
 
 function panels(n) {
   if (!n) return [];
   if (modOf(n)) return mods(n).length ? [mods(n)] : [];
   if (n.type === "row") { const r = mods(n); return r.length ? [r] : []; }
-  return kids(n).flatMap((c) => (c.type === "row" ? [mods(c)].filter((r) => r.length) : panels(c)));
+  return shown(n).flatMap((c) => (c.type === "row" ? [mods(c)].filter((r) => r.length) : panels(c)));
 }
 
 function dock(node) {
   if (!node) return null;
   const stack = kids(node).find((c) => c.type === "stack");
   if (!stack) { const rows = panels(node); return rows.length ? { rows, tabs: [] } : null; }
-  const [first, ...rest] = kids(stack);
+  const [first, ...rest] = shown(stack);
   const rows = panels(first);
   const tabs = rest.flatMap(mods).filter((m) => !rows.flat().includes(m));
   return rows.length ? { rows, tabs } : null;

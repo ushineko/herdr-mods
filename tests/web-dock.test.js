@@ -61,3 +61,12 @@ test("a layout without a dock gets nav, git and hayami", () => {
   assert.deepEqual(d.bottom.rows, [["nav", "git"], ["hayami"]]);
   assert.deepEqual(dockFromLayout(null).column.tabs, []);
 });
+
+test("a block hidden in the layout is left out; a hidden dock is still read", () => {
+  const l = structuredClone(LAYOUT);
+  const walk = (n) => { if (n.content?.mod === "hayami") n.hidden = true; if (n.id === "dock-bottom") n.hidden = true; (n.children ?? []).forEach(walk); };
+  walk(l);
+  const d = dockFromLayout(l);
+  assert.deepEqual(d.column.rows, [["nav"], ["git"]]);
+  assert.deepEqual(d.bottom.rows, [["nav", "git"]]);
+});
