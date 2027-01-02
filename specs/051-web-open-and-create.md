@@ -2,7 +2,7 @@
 
 **Issue**: #92
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -86,7 +86,8 @@ it doesn't know is not established (R6 finds out).
 - R1 **`tab.new` and `agent.focus`** (D1), in Terminals and Chats.
 - R2 **Shim components** (D2): `Editor`, `EditorState`, `v_virtual_list`,
   `h_virtual_list`, `VirtualListScrollHandle`, `Scrollbar`.
-- R3 ~~**`/api/file`**~~ (dropped with D3).
+- R3 ~~**`/api/file`** for the viewer~~ (dropped with D3; the route came back for D6,
+  as a POST with the calls' checks, for a file opened on the device).
 - R4 **git's view, diff and edit** work from the dock: view and diff open the viewer
   in the main area; edit opens the editor in a terminal.
 - R5 **"+" for a new tab and New chat** (D4).
@@ -135,7 +136,10 @@ it doesn't know is not established (R6 finds out).
 - [x] The viewer's header fits a phone (D7): name, size and ⋯ on one row, the PDF's
       pager, Go to and zoom on the second; ⋯ leads with Edit in a new tab and Open
       in default app. (2027-01-01, Chromium at 390 px.)
-- [ ] The viewer at desktop width unchanged, in the running app (`herdr-app shot`).
+- [x] The viewer at desktop width unchanged, in the running app (`herdr-app shot`).
+      (2027-01-01, the fork's sandbox on linux-desktop with the installed build, 1400 px:
+      one header row, name, folder, size, the PDF's pager, Go to, zoom, Edit ↗, Open in
+      default app ↗ and ⋯, as before.)
 - [x] Unit tests pass on macOS, Linux and Windows. (2027-01-01, at 0be51f9: mac-laptop
       and linux-desktop 629 tests, 614 pass, 15 skipped, 0 fail; win-vm 629, 593 pass,
       0 fail.)
