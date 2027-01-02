@@ -162,7 +162,9 @@ for rollback). Both came back without errors. Through `tailscale serve`:
   clipboard. The page now recognises a shell script that pipes its argument into a
   clipboard tool (`copiedText`, tested against the chat's own script) and copies that
   text with the browser's clipboard. The chat's copies run in the tap's task
-  (`cx.spawn` is a microtask), which the browser's clipboard needs.
+  (`cx.spawn` is a microtask), which the browser's clipboard needs. On the operator's
+  iPad (2027-01-01): a response copied in a web chat pasted on the iPad (operator:
+  "copy works on the ipad too").
 - **A pasted screenshot came from the bridge's machine** too: the chat's paste runs a
   script that saves the clipboard's picture (`wl-paste … > "$1"`). The page's message
   box now keeps the picture the browser's paste event carries, and the shim answers
