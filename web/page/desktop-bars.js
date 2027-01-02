@@ -313,7 +313,10 @@ export class DesktopBars {
   // to that mod, as the desktop sends them, before the focused element sees the key.
   key(e) {
     if (!this.api || e.isComposing) return;
-    const k = { key: keyName(e), ctrl: e.ctrlKey, cmd: e.metaKey, alt: e.altKey, shift: e.shiftKey };
+    // With Option held, Apple keyboards type a character (Option+Space is a no-break
+    // space): the physical key names Tab and Space then.
+    const physical = e.altKey && (e.code === "Tab" || e.code === "Space") ? e.code.toLowerCase() : null;
+    const k = { key: physical ?? keyName(e), ctrl: e.ctrlKey, cmd: e.metaKey, alt: e.altKey, shift: e.shiftKey };
     let action = keyAction(this.api.keys, k), standIn = false;
     // Option+Tab, Option+Space: the Ctrl keys iPadOS keeps for itself (052).
     if (!action && ctrlStandIn(k)) { action = keyAction(this.api.keys, ctrlStandIn(k)); standIn = Boolean(action); }

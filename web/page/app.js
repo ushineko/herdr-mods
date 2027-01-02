@@ -84,7 +84,30 @@ async function show(name) {
   }
 }
 
+// ?keys in the address: the last key events as the page gets them, on screen (052: what
+// an iPad keyboard sends, for keys that don't work). Off unless asked for.
+function keyLog() {
+  if (!new URLSearchParams(location.search).has("keys")) return;
+  const box = document.createElement("div");
+  box.className = "key-log";
+  document.body.append(box);
+  const lines = [];
+  const note = (type) => (e) => {
+    const mods = ["ctrl", "alt", "shift", "meta"].filter((m) => e[`${m}Key`]).join("+");
+    const where = e.target?.className ? String(e.target.className).split(" ")[0] : e.target?.tagName;
+    lines.push(`${type} key=${JSON.stringify(e.key)} code=${e.code} ${mods} → ${where}${e.defaultPrevented ? " (taken)" : ""}`);
+    while (lines.length > 8) lines.shift();
+    box.textContent = lines.join("\n");
+  };
+  // Seen first (xterm stops its keys from going on), written down once the event is
+  // done, so whether a handler took it shows.
+  addEventListener("keydown", (e) => setTimeout(() => note("down")(e), 0), true);
+  addEventListener("keyup", (e) => setTimeout(() => note("up")(e), 0), true);
+  addEventListener("beforeinput", (e) => { lines.push(`input ${e.inputType} ${JSON.stringify(e.data)}`); while (lines.length > 8) lines.shift(); box.textContent = lines.join("\n"); });
+}
+
 async function start() {
+  keyLog();
   connect();
   status("connecting…");
   on("offline", () => status("offline: retrying", true));
