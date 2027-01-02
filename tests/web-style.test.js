@@ -58,3 +58,13 @@ test("methods that aren't style are null", () => {
     assert.equal(styleFor(name, []), null, name);
   }
 });
+
+test("the desktop bars' methods (052): one side's border and corners, cursors, spin", async () => {
+  const { styleFor } = await import("../web/shim/style.js");
+  assert.deepEqual(styleFor("border_t_1"), { borderTopWidth: "1px", borderTopStyle: "solid" });
+  assert.deepEqual(styleFor("rounded_t", [8]), { borderTopLeftRadius: "8px", borderTopRightRadius: "8px" });
+  assert.deepEqual(styleFor("rounded_b", [6]), { borderBottomLeftRadius: "6px", borderBottomRightRadius: "6px" });
+  assert.deepEqual(styleFor("content_start"), { alignContent: "flex-start" });
+  assert.deepEqual(styleFor("cursor_row_resize"), { cursor: "row-resize" });
+  assert.deepEqual(styleFor("spin", [900]), { animation: "herdr-spin 900ms linear infinite" });
+});

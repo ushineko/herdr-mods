@@ -91,6 +91,22 @@ const FIXED = {
   border_b_2: { borderBottomWidth: "2px", borderBottomStyle: "solid" },
   border_l_2: { borderLeftWidth: "2px", borderLeftStyle: "solid" },
   border_r_2: { borderRightWidth: "2px", borderRightStyle: "solid" },
+  border_t_1: { borderTopWidth: "1px", borderTopStyle: "solid" },
+  border_b_1: { borderBottomWidth: "1px", borderBottomStyle: "solid" },
+  border_l_1: { borderLeftWidth: "1px", borderLeftStyle: "solid" },
+  border_r_1: { borderRightWidth: "1px", borderRightStyle: "solid" },
+  content_start: { alignContent: "flex-start" },
+  content_center: { alignContent: "center" },
+  content_end: { alignContent: "flex-end" },
+  content_between: { alignContent: "space-between" },
+  cursor_grab: { cursor: "grab" },
+  cursor_grabbing: { cursor: "grabbing" },
+  cursor_move: { cursor: "move" },
+  cursor_not_allowed: { cursor: "not-allowed" },
+  cursor_row_resize: { cursor: "row-resize" },
+  cursor_col_resize: { cursor: "col-resize" },
+  cursor_ew_resize: { cursor: "ew-resize" },
+  cursor_ns_resize: { cursor: "ns-resize" },
   rounded_none: { borderRadius: 0 },
   rounded_sm: { borderRadius: "2px" },
   rounded_md: { borderRadius: "6px" },
@@ -118,6 +134,17 @@ export function styleFor(name, args = []) {
     case "font_weight": return { fontWeight: Number(a) };
     case "line_height": return { lineHeight: len(a) };
     case "rounded": return { borderRadius: len(a) };
+    // One side's or one corner's radius (052: the desktop's tabs and chips).
+    case "rounded_t": return { borderTopLeftRadius: len(a), borderTopRightRadius: len(a) };
+    case "rounded_b": return { borderBottomLeftRadius: len(a), borderBottomRightRadius: len(a) };
+    case "rounded_l": return { borderTopLeftRadius: len(a), borderBottomLeftRadius: len(a) };
+    case "rounded_r": return { borderTopRightRadius: len(a), borderBottomRightRadius: len(a) };
+    case "rounded_tl": return { borderTopLeftRadius: len(a) };
+    case "rounded_tr": return { borderTopRightRadius: len(a) };
+    case "rounded_bl": return { borderBottomLeftRadius: len(a) };
+    case "rounded_br": return { borderBottomRightRadius: len(a) };
+    // A turning glyph (spaces-bar's working spinner): one turn per `a` ms.
+    case "spin": return { animation: `herdr-spin ${Number(a) || 1000}ms linear infinite` };
     case "border": return { borderWidth: len(a), borderStyle: "solid" };
     case "opacity": return { opacity: Number(a) };
     case "flex_grow": return { flexGrow: a === undefined ? 1 : Number(a) };

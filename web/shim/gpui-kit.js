@@ -43,6 +43,8 @@ export class Node_ {
   on_key_down(fn) { this._handlers.key = fn; return this; }
   on_key_up(fn) { this._handlers.keyup = fn; return this; }
   on_modifiers_changed(fn) { this._handlers.mods = fn; return this; }
+  on_window_mouse_move(fn) { this._handlers.wmove = fn; return this; }
+  on_window_mouse_up(fn) { this._handlers.wup = fn; return this; }
   on_size_change(fn) { this._handlers.size = fn; return this; }
   on_hover(fn) { this._handlers.hover = fn; return this; }
   on_scroll_wheel(fn) { this._handlers.wheel = fn; return this; }
@@ -177,6 +179,17 @@ function wireEvents(dom, copy) {
     listen(dom, "mouseleave", (e) => dom.__h.hover && handle(copy, dom.__h.hover, e, false));
   }
   if (h.key) listen(dom, "keydown", (e) => dom.__h.key && handle(copy, dom.__h.key, e, { key: keyName(e), key_char: e.key.length === 1 ? e.key : null, modifiers: mods(e) }));
+  // The pointer anywhere on the page (052: terminals-bar-proc drags tabs with these):
+  // on the document while the element is on the page, dropped once it's gone.
+  for (const [key, type] of [["wmove", "pointermove"], ["wup", "pointerup"]]) {
+    if (!h[key] || dom.__on?.has(`window:${type}`)) continue;
+    (dom.__on ??= new Set()).add(`window:${type}`);
+    const fn = (e) => {
+      if (!dom.isConnected) { document.removeEventListener(type, fn, true); return; }
+      if (dom.__h[key]) handle(copy, dom.__h[key], e, { position: pos(e), button: "left", pressed_button: e.buttons & 1 ? "left" : null, modifiers: mods(e) });
+    };
+    document.addEventListener(type, fn, true);
+  }
   if (h.keyup) listen(dom, "keyup", (e) => dom.__h.keyup && handle(copy, dom.__h.keyup, e, { key: keyName(e), key_char: e.key.length === 1 ? e.key : null, modifiers: mods(e) }));
   // A modifier pressed or released (052: the Ctrl+Tab switcher switches on Ctrl's release).
   if (h.mods) {

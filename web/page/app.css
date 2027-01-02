@@ -239,3 +239,6 @@ body {
 .terms-single { display: inline-flex; }
 .terms-peers { gap: 6px; align-items: center; }
 .terms-panepick { max-width: 40%; }
+
+/* .spin(ms) (style.js): spaces-bar's working glyph turns, as on the desktop (052). */
+@keyframes herdr-spin { to { transform: rotate(360deg); } }

@@ -255,7 +255,9 @@ export class DesktopBars {
     if (name === "pane.focus" || name === "pane.show") {
       for (const { tab } of tabs) {
         const e = tab.terminals.find((x) => x.pane === args.pane || x.chatPane === args.pane);
-        if (e) { if (e.chatPane === args.pane) v.show(e, "chat"); else v.openEntry(e); return true; }
+        // A chat and its agent are one entry (051): its chat pane shows the chat, its
+        // own pane the agent's terminal.
+        if (e) { if (e.chatPane === args.pane) v.show(e, "chat"); else if (e.chatPane && e.address) v.show(e, "terminal"); else v.openEntry(e); return true; }
       }
       return false;
     }
