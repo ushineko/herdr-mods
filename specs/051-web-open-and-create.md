@@ -169,7 +169,9 @@ for rollback). Both came back without errors. Through `tailscale serve`:
   that script (`pastedImageFile`, tested against the chat's own) by writing the pasted
   picture to the path through the bridge, as PNG (a JPEG or HEIC is drawn again as
   one). Checked in Chromium with a JPEG pasted into a chat's message box: it attached
-  as a PNG; removed again, nothing sent.
+  as a PNG; removed again, nothing sent. On the operator's iPad (2027-01-01): a
+  screenshot with markup, copied from the screenshot editor and pasted into a web
+  chat, reached the agent (operator: "paste works on the ipad").
 
 - **`props()` after an await returned nothing.** In the desktop app each copy of a
   mod has its own module; in the page modules are shared between copies, so
