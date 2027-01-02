@@ -19,6 +19,7 @@ import * as host from "./bridge/host.js";
 import { DEFAULT_THEME } from "./bridge/theme.js";
 import { listTerminals, rawTerminals, asDesktop, Attachment } from "./bridge/terminals.js";
 import { dockFromLayout } from "./bridge/dock.js";
+import { findFaces, fontFaceCss } from "./bridge/fonts.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BODY = 16 * 1024 * 1024;
@@ -454,6 +455,36 @@ async function deviceFile(req, res) {
   }
 }
 
+// The desktop's terminal font for the page (052 D5): @font-face rules for its four
+// faces, and the files by number (never by path). Found once per family and session.
+const FONTS_FRESH_MS = 10 * 60_000;
+const fontCache = new Map(); // session name -> { family, faces, at }
+async function sessionFonts(s) {
+  const api = apiCache.get(s.name)?.value;
+  const family = String(api?.settings?.font ?? (await readJson(path.join(s.appHome, "settings.json"), {})).font ?? "");
+  const hit = fontCache.get(s.name);
+  if (hit && hit.family === family && Date.now() - hit.at < FONTS_FRESH_MS) return hit;
+  const faces = family ? await findFaces(family, (cmd, args) => host.run(cmd, args, { timeout: 10_000 })) : [];
+  const out = { family, faces, at: Date.now() };
+  fontCache.set(s.name, out);
+  return out;
+}
+async function fontCss(res, s) {
+  const { family, faces } = await sessionFonts(s);
+  const css = faces.length ? fontFaceCss(family, faces, (i) => `/desktop-font/${encodeURIComponent(s.name)}/${i}`) : "/* no desktop font found */";
+  res.writeHead(200, { ...HEADERS, "content-type": "text/css; charset=utf-8", "cache-control": "no-cache" });
+  res.end(css);
+}
+async function fontFile(res, s, i) {
+  const f = (await sessionFonts(s)).faces[i];
+  if (!f) return reply(res, 404, "not found");
+  const type = /\.otf$/i.test(f.file) ? "font/otf" : /\.woff2$/i.test(f.file) ? "font/woff2" : /\.woff$/i.test(f.file) ? "font/woff" : "font/ttf";
+  const body = await fsp.readFile(f.file);
+  // A day: the same file for the same family; the CSS itself is checked each load.
+  res.writeHead(200, { ...HEADERS, "content-type": type, "content-length": body.length, "cache-control": "max-age=86400" });
+  res.end(body);
+}
+
 // ---- files --------------------------------------------------------------------------
 
 const TYPES = {
@@ -541,6 +572,9 @@ const server = http.createServer(async (req, res) => {
       const f = at[2] === "mods" ? within(s.modsRoot, at[3], path.sep) : at[2] === "icons" ? iconFile(s.appHome, at[3], path.sep) : dataFile(s.appHome, at[3], path.sep);
       return await file(res, f);
     }
+    if (p === "/desktop-fonts.css") return await fontCss(res, SESSIONS.get(url.searchParams.get("session")) ?? DEFAULT);
+    const df = /^\/desktop-font\/([a-z0-9][a-z0-9_-]*)\/(\d{1,2})$/.exec(p);
+    if (df) { const s = SESSIONS.get(df[1]); return s ? await fontFile(res, s, Number(df[2])) : reply(res, 404, "not found"); }
     if (p === "/manifest.webmanifest") return await file(res, path.join(HERE, "page", "manifest.webmanifest"));
     return reply(res, 404, "not found");
   } catch (e) {

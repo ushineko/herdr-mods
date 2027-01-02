@@ -13,6 +13,15 @@ const CHATS = "chats"; // spec 049: the agents only, each opening as a chat
 const $ = (id) => document.getElementById(id);
 const status = (text, offline = false) => { $("status").textContent = text; $("status").classList.toggle("offline", offline); };
 
+// The desktop's terminal font, served by the bridge for this session (052 D5): its
+// @font-face rules, which the browser fetches only for the faces it draws.
+function desktopFonts() {
+  let link = document.getElementById("desktop-fonts");
+  if (!link) { link = document.createElement("link"); link.id = "desktop-fonts"; link.rel = "stylesheet"; document.head.append(link); }
+  const href = `/desktop-fonts.css?session=${encodeURIComponent(state.session)}`;
+  if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+}
+
 // The desktop's theme when the page has the window's state (052 D5), else the bridge's.
 function applyTheme() {
   const theme = windowState()?.theme ?? state.theme;
@@ -79,7 +88,7 @@ async function start() {
   connect();
   status("connecting…");
   on("offline", () => status("offline: retrying", true));
-  on("snapshot", (m) => { status(""); applyTheme(); fillMachines(); fillSessions(); redrawAll(); checkVersion(m.version); });
+  on("snapshot", (m) => { status(""); desktopFonts(); applyTheme(); fillMachines(); fillSessions(); redrawAll(); checkVersion(m.version); });
   on("version", (m) => checkVersion(m.version));
   on("shared", () => redrawAll());
   on("machines", () => fillMachines());

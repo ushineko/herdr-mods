@@ -996,6 +996,16 @@ export class TerminalsView {
     this.pane.replaceChildren(head, box, status);
     if (touch) this.pane.append(this.keyBar());
     await iconsReady;
+    // The desktop's terminal font (052), served by the bridge: loaded before xterm
+    // measures its cells, regular and bold (a few seconds at most on a first visit).
+    const fam = settings()?.font;
+    if (fam && document.fonts) {
+      const f = `"${String(fam).replace(/"/g, "")}"`;
+      await Promise.race([
+        Promise.all([document.fonts.load(`${baseFont()}px ${f}`, "a\ue0b0"), document.fonts.load(`bold ${baseFont()}px ${f}`, "a")]).catch(() => {}),
+        new Promise((r) => setTimeout(r, 4000)),
+      ]);
+    }
     if (this.current?.t !== t) return;
 
     const term = new Terminal({
