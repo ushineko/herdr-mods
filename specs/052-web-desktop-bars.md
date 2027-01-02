@@ -79,21 +79,56 @@ button on a phone) have no desktop counterpart and stay.
 
 ## Acceptance criteria
 
-- [ ] With the fork build, the page's top rows are spaces-bar and terminals-bar-proc,
+- [x] With the fork build, the page's top rows are spaces-bar and terminals-bar-proc,
       and the dock's strip is dock-tabs, at iPad widths; a screenshot beside the
       desktop's at the same size shows the same chips, icons, glyphs and colours.
-- [ ] Clicking a space or a tab in them switches the page; the desktop window stays on
-      its tab (`herdr-app status` before and after).
-- [ ] A tab's × asks, then closes the desktop's tab (checked on a throwaway tab).
+      (2027-01-01, Chromium at 1080×1422 beside linux-desktop's default window on the
+      fork build 8f53f2c: numbered space chips with status glyphs, machine groups in
+      their colours, program icons and × on the tabs, the window's buttons, the dock's
+      tabs with icons, + and hide.)
+- [x] Clicking a space or a tab in them switches the page; the desktop window stays on
+      its tab (`herdr-app status` before and after). (The switcher, the finder and the
+      tab strip's + and × all go through `space.select`/`tab.select`; the default
+      window showed the same space and tab before and after each.)
+- [x] A tab's × asks, then closes the desktop's tab (checked on a throwaway tab).
+      (The strip's + made tab 8 with a shell; its × asked, closed it in the window, the
+      shell ended, and the page moved to the space's first tab.)
 - [ ] Ctrl+Tab opens the switcher; releasing Ctrl switches the page. Ctrl+Space opens
       the finder; Enter switches. In Chromium, and on the iPad with a keyboard (or
-      recorded as what iPadOS keeps for itself).
-- [ ] A row from the other window switches the page to that session and opens the tab.
-- [ ] The page's colours and chat and terminal sizes are the desktop's.
+      recorded as what iPadOS keeps for itself). (Chromium, 2027-01-01: Ctrl+Tab, Tab
+      again, Ctrl released switched to the selected row; Ctrl+Space, "hotaru corsair",
+      Enter switched to that chat. The iPad is still to try.)
+- [x] A row from the other window switches the page to that session and opens the tab.
+      (The finder's "Merging master into nightly · Work window" switched the page to
+      Work with that chat open; the work window kept showing its own tab.)
+- [x] The page's colours and chat and terminal sizes are the desktop's. (theme() and
+      settings() from the window: the chat at 15 as the desktop's, the terminal's
+      default 15, Cmd 0 back to it.)
 - [ ] Without the app running for a session, the page shows its own bars as before.
-- [ ] A phone keeps its dropdowns.
+- [x] A phone keeps its dropdowns. (390×844: the page's dropdown, no top bars.)
 - [ ] Unit tests for the pure parts (the view overlaid on the state, the command
       table, the key routing) pass on macOS, Linux and Windows.
+
+## Found while building (2027-01-01)
+
+- **The desktop's main area gives each pane a header drawn by `nested-tabs`** (the
+  layout's `pane.header`, 30 px, in a rounded frame): the nested tabs and, folded into
+  it, the chat's own controls. It also runs the window's housekeeping every 2 s
+  (`Chat.sweep`: it ends agents whose chat pane closed, rewrites labels, settles and
+  renames tabs), which a copy in the page must not do. So the page doesn't run it (yet:
+  the operator decides): its own header stays, and the page answers
+  `nested-tabs.folded` with none, so the chat draws its own toolbar.
+- **The desktop's colours can be translucent** (`background` `#131619bf`, `canvas`
+  clear: its window shows the wallpaper through them). Over the page's white they
+  came out grey; the page's root now has the theme's `chrome` under them.
+- **Key commands got lost**: after an `await`, the shim finds a copy from the call
+  stack, and picked the switcher's dialog (another copy of spaces-bar, since closed)
+  for the bar's next `nextCommand()`. Commands now wait per mod, and every copy that
+  waits gets each one, as on the desktop.
+- **spaces-bar's `showInWindow` would drive the other desktop window** (`herdr-app
+  do` in its home, and a KDE raise on linux-desktop's screen). The shim catches it
+  (`desktopDrive`, tested against spaces-bar's own script) and switches the page; a
+  mod's bare `herdr-app do` is refused (dock-tabs' `layout.set` fallback).
 
 ## Test strategy
 
