@@ -543,8 +543,8 @@ export class TerminalsView {
   // history in a shell; in a full-screen program, the wheel when it takes the mouse,
   // else ↑ and ↓. A tap without a drag still brings the keyboard up.
   touchScroll(box) {
-    let y = null, acc = 0;
-    box.addEventListener("touchstart", (e) => { y = e.touches.length === 1 ? e.touches[0].clientY : null; acc = 0; }, { passive: true, capture: true });
+    let y = null, acc = 0, y0 = null, dragged = false;
+    box.addEventListener("touchstart", (e) => { y = y0 = e.touches.length === 1 ? e.touches[0].clientY : null; acc = 0; dragged = false; }, { passive: true, capture: true });
     box.addEventListener("touchmove", (e) => {
       const o = this.open;
       if (y === null || !o) return;
@@ -552,13 +552,37 @@ export class TerminalsView {
       acc += y - now;
       y = now;
       const row = box.querySelector(".xterm-rows > div")?.offsetHeight || 16;
+      if (Math.abs(now - y0) > 8) dragged = true;
       const n = Math.trunc(acc / row);
       if (!n) return;
       acc -= n * row;
       e.preventDefault();
       this.scrollTerm(o, n);
     }, { passive: false, capture: true });
-    box.addEventListener("touchend", () => { y = null; }, { passive: true, capture: true });
+    box.addEventListener("touchend", (e) => {
+      if (!dragged && y0 !== null && this.open) this.tapAt(this.open, e.changedTouches[0]?.clientY ?? y0);
+      y = null;
+    }, { passive: true, capture: true });
+  }
+
+  // A tap in a program that takes the mouse: on the cursor's row (give or take one),
+  // where a program's input box puts it, the keyboard comes up, as for a text field;
+  // elsewhere it's a click only, and the keyboard goes away (operator, OpenCode: its
+  // input needs the keyboard, its answers don't).
+  tapAt(o, clientY) {
+    const t = o.term;
+    if (t.modes.mouseTrackingMode === "none") return;
+    const screen = o.box.querySelector(".xterm-screen")?.getBoundingClientRect();
+    if (!screen || !t.rows) return;
+    const row = Math.floor(((clientY - screen.top) / screen.height) * t.rows);
+    const onCursor = Math.abs(row - t.buffer.active.cursorY) <= 1;
+    if (onCursor === Boolean(o.wantKeyboard)) return;
+    o.wantKeyboard = onCursor;
+    this.syncKeyboard(o);
+    const ta = o.box.querySelector(".xterm-helper-textarea");
+    // Focused again from here: xterm may have focused it in this tap while it said "none",
+    // and iOS brings its keyboard up only on a new focus.
+    if (onCursor) { ta?.blur(); t.focus(); } else ta?.blur();
   }
 
   // n rows: positive toward the newest (a finger moving up), as on a phone.

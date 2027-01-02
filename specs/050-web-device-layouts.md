@@ -197,6 +197,9 @@ found:
   key bar, brings it up or puts it away. Checked in Chromium: `text` in a shell, `none`
   with mouse reporting on, `text` after ⌨, a press and release sent as a click
   (`ESC[<0;11;3M`, `m`).
+  Then (operator: "too tight", OpenCode's own input got no keyboard): a tap on the
+  cursor's row, give or take one (where a program's input box puts it), brings the
+  keyboard up; a tap elsewhere is a click only and puts it away.
 - Confirmed on the iPhone (operator, 2027-01-01): the page stays on screen with the
   keyboard up.
 
