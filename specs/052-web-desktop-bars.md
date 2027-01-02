@@ -97,7 +97,8 @@ button on a phone) have no desktop counterpart and stay.
       the finder; Enter switches. In Chromium, and on the iPad with a keyboard (or
       recorded as what iPadOS keeps for itself). (Chromium, 2027-01-01: Ctrl+Tab, Tab
       again, Ctrl released switched to the selected row; Ctrl+Space, "hotaru corsair",
-      Enter switched to that chat. The iPad is still to try.)
+      Enter switched to that chat. On the iPad they don't reach the page (operator):
+      Option+Tab and Option+Space stand in (D8), and the iPad is still to try with those.)
 - [x] A row from the other window switches the page to that session and opens the tab.
       (The finder's "Merging master into nightly · Work window" switched the page to
       Work with that chat open; the work window kept showing its own tab.)
@@ -141,6 +142,27 @@ button on a phone) have no desktop counterpart and stay.
   do` in its home, and a KDE raise on linux-desktop's screen). The shim catches it
   (`desktopDrive`, tested against spaces-bar's own script) and switches the page; a
   mod's bare `herdr-app do` is refused (dock-tabs' `layout.set` fallback).
+
+- **The terminal's icons overlapped their neighbours on the iPad** (operator,
+  screenshot): the device hasn't the desktop's terminal font, so text came from the
+  system's monospace and the Nerd Font icons from the vendored symbols font, with
+  other proportions. D7 (operator, 2027-01-01: serve the desktop's font): the bridge
+  finds the faces of `settings().font_family` on its machine (fontconfig on Linux, the
+  font folders by file name on macOS and Windows; `web/bridge/fonts.js`), serves
+  `@font-face` rules for regular, bold, italic and bold italic
+  (`/desktop-fonts.css`) and the files by number (`/desktop-font/<session>/<n>`, never
+  a path), and the page waits for the font before a terminal measures its cells.
+  Checked in Chromium: the prompt's icons sat in their cells and its powerline
+  separators joined. (`settings()` names the font `font_family`, settings.json
+  `font`: both are read.)
+- **Ctrl+Tab and Ctrl+Space don't reach the page on the iPad** (operator): iPadOS
+  keeps Ctrl+Space for switching input sources. D8 (operator, 2027-01-01): in the page
+  Option+Tab, Option+Shift+Tab and Option+Space stand in for them (`ctrlStandIn`);
+  while the switcher was opened with Option, Option counts as its Ctrl, so releasing it
+  switches. Two buttons in the page's bar, Recent tabs and Find, open the same dialogs
+  by touch; on a phone a spaces-bar copy kept out of sight answers them. Checked in
+  Chromium: Option+Tab, Tab, Option released switched to the selected row; Option+Space
+  opened the finder; on a phone the Find button opened it, fitted to the screen.
 
 ## Test strategy
 
