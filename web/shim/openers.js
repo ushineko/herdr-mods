@@ -73,6 +73,23 @@ export function pastedImageFile(command, args = []) {
   if (!SHELLS.test(base(command)) || String(args[0]) !== "-c" || args.length < 3) return null;
   const script = String(args[1]);
   if (!/\bwl-paste\b|«class PNGf»|\bxclip\b[^\n]*-o\b/.test(script) || !/>\s*"\$1"|POSIX file \\?"\$1/.test(script)) return null;
+  if (SETS_PICTURE.test(script)) return null; // a picture put on the clipboard, not read off it
+  const file = String(args.at(-1));
+  return absolute(file) ? file : null;
+}
+
+// A script putting the picture "$1" on the clipboard (lib/clipboard.js pictureOut):
+// osascript's "set the clipboard", wl-copy with an image type, xclip -i.
+const SETS_PICTURE = /set the clipboard to \(read \(POSIX file|\bwl-copy --type image\/|\bxclip\b[^\n]*-t image\/\S+ -i\b/;
+
+/**
+ * The picture file a command puts on the desktop's clipboard, or null (clips' Copy of a
+ * picture, spec 053): from the page it would land on the bridge's machine; the page
+ * puts it on the device's clipboard instead.
+ */
+export function copiedPictureFile(command, args = []) {
+  if (!SHELLS.test(base(command)) || String(args[0]) !== "-c" || args.length < 3) return null;
+  if (!SETS_PICTURE.test(String(args[1]))) return null;
   const file = String(args.at(-1));
   return absolute(file) ? file : null;
 }

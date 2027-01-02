@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "clips: a shared clipboard between devices (spec 053)",
+  "dock": { "title": "Clips", "icon": "icon" },
+  "lib": ["clips.js", "clipboard.js", "powershell.js"]
+}

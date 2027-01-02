@@ -5,10 +5,10 @@
 // on the machine picked in the page, which is what a mod that follows the shown
 // space reads.
 
-import { call, state, on } from "./bridge.js";
+import { call, state, on, fetchFile } from "./bridge.js";
 import { runtime, ignored, mount, unmount, currentCopy, redrawAll } from "./runtime.js";
 import { withView, desktopDrive } from "./window-state.js";
-import { opensOnDesktop, openedFile, copiedText, pastedImageFile } from "./openers.js";
+import { opensOnDesktop, openedFile, copiedText, pastedImageFile, copiedPictureFile } from "./openers.js";
 import { writeFile } from "./fs.js";
 
 const never = () => new Promise(() => {});
@@ -56,6 +56,22 @@ export function exec(command, args = [], options = {}) {
     ignored("herdr-app do from a mod (the page asks the desktop itself)");
     return Promise.resolve({ code: 1, stdout: "", stderr: "the web host doesn't drive the desktop's windows" });
   }
+  // A picture put on the clipboard (clips' Copy, 053): this device's clipboard, as PNG.
+  // The write starts now, inside the tap, with the picture to come (Safari's rule).
+  const pictureOut = options?.on ? null : copiedPictureFile(command, args);
+  if (pictureOut) {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") return Promise.resolve({ code: 3, stdout: "", stderr: "this browser can't copy pictures" });
+    const png = fetchFile(pictureOut).then(async (bytes) => {
+      const blob = new Blob([bytes]);
+      if (/\.png$/i.test(pictureOut)) return new Blob([bytes], { type: "image/png" });
+      const bitmap = await createImageBitmap(blob);
+      const canvas = Object.assign(document.createElement("canvas"), { width: bitmap.width, height: bitmap.height });
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      return new Promise((r) => canvas.toBlob(r, "image/png"));
+    });
+    return navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).then(() => ({ code: 0, stdout: "", stderr: "" }),
+      (e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+  }
   const pasteTo = options?.on ? null : pastedImageFile(command, args);
   if (pasteTo) return savePasted(pasteTo).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
   // The desktop's clipboard tools copy on the bridge's machine: this device's instead.
@@ -93,7 +109,34 @@ export const readTextFile = (path, options = {}) => call("readTextFile", { path,
 export const writeTextFile = (path, text, expected) => call("writeTextFile", { path, text, expected });
 export const knownAgents = async () => [];
 export const pickFolder = async () => { ignored("pickFolder"); return null; };
-export const pickFiles = async () => { ignored("pickFiles"); return null; };
+// The device's file picker (053: clips; on iOS the photo library, the camera, Files):
+// the files go up to the bridge's machine, under the app home's data/herdr-web/uploads,
+// and their paths there come back, as the desktop's picker gives paths. Called from a
+// tap, as a file picker must be. 12 MB a file at most (a call's body is 16 MB).
+const MAX_UPLOAD = 12 * 1024 * 1024;
+export function pickFiles(options = {}) {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement("input"), { type: "file", multiple: options?.multiple !== false });
+    input.style.display = "none";
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; input.remove(); resolve(v); } };
+    input.addEventListener("cancel", () => finish([]));
+    input.addEventListener("change", async () => {
+      const dir = `${state.appHome}/data/herdr-web/uploads`;
+      await call("fs.mkdir", { path: dir, recursive: true }).catch(() => {});
+      const paths = [];
+      for (const f of input.files ?? []) {
+        if (f.size > MAX_UPLOAD) { notify({ title: "Too large to send", body: `${f.name} is over 12 MB.` }); continue; }
+        const name = `${Date.now().toString(36)}-${f.name.replace(/[\\/:*?"<>|]/g, "_")}`;
+        await writeFile(`${dir}/${name}`, new Uint8Array(await f.arrayBuffer()));
+        paths.push(`${dir}/${name}`);
+      }
+      finish(paths);
+    });
+    document.body.append(input);
+    input.click();
+  });
+}
 export const playSound = () => null;
 
 // A folder's next change, on the bridge's machine. A failed watch rejects, as the
