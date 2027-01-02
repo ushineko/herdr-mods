@@ -12,7 +12,7 @@ import { tabsModel, tabsFromApp, whereIs, leadOf, panesOf } from "/web/shim/tabs
 import { focusChanged, setRunHandler } from "/web/shim/herdr.js";
 import { showPicture } from "/web/page/device-open.js";
 import { DesktopBars } from "/web/page/desktop-bars.js";
-import { setLayout as setLayoutTree, settings, theme } from "/web/shim/herdr.js";
+import { setLayout as setLayoutTree, settings, theme, setPageShared } from "/web/shim/herdr.js";
 
 // The chat mod (spec 049): an agent terminal opens as a chat, from the installed copy.
 const CHAT_MOD = "ushi-naruse";
@@ -515,6 +515,7 @@ export class TerminalsView {
   barsChanged() {
     this.renderTabs();
     this.buildDock();
+    this.replaceHeader();
   }
 
   // The space the page shows (for + and the bars' next/prev).
@@ -644,6 +645,9 @@ export class TerminalsView {
   // its agent (as a chat) or its first terminal.
   renderTabs() {
     const bar = this.tabsBar;
+    // No nested-tabs header drawn here: no chat folds its header into one (052).
+    const folded = this.bars?.paneHeaderOn(this.root.dataset.layout) ? undefined : [];
+    if (JSON.stringify(folded) !== JSON.stringify(this.foldedOverride)) { this.foldedOverride = folded; setPageShared("nested-tabs.folded", folded); }
     // The desktop's spaces-bar and terminals-bar-proc when the page has the window's
     // state, on an iPad or wider (052 D1); a phone keeps its dropdowns.
     if (this.bars?.active && this.root.dataset.layout !== "phone") { this.bars.placeTop(bar); return; }
@@ -683,12 +687,16 @@ export class TerminalsView {
   header(t, mode) {
     const head = el("div", "terms-head");
     const layout = this.root.dataset.layout;
-    const list = el("button", "terms-btn terms-listbtn", layout === "phone" ? "‹" : "☰");
-    list.title = "Terminals";
-    list.addEventListener("click", () => {
-      if (this.root.dataset.layout === "phone") { this.closeAll(); this.current = null; sessionStorage.removeItem(OPEN_KEY); this.root.classList.remove("showing"); this.refresh(); }
-      else this.setDrawer(!this.root.classList.contains("drawer"));
-    });
+    const list = this.listButton();
+    // The desktop's pane header (nested-tabs: the nested tabs, a chat's controls folded
+    // in) when the page has the window's state, on an iPad or wider (052); the page's
+    // list button stays before it.
+    const deskHead = this.bars?.paneHeaderOn(layout) ? this.bars.paneHeader(mode === "chat" && t.chatPane ? t.chatPane : t.pane) : null;
+    if (deskHead) {
+      head.classList.add("desk");
+      head.append(list, deskHead);
+      return head;
+    }
     const title = el("span", "terms-title", t.title || t.tab || t.address);
     head.append(list);
     const where = whereIs(this.model, t.address);
@@ -727,6 +735,18 @@ export class TerminalsView {
       head.append(dock);
     }
     return head;
+  }
+
+  // ☰ (‹ on a phone): the list, as a drawer on an iPad, the first screen on a phone.
+  listButton() {
+    const layout = this.root.dataset.layout;
+    const list = el("button", "terms-btn terms-listbtn", layout === "phone" ? "‹" : "☰");
+    list.title = "Terminals";
+    list.addEventListener("click", () => {
+      if (this.root.dataset.layout === "phone") { this.closeAll(); this.current = null; sessionStorage.removeItem(OPEN_KEY); this.root.classList.remove("showing"); this.refresh(); }
+      else this.setDrawer(!this.root.classList.contains("drawer"));
+    });
+    return list;
   }
 
   // A tab's entry: a mod pane opens the mod with its props; a terminal shows (as its chat
@@ -829,6 +849,13 @@ export class TerminalsView {
 
   modHeader(title, pane = null) {
     const head = el("div", "terms-head");
+    // A mod tab of the window (a viewer) gets the desktop's pane header too (052).
+    const deskHead = pane && this.bars?.paneHeaderOn(this.root.dataset.layout) ? this.bars.paneHeader(pane) : null;
+    if (deskHead) {
+      head.classList.add("desk");
+      head.append(this.listButton(), deskHead);
+      return head;
+    }
     head.append(el("span", "terms-title", title));
     // A mod tab of the window (a viewer): its tab's other panes and nested tabs.
     const where = pane ? whereIs(this.model, null, pane) : null;

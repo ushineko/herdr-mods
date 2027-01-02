@@ -65,6 +65,12 @@ test("what a command means in the page", () => {
   assert.equal(commandKind("tab.rename", {}), "name");
   assert.equal(commandKind("tab.rename", { name: "x" }), "desktop");
   for (const c of ["layout.set", "app.palette", "app.quit", "window.close"]) assert.equal(commandKind(c, {}), "ignore", c);
+  // nested-tabs' (052): the stack's members and the desktop's panes.
+  assert.equal(commandKind("terminal.show", { terminal: "t1" }), "view");
+  for (const c of ["pane.split", "pane.move_in_stack", "pane.unstack", "terminal.keep"]) assert.equal(commandKind(c, {}), "desktop", c);
+  assert.equal(commandKind("pane.close", { pane: "p1" }), "confirm");
+  assert.equal(commandKind("pane.rename", {}), "name");
+  for (const c of ["pane.zoom", "pane.font", "pane.resize", "tab.settle", "tab.unsettle"]) assert.equal(commandKind(c, {}), "ignore", c);
 });
 
 test("the desktop's bindings: a single keystroke names its action", () => {

@@ -293,8 +293,9 @@ function appApi(session) {
 
 // What the page asks the desktop to do (051 D4, 052 D4). Those that can move the window
 // get focus: false, so it stays where it was; the others change tabs without moving it.
-const APP_COMMANDS = new Set(["space.new", "tab.new", "pane.stack", "tab.close", "tab.move", "tab.rename", "space.rename"]);
-const TAKES_FOCUS = new Set(["space.new", "tab.new", "pane.stack"]);
+const APP_COMMANDS = new Set(["space.new", "tab.new", "pane.stack", "tab.close", "tab.move", "tab.rename", "space.rename",
+  "pane.split", "pane.move_in_stack", "pane.unstack", "terminal.keep", "pane.close", "pane.rename"]);
+const TAKES_FOCUS = new Set(["space.new", "tab.new", "pane.stack", "terminal.keep"]);
 async function appDo(c, command, args) {
   if (!APP_COMMANDS.has(command)) throw new Error(`the page doesn't run ${command}`);
   const r = await host.run(host.appProgram(), ["do", command, JSON.stringify(TAKES_FOCUS.has(command) ? { ...(args ?? {}), focus: false } : (args ?? {}))],

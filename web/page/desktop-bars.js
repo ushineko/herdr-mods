@@ -61,6 +61,7 @@ export class DesktopBars {
     setWindowSwitcher(null);
     for (const c of this.copies.values()) unmount(c);
     this.copies.clear();
+    this.head = null;
     setWindowState(null);
   }
 
@@ -138,6 +139,33 @@ export class DesktopBars {
     box.replaceChildren();
   }
 
+  /** The layout's pane header mod for the main area (nested-tabs) and its height, or null. */
+  paneHeaderSpec() {
+    const main = findBlock(this.api?.layout, (n) => n.id === "main" && n.content?.pane?.header?.content?.mod);
+    const h = main?.content?.pane?.header;
+    return h ? { mod: h.content.mod, height: h.height ?? 30 } : null;
+  }
+
+  /** Whether the page draws the desktop's pane header (iPad and wider, with the state). */
+  paneHeaderOn(layout) { return this.active && layout !== "phone" && Boolean(this.paneHeaderSpec()); }
+
+  /**
+   * The pane header for `pane`, as the desktop layout gives each pane one (nested-tabs,
+   * props { pane }): one copy, kept while the page shows the same pane, so a header
+   * rebuilt around it doesn't start it again.
+   */
+  paneHeader(pane) {
+    const spec = this.paneHeaderSpec();
+    if (!pane || !spec) return null;
+    if (this.head?.pane === pane && this.head.mod === spec.mod) return this.head.slot;
+    if (this.head) this.unmountFrom(this.head.slot);
+    const slot = el("div", "desk-bar desk-pane-head");
+    slot.style.height = `${spec.height}px`;
+    this.mountInto(slot, spec.mod, { pane });
+    this.head = { pane, mod: spec.mod, slot };
+    return slot;
+  }
+
   /** dock-tabs for a dock ("dock-right", "dock-bottom"), with the layout's props. */
   dockStrip(dock) {
     const block = findBlock(this.api?.layout, (n) => n.type === "block" && n.content?.mod === "dock-tabs" && n.content?.props?.dock === dock);
@@ -180,9 +208,9 @@ export class DesktopBars {
     const v = this.view;
     if (kind === "view") return this.select(name, args);
     if (kind === "dock") return v.dockCommand(name, args);
-    if (kind === "confirm") { this.closeTab(args.id); return true; }
+    if (kind === "confirm") { if (name === "pane.close") this.closePane(args.pane); else this.closeTab(args.id); return true; }
     if (kind === "name") {
-      const label = name === "tab.rename" ? "Rename tab" : "Rename space";
+      const label = name === "tab.rename" ? "Rename tab" : name === "pane.rename" ? "Name this nested tab" : "Rename space";
       const to = prompt(label, "");
       if (to) this.desktop(name, { ...args, name: to });
       return true;
@@ -217,6 +245,13 @@ export class DesktopBars {
       const want = this.lastTab.get(sp.id) ?? windowState()?.spaces.find((x) => x.id === sp.id)?.tabs.find((t) => t.active)?.id;
       return openTab({ sp, tab: sp.tabs.find((t) => t.id === want) ?? sp.tabs[0] });
     }
+    // A terminal shown in the pane for now (nested-tabs' strip): the page shows it.
+    if (name === "terminal.show") {
+      if (!args.terminal) return true;
+      const e = tabs.flatMap(({ tab }) => tab.terminals).find((x) => x.address === args.terminal);
+      if (e) v.show(e, "terminal");
+      return Boolean(e);
+    }
     if (name === "pane.focus" || name === "pane.show") {
       for (const { tab } of tabs) {
         const e = tab.terminals.find((x) => x.pane === args.pane || x.chatPane === args.pane);
@@ -250,6 +285,20 @@ export class DesktopBars {
     const showing = this.view.current && whereIs(this.view.model, this.view.current.t.address)?.tab.id === id;
     await this.desktop("tab.close", { id, confirmed: true });
     if (showing) this.view.openAfterClose();
+  }
+
+  // A nested tab's ×: asked here, then closed on the desktop; the page shows the tab's
+  // next member, or the tab's lead.
+  async closePane(pane) {
+    const v = this.view;
+    const id = pane ?? v.current?.pane ?? v.current?.t.pane;
+    if (!id) return;
+    const e = v.model.flatMap((sp) => sp.tabs).flatMap((t) => t.terminals).find((x) => x.pane === id || x.chatPane === id);
+    if (!confirm(`Close "${e?.paneName || e?.title || "this nested tab"}"?${e?.address && e.pane === id ? " Its terminal ends." : ""}`)) return;
+    const where = e && whereIs(v.model, e.address, e.pane);
+    await this.desktop("pane.close", { pane: id });
+    const tab = where && v.model.flatMap((sp) => sp.tabs).find((t) => t.id === where.tab.id);
+    if (tab) v.openEntry(leadOf(tab)); else v.openAfterClose();
   }
 
   // ---- keys (R5) ---------------------------------------------------------------------

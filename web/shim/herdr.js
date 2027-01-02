@@ -231,8 +231,10 @@ export const readTerminal = (address, options = {}) => call("hc", { args: ["read
 
 // ---- the window ------------------------------------------------------------------------
 
+// `web`: this is herdr-mods' web host (052), so a mod can leave the desktop window's
+// housekeeping to the window (nested-tabs does). The desktop's window() has no such key.
 export const window = () => ({
-  platform: state.platform, titlebar: "system", buttons: false, maximized: true, fullscreen: true,
+  web: true, platform: state.platform, titlebar: "system", buttons: false, maximized: true, fullscreen: true,
   simple_fullscreen: false, active: document.hasFocus(), visible: document.visibilityState === "visible",
 });
 // Layout commands are the desktop's; the page answers the few that open things
@@ -295,10 +297,11 @@ export const sendFeedback = async () => null;
 
 export const props = () => currentCopy()?.props ?? {};
 const keyOf = (key) => (typeof key === "string" ? key : JSON.stringify(key));
-// Values the page answers for itself: no nested-tabs pane header runs in the page
-// (its housekeeping is the desktop window's), so no chat's header is folded into one,
-// whatever the desktop's shared.json says (052).
-const PAGE_SHARED = { "nested-tabs.folded": [] };
+// Values the page answers for itself (052): while no nested-tabs pane header runs in
+// the page (a phone, or without the window's state), no chat's header is folded into
+// one, whatever the desktop's shared.json says. The page sets and clears them.
+const PAGE_SHARED = {};
+export function setPageShared(key, value) { if (value === undefined) delete PAGE_SHARED[key]; else PAGE_SHARED[key] = value; redrawAll(); }
 export const shared = (key) => { const k = keyOf(key); return k in PAGE_SHARED ? PAGE_SHARED[k] : state.shared[k]; };
 export function setShared(key, value) {
   state.shared[keyOf(key)] = value; // seen at once; the bridge tells the other pages

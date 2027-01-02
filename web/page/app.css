@@ -98,6 +98,9 @@ body {
 .terms-dock .desk-dock-tabs { border-bottom: 1px solid var(--border); }
 .terms.dock-hidden .terms-dock, .terms.dock-hidden .terms-handle { display: none; }
 /* A dialog overlay (the Ctrl+Tab switcher, the Ctrl+Space finder): the desktop's look. */
+/* The desktop's pane header (nested-tabs) in the page's header row, after its ☰. */
+.terms-head.desk { padding: 0 0 0 6px; gap: 4px; align-items: center; }
+.terms-head.desk .desk-pane-head { flex: 1; min-width: 0; background: transparent; }
 .overlay-box.dialog { border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); }
 .terms-spaces, .terms-tabrow { display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; }
 .terms-spaces::-webkit-scrollbar, .terms-tabrow::-webkit-scrollbar { display: none; }

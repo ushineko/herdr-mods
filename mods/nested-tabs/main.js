@@ -14,7 +14,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { panes, terminals, spaces, props, run, home, theme, focused, nextCommand, openOverlay, closeOverlay, knownAgents, checking, notify, setShared, shared, pickFolder } from "herdr";
+import { panes, terminals, spaces, props, run, home, theme, focused, nextCommand, openOverlay, closeOverlay, knownAgents, checking, notify, setShared, shared, pickFolder, window as win } from "herdr";
 import * as S from "./stack.js";
 import * as Panel from "./panel.js";
 import * as Chat from "./chat.js";
@@ -110,14 +110,18 @@ export default class NestedTabs extends View {
     this.seenRequest = Date.now();
     if (checking()) return;
     S.prune();
+    // herdr-mods' web host (its spec 052) runs this header too, with window() saying
+    // web: the window's housekeeping (ending agents, labels, settling, converting
+    // stacks) stays the desktop window's own, so a copy in a page never does it.
+    const housekeeping = win()?.web !== true;
     // Agents whose chat pane was closed end (spec 008); whether this pane's machine
     // can show a chat (for Open as chat).
-    cx.timer.every(2000, () => { Chat.sweep(); });
+    if (housekeeping) cx.timer.every(2000, () => { Chat.sweep(); });
     cx.timer.every(250, () => {
       publishFolded();
       S.expireChatSide();
       // Label-based nested tabs seen on a fork window become native (spec 023 D2).
-      if (this.convertWanted) {
+      if (this.convertWanted && housekeeping) {
         const w = this.convertWanted;
         this.convertWanted = null;
         Native.convert(w.pane, w.base);

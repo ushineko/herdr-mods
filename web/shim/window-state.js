@@ -52,14 +52,17 @@ export function withView(api, view = {}) {
  *   "ignore"  nothing
  * The existing openers (tab.new with a mod, agent.focus: 051 D1) stay the page's own.
  */
-const VIEW = new Set(["space.select", "tab.select", "pane.focus", "pane.show", "space.next", "space.prev", "tab.next", "tab.prev"]);
+// Zoom, a pane's text size, settling a tab: the desktop's "this screen only" (they are
+// not the page's to change on the window), so "ignore".
+const VIEW = new Set(["space.select", "tab.select", "pane.focus", "pane.show", "terminal.show", "space.next", "space.prev", "tab.next", "tab.prev"]);
 const DOCK = new Set(["layout.toggle", "layout.select", "layout.hide", "layout.show"]);
-const DESKTOP = new Set(["tab.new", "pane.stack", "space.new", "tab.move"]);
-const NAMED = new Set(["tab.rename", "space.rename"]);
+const DESKTOP = new Set(["tab.new", "pane.stack", "space.new", "tab.move", "pane.split", "pane.move_in_stack", "pane.unstack", "terminal.keep"]);
+const NAMED = new Set(["tab.rename", "space.rename", "pane.rename"]);
+const CONFIRM = new Set(["tab.close", "pane.close"]);
 export function commandKind(name, args = {}) {
   if (VIEW.has(name)) return "view";
   if (DOCK.has(name)) return "dock";
-  if (name === "tab.close") return "confirm";
+  if (CONFIRM.has(name)) return "confirm";
   if (NAMED.has(name)) return args?.name ? "desktop" : "name";
   if (DESKTOP.has(name)) return "desktop";
   return "ignore";
