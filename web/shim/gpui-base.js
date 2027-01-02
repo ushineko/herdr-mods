@@ -247,7 +247,7 @@ class PopoverNode extends Node_ {
       .when(h === "right", (e) => e.right(0)).when(h !== "right", (e) => e.left(0))
       .child(this._content);
     const wrap = div().id(this._gid).relative().flex_none().flex()
-      .child(div().id(`${this._gid}-trigger`).on_click(() => change(!open)).child(this._trigger))
+      .child(div().id(`${this._gid}-trigger`).on_click((_e, cx) => change(!open, cx)).child(this._trigger)) // with cx, as gpui gives it
       .when(open && this._content, (e) => e.child(box));
     wrap.raw._after = (node) => {
       node.__pop = { open, change };
