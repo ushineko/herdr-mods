@@ -112,12 +112,24 @@ button on a phone) have no desktop counterpart and stay.
 ## Found while building (2027-01-01)
 
 - **The desktop's main area gives each pane a header drawn by `nested-tabs`** (the
-  layout's `pane.header`, 30 px, in a rounded frame): the nested tabs and, folded into
-  it, the chat's own controls. It also runs the window's housekeeping every 2 s
-  (`Chat.sweep`: it ends agents whose chat pane closed, rewrites labels, settles and
-  renames tabs), which a copy in the page must not do. So the page doesn't run it (yet:
-  the operator decides): its own header stays, and the page answers
-  `nested-tabs.folded` with none, so the chat draws its own toolbar.
+  layout's `pane.header`, 30 px): the nested tabs and, folded into it, the chat's own
+  controls. It also runs the window's housekeeping every 2 s (`Chat.sweep`: it ends
+  agents whose chat pane closed, rewrites labels, settles and renames tabs) and turns
+  label-based stacks into native ones, which a copy in a page must not do.
+  D6 (operator, 2027-01-01: "run nested-tabs in the page with housekeeping off"): the
+  page's `window()` says `web: true`, and nested-tabs skips its sweep and conversion
+  then (the desktop's `window()` has no such key, so the desktop's copies are
+  unchanged). The page mounts it as the shown pane's header (props `{ pane }`, the
+  layout's height), after the page's ☰; Chat | Terminal gives way to the strip's own
+  members. Its commands go by D4's table, with nested-tabs' own added: `terminal.show`
+  shows; `pane.split`, `pane.move_in_stack`, `pane.unstack`, `terminal.keep` are the
+  desktop's; `pane.close` asks first; `pane.rename` asks a name; zoom, a pane's text
+  size and settling are one screen's, so nothing. On a phone (no header there) the
+  page answers `nested-tabs.folded` with none, so the chat keeps its own toolbar.
+  Checked in Chromium (2027-01-01): the row matched the desktop's (the chat's pair as
+  nested tabs, its A− 15 A+ folded in, the pane buttons); the terminal member showed
+  the agent's terminal and the chat member the chat; in 15 s with the header up, the
+  page made only reads (`hc read`, `hc get`): no kill, label or desktop command.
 - **The desktop's colours can be translucent** (`background` `#131619bf`, `canvas`
   clear: its window shows the wallpaper through them). Over the page's white they
   came out grey; the page's root now has the theme's `chrome` under them.
