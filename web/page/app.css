@@ -10,6 +10,9 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* Under the theme: the desktop's colours can be translucent (its window shows the
+   wallpaper through them); in the page they sit on its chrome colour, not white (052). */
+html { background: var(--chrome, #1b1e23); }
 body {
   display: flex; flex-direction: column;
   background: var(--background, #1e2127); color: var(--foreground, #c8ccd4);
