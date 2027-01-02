@@ -2,7 +2,7 @@
 
 **Issue**: #95
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ## Context
 
@@ -120,7 +120,8 @@ folder on the local model) found:
 - **The web host's model menu threw** (every agent): a Popover's trigger called
   `on_open_change` without `cx`.
 - **Allow always is saved per project** (`permission.saved.list` needs `projectID`).
-- Not yet: the chat in a desktop window (the web host's is the same mod).
+- The chat in a desktop window: confirmed by the operator (2027-01-01, a screenshot of an
+  OpenCode session's chat working on the desktop).
 
 ## Test strategy
 
