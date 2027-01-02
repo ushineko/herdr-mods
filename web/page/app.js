@@ -86,8 +86,10 @@ async function show(name) {
 
 // ?keys in the address: the last key events as the page gets them, on screen (052: what
 // an iPad keyboard sends, for keys that don't work). Off unless asked for.
+const KEY_LOG = "#key-log", KEY_LOG_KEY = "herdr-web.key-log";
+const keyLogOn = () => new URLSearchParams(location.search).has("keys") || localStorage.getItem(KEY_LOG_KEY) === "1";
 function keyLog() {
-  if (!new URLSearchParams(location.search).has("keys")) return;
+  if (!keyLogOn()) return;
   const box = document.createElement("div");
   box.className = "key-log";
   document.body.append(box);
@@ -131,13 +133,21 @@ async function start() {
   const modGroup = document.createElement("optgroup");
   modGroup.label = "Mods";
   modGroup.append(...mods.map((m) => new Option(m.name, m.name)));
-  sel.replaceChildren(views, modGroup);
+  // The key log (052): a switch, for a home-screen app that has no address bar for ?keys.
+  const tools = document.createElement("optgroup");
+  tools.label = "Debug";
+  tools.append(new Option(keyLogOn() ? "Key log: on (tap to turn off)" : "Key log", KEY_LOG));
+  sel.replaceChildren(views, modGroup, tools);
   $("machine").addEventListener("change", (e) => {
     localStorage.setItem("herdr-web.machine", e.target.value);
     runtime.machine = e.target.value || null;
     redrawAll();
   });
-  sel.addEventListener("change", (e) => show(e.target.value));
+  sel.addEventListener("change", (e) => {
+    if (e.target.value !== KEY_LOG) return show(e.target.value);
+    localStorage.setItem(KEY_LOG_KEY, keyLogOn() ? "" : "1");
+    location.reload();
+  });
   const first = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("herdr-web.mod") || TERMINALS;
   const pick = first === TERMINALS || first === CHATS || mods.some((m) => m.name === first) ? first : TERMINALS;
   if (pick) { sel.value = pick; show(pick); } else status("no mods installed in the bridge's app home");
