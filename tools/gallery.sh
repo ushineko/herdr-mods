@@ -5,8 +5,9 @@
 # so it shows none of your spaces, machines or usage strip, and your window is never
 # touched. Its projects are made up, in /tmp/herdr-demo (no username in any path),
 # with made-up git authors; its shells are plain bash with a "$ " prompt. Each image is
-# OCR-checked for your user name, host name and home path before it is kept. Everything
-# the demo made is removed on exit, including its Claude transcript.
+# OCR-checked for your user name, host names (this one and your machines) and home path
+# before it is kept. Everything the demo made is removed on exit, including its Claude
+# transcript.
 #
 # Needs: herdr-app and hc, git, node, magick (ImageMagick); claude for the chat shot
 # (skipped without it); tesseract for the check (the run fails without it unless
@@ -47,6 +48,8 @@ real_home_app="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 # turn off transcripts (the chat then shows nothing), and HC_TERMINAL_* would make hc
 # act as if inside the caller's terminal.
 while IFS= read -r v; do unset "$v"; done < <(env | cut -d= -f1 | grep -E '^(CLAUDE|HC_)' || true)
+# Your machines' names and hosts (from your own core, before the demo's), for the check.
+machines=$(hc machine ls --json 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); print('|'.join(sorted({v for m in d.get('machines',[]) for v in (m.get('name'),m.get('host')) if v})))" 2>/dev/null || true)
 export HERDR_APP_HOME="$demo/.herdr-home" HC_SESSION=herdr-demo HERDR_TELEMETRY=0
 # The demo core's saved spaces (a core restores them when it starts again), and
 # Claude's caches for the demo folder.
@@ -175,19 +178,25 @@ for f in settings.json keys.json seen.json update-notes.json; do [[ -f $real_hom
 [[ -d $real_home_app/themes ]] && cp -R "$real_home_app/themes" "$HERDR_APP_HOME/"
 [[ -f $real_home_app/layouts/terminals-dock.json ]] || die "no terminals-dock layout in $real_home_app"
 # Your layout without the usage strip and dock-follow (it starts a usage terminal
-# showing plan usage and spending), and without blocks of mods that aren't this
-# repository's (your own, which the demo doesn't install), with the right dock shown.
+# showing plan usage and spending), without clips (your own store) and blocks of mods
+# that aren't this repository's (yours, which the demo doesn't install), with the right
+# dock shown on its nav and git subtab.
 python3 - "$real_home_app/layouts/terminals-dock.json" "$HERDR_APP_HOME/layouts/terminals-dock.json" "$repo/mods" <<'EOF'
 import json, os, sys
 d = json.load(open(sys.argv[1]))
 ours = set(os.listdir(sys.argv[3]))
 def keep(c):
     mod = (c.get("content") or {}).get("mod") if isinstance(c.get("content"), dict) else None
-    return c.get("id") not in ("usage-dock", "dock-follow") and (not mod or mod in ours)
+    # clips shows your own store (~/.config/herdr-mods/clips.json), by its machine's name.
+    return c.get("id") not in ("usage-dock", "dock-follow") and mod != "clips" and (not mod or mod in ours)
 def walk(n):
     if isinstance(n, dict) and "children" in n:
         n["children"] = [c for c in n["children"] if keep(c)]
         for c in n["children"]: walk(c)
+    # The usage strip (hayami's block): hidden, as dock-tabs builds it again when it's missing.
+    if isinstance(n, dict) and isinstance(n.get("content"), dict) and n["content"].get("mod") == "hayami": n["hidden"] = True
+    # Each dock on its first subtab (nav and git), whichever you left shown.
+    if isinstance(n, dict) and str(n.get("id", "")).endswith("-stack") and n.get("children"): n["active"] = n["children"][0]["id"]
     if isinstance(n, dict) and n.get("id") == "dock-right": n["hidden"] = False
     if isinstance(n, dict) and n.get("id") == "dock-bottom": n["hidden"] = True
 walk(d)
@@ -292,9 +301,9 @@ crop "$work/git-recent-full.png" "$staged/git-recent.png" 679 545 321 454
 
 # ---- check -----------------------------------------------------------------------
 if $check; then
-  say "checking every image for your user, host and home folder (OCR)"
+  say "checking every image for your user, hosts and home folder (OCR)"
   user=$(id -un); host=$(hostname -s); bad=0
-  pat="$user|$host|$HOME|/Users/|/home/"
+  pat="$user|$host|$HOME|/Users/|/home/${machines:+|$machines}"
   for f in "$staged"/*.png; do
     hits=$(tesseract "$f" - 2>/dev/null | grep -i -E "$pat" || true)
     if [[ -n $hits ]]; then bad=1; printf '%s: %s\n' "$(basename "$f")" "$hits" >&2; fi
