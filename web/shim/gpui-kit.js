@@ -44,7 +44,7 @@ export class Node_ {
   on_key_up(fn) { this._handlers.keyup = fn; return this; }
   on_modifiers_changed(fn) { this._handlers.mods = fn; return this; }
   on_window_mouse_move(fn) { this._handlers.wmove = fn; return this; }
-  on_window_mouse_up(fn) { this._handlers.wup = fn; return this; }
+  on_window_mouse_up(button, fn) { this._handlers.wup = typeof button === "function" ? button : fn; return this; } // ("left", fn), as on_mouse_up
   on_size_change(fn) { this._handlers.size = fn; return this; }
   on_hover(fn) { this._handlers.hover = fn; return this; }
   on_scroll_wheel(fn) { this._handlers.wheel = fn; return this; }
