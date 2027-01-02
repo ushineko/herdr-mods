@@ -1227,13 +1227,15 @@ export default class Git extends View {
           .child(pane("git-col-changes", changesBlock).flex_1().min_w(CHANGES_MIN_W).h_full())
           .when(recentBlock.length > 0, (el) => el.child(this.divider("git-div-recent", "recent", "x", true, t))
             .child(pane("git-col-recent", recentBlock).w(sz.recent).h_full().flex_shrink_1().min_w(SIZE_LIMITS.recent[0])))
-        // Vertical: worktrees / changes / recent, the outer two resizable.
-        : v_flex().flex_1().min_h(0)
-          .when(worktreeBlock.length > 0, (el) => el.child(pane("git-sec-wt", worktreeBlock).h(sz.wtH).flex_none())
+        // Vertical: worktrees / changes / recent, the outer two resizable. In a short
+        // panel the outer two shrink below their set heights (to a few rows), so recent
+        // doesn't run past the panel over its footer (a 314 px dock block, 2027-01-01).
+        : v_flex().flex_1().min_h(0).overflow_hidden()
+          .when(worktreeBlock.length > 0, (el) => el.child(pane("git-sec-wt", worktreeBlock).h(sz.wtH).flex_shrink_1().min_h(z(48)))
             .child(this.divider("git-div-wth", "wtH", "y", false, t)))
-          .child(pane("git-sec-changes", changesBlock).flex_1())
+          .child(pane("git-sec-changes", changesBlock).flex_1().min_h(z(40)))
           .when(recentBlock.length > 0, (el) => el.child(this.divider("git-div-recenth", "recentH", "y", true, t))
-            .child(pane("git-sec-recent", recentBlock).h(sz.recentH).flex_none()));
+            .child(pane("git-sec-recent", recentBlock).h(sz.recentH).flex_shrink_1().min_h(z(48))));
     }
 
     const footer = h_flex().h(z(26)).flex_none().px(10).gap(10).items_center().border_t(1).border_color(t.border).text_size(z(10.5)).text_color(t.dim)
