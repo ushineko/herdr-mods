@@ -74,6 +74,20 @@ bridge, so a shared place for clips can sit in the dock of every window and page
 - [ ] Unit tests (R1, R4's command table) pass on macOS, Linux and Windows.
 - [ ] `herdr-app check` passes and `herdr-app status` shows no errors on both machines.
 
+## Progress (2027-01-01)
+
+- Built: `lib/clips.js`, `lib/clipboard.js`, `mods/clips` (store.js, the tab), the web
+  host's file picker (`pickFiles`: the browser's picker, uploaded under the app home's
+  `data/herdr-web/uploads`) and picture copy (`ClipboardItem`, started inside the tap);
+  the web host tells a picture put on the clipboard from one read off it.
+- Checked in Chromium through `tailscale serve`: text typed in the tab and a picture
+  pasted into its box were in linux-desktop's store and listed with a thumbnail; ✕
+  deleted all four test clips; the cache emptied with them.
+- mac-laptop's way in and out, driven from a script with the store's own steps: a
+  1.6 MB PNG went to linux-desktop in 23 chunks in under a second and came back
+  byte for byte.
+- Not yet: the tab in the windows and on the devices (the acceptance criteria).
+
 ## Test strategy
 
 - Unit (`node --test`): `lib/clips.js` (records, order, retention, chunks) and the
