@@ -25,7 +25,9 @@ test("a terminal's session: by title in its folder, else ask; a new one, the new
   assert.deepEqual(matchSession(SESSIONS, { title: "OC | MiniMax H3 setup runbook", directory: DIR }), { id: "ses_b" });
   const twins = [...SESSIONS, { id: "ses_c", title: "Physiology of sleep", location: { directory: DIR }, time: { updated: 10 } }];
   assert.deepEqual(matchSession(twins, { title: "OC | Physiology of sleep", directory: DIR }).ask.map((s) => s.id), ["ses_a", "ses_c"]);
-  assert.deepEqual(matchSession(SESSIONS, { title: "OpenCode", directory: DIR }), { id: "ses_b" }, "untitled: the newest in the folder");
+  assert.equal(matchSession(SESSIONS, { title: "OpenCode", directory: DIR }), null, "untitled: not another terminal's session");
+  const fresh = [{ id: "ses_new", title: "", location: { directory: DIR }, time: { updated: 50 } }, ...SESSIONS];
+  assert.deepEqual(matchSession(fresh, { title: "OpenCode", directory: DIR }), { id: "ses_new" }, "untitled: an untitled session");
   assert.equal(matchSession(SESSIONS, { title: "OC | Nope", directory: DIR }), null);
 });
 

@@ -1994,6 +1994,10 @@ export default class Chat extends View {
     const where = { on: machineOf(this.term), cwd: term?.cwd ?? term?.foreground?.cwd ?? null };
     const title = term?.title ?? "";
     if (this.ocFinding || (this.ocSession && title === this.ocTitle)) return;
+    // Without a session yet (a terminal OpenCode hasn't started one in), asked again
+    // every few seconds, not on every change of the terminal.
+    if (!this.ocSession && title === this.ocTitle && Date.now() - (this.ocTried ?? 0) < 5000) return;
+    this.ocTried = Date.now();
     this.ocFinding = true;
     cx.spawn(async (cx) => {
       try {
@@ -2002,6 +2006,7 @@ export default class Chat extends View {
         this.ocAsk = found?.ask ?? null;
         this.missing = !found;
         if (found?.id && found.id !== this.ocSession) this.startOpenCode(found.id, where, cx);
+        else if (!found?.id && !found?.ask && this.ocSession) { this.gen++; this.ocSession = null; this.file = null; this.t = null; this.ocCards = []; }
       } catch (e) { this.error = `OpenCode: ${e.message ?? e}`; }
       this.ocFinding = false;
       cx.notify();
