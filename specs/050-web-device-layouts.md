@@ -200,6 +200,8 @@ found:
   Then (operator: "too tight", OpenCode's own input got no keyboard): a tap on the
   cursor's row, give or take one (where a program's input box puts it), brings the
   keyboard up; a tap elsewhere is a click only and puts it away.
+  Confirmed on the iPhone in OpenCode (operator, 2027-01-01): answers by tap without
+  the keyboard, its input with it.
 - Confirmed on the iPhone (operator, 2027-01-01): the page stays on screen with the
   keyboard up.
 
