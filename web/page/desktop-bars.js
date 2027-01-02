@@ -369,7 +369,7 @@ export class DesktopBars {
       b.addEventListener("click", async () => { await this.commandCopy(); sendCommand("spaces-bar", command); });
       box.append(b);
     }
-    bar.append(box);
+    bar.insertBefore(box, document.getElementById("more")); // before ⋯, or last without it
   }
 
   // spaces-bar takes the commands; on a phone, where its bar isn't drawn, a copy kept

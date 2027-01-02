@@ -54,7 +54,6 @@ async function show(name) {
   if (shown) { unmount(shown); shown = null; }
   if (terms) { terms.destroy(); terms = null; }
   location.hash = name;
-  localStorage.setItem("herdr-web.mod", name);
   // The machine picker is for mods; the terminal list has every machine already.
   $("machine").hidden = name === TERMINALS || name === CHATS;
   if (name === TERMINALS || name === CHATS) {
@@ -86,7 +85,25 @@ async function show(name) {
 
 // ?keys in the address: the last key events as the page gets them, on screen (052: what
 // an iPad keyboard sends, for keys that don't work). Off unless asked for.
-const KEY_LOG = "#key-log", KEY_LOG_KEY = "herdr-web.key-log";
+const KEY_LOG_KEY = "herdr-web.key-log";
+
+// ⋯ in the bar: the page's own switches (the key log).
+function moreMenu(anchor) {
+  document.querySelector(".terms-menu")?.remove();
+  const m = document.createElement("div");
+  m.className = "terms-menu";
+  const item = document.createElement("button");
+  item.className = "terms-menu-item";
+  item.textContent = keyLogOn() ? "Key log: on (turn off)" : "Key log";
+  item.addEventListener("click", () => { localStorage.setItem(KEY_LOG_KEY, keyLogOn() ? "" : "1"); location.reload(); });
+  m.append(item);
+  const r = anchor.getBoundingClientRect();
+  m.style.top = `${r.bottom + 4}px`;
+  m.style.left = `${Math.max(8, r.right - 200)}px`;
+  document.body.append(m);
+  const away = (e) => { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); document.removeEventListener("pointerdown", away, true); } };
+  setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
+}
 const keyLogOn = () => new URLSearchParams(location.search).has("keys") || localStorage.getItem(KEY_LOG_KEY) === "1";
 function keyLog() {
   if (!keyLogOn()) return;
@@ -126,31 +143,16 @@ async function start() {
     sessionStorage.removeItem("herdr-web.open");
     location.reload();
   });
-  const sel = $("mod");
-  const views = document.createElement("optgroup");
-  views.label = "Views";
-  views.append(new Option("Chats", CHATS), new Option("Terminals", TERMINALS));
-  const modGroup = document.createElement("optgroup");
-  modGroup.label = "Mods";
-  modGroup.append(...mods.map((m) => new Option(m.name, m.name)));
-  // The key log (052): a switch, for a home-screen app that has no address bar for ?keys.
-  const tools = document.createElement("optgroup");
-  tools.label = "Debug";
-  tools.append(new Option(keyLogOn() ? "Key log: on (tap to turn off)" : "Key log", KEY_LOG));
-  sel.replaceChildren(views, modGroup, tools);
   $("machine").addEventListener("change", (e) => {
     localStorage.setItem("herdr-web.machine", e.target.value);
     runtime.machine = e.target.value || null;
     redrawAll();
   });
-  sel.addEventListener("change", (e) => {
-    if (e.target.value !== KEY_LOG) return show(e.target.value);
-    localStorage.setItem(KEY_LOG_KEY, keyLogOn() ? "" : "1");
-    location.reload();
-  });
-  const first = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem("herdr-web.mod") || TERMINALS;
-  const pick = first === TERMINALS || first === CHATS || mods.some((m) => m.name === first) ? first : TERMINALS;
-  if (pick) { sel.value = pick; show(pick); } else status("no mods installed in the bridge's app home");
+  $("more").addEventListener("click", (e) => moreMenu(e.currentTarget));
+  // Terminals is the page (operator, 2027-01-01: the view picker went); a link naming a
+  // mod or #chats (…/#hayami) still opens that alone, for trying a mod.
+  const first = decodeURIComponent(location.hash.slice(1));
+  show(first === CHATS || mods.some((m) => m.name === first) ? first : TERMINALS);
 }
 
 // ---- updates (spec 049) ----------------------------------------------------------------

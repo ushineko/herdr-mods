@@ -101,7 +101,8 @@ and remembers the choice per device.
 
 ## Terminals
 
-Pick **Terminals** in the bar's first menu. The list has every live terminal
+The page opens on Terminals (a link naming a mod, `…/#hayami`, opens that mod
+alone, for trying one). The list has every live terminal
 that herdr-core on the bridge's machine reaches, on every machine. It is
 grouped by machine, then by the desktop's space, with a dot for each agent's
 status (working, idle, blocked, done). A chat's agent terminal says "chat", and
@@ -125,11 +126,10 @@ the terminal or close the page.
 
 ## Chats
 
-Pick **Chats** in the first menu for the running agents (Claude Code, Codex,
-Antigravity), each opening as a chat: the same chat as the desktop's, from the
-installed `ushi-naruse`. **Chat | Terminal** in the header switches a chat to
-its agent's terminal and back. In Terminals, tapping an agent opens it as a
-chat too.
+Tapping an agent in Terminals (Claude Code, Codex, Antigravity) opens it as a
+chat: the same chat as the desktop's, from the installed `ushi-naruse`. Its chat
+and its terminal are two nested tabs in the header on an iPad, as on the desktop
+(Chat | Terminal on a phone). `…/#chats` lists only the agents.
 
 The layout follows the screen's width:
 
