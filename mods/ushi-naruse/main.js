@@ -17,6 +17,7 @@ import * as fs from "fs/promises";
 import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import { Transcript, summarize } from "./parse.js";
+import * as OC from "./opencode.js"; // herdr-mods (spec 054)
 import { latest } from "./lib/latest.js";
 import { changes, changed, nextChange } from "./lib/folder-changes.js";
 import { subagentProgress, stopMessage, lastLines, elapsed } from "./lib/chat-tasks.js";
@@ -82,7 +83,7 @@ const SHORT = 24;
 const MAX_WINDOW = 64 * 1024 * 1024;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
-const AGENTS = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+const AGENTS = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
 
 const sleep = (cx, ms) => new Promise((r) => cx.timer.after(ms, () => r()));
 
@@ -834,6 +835,8 @@ export default class Chat extends View {
     if (this.panel) return this.readPanel(this.panel, cx);
     const term = this.terminal();
     const kind = agentKind(term);
+    // OpenCode (spec 054): its replies and prompts come from its server, not the screen.
+    if (kind === "opencode") return;
     if (kind && term?.status === "working") return this.readLive(kind, cx);
     // Questions only the terminal shows: a permission prompt, or one asked
     // before the agent reports anything (trusting a new folder). An agent that
@@ -1923,7 +1926,8 @@ export default class Chat extends View {
     // Which log the agent writes: asked when its process changes, when its status
     // moves (a /clear or /resume starts another log), and until one is found.
     const sig = term && kind ? `${kind}:${term.foreground?.pid}` : null;
-    if (sig && !this.locating && (sig !== this.sig || this.locateDue || !this.file)) {
+    if (kind === "opencode") this.followOpenCode(term, cx);
+    else if (sig && !this.locating && (sig !== this.sig || this.locateDue || !this.file)) {
       this.locateDue = false;
       this.locating = Date.now();
       cx.spawn(async (cx) => {
@@ -1979,6 +1983,122 @@ export default class Chat extends View {
     if (r && term === this.term) this.noteMode(r.stdout, this.agentKind());
     if (!r || seq !== this.screenSeq || term !== this.term) return null;
     return r.stdout.replace(/\s+$/, "");
+  }
+
+  // ---- OpenCode (herdr-mods spec 054) ---------------------------------------------------
+
+  // Which session the terminal shows (D2), looked for again when its title changes
+  // (OpenCode switched session) and until one is found.
+  followOpenCode(term, cx) {
+    const where = { on: machineOf(this.term), cwd: term?.cwd ?? term?.foreground?.cwd ?? null };
+    const title = term?.title ?? "";
+    if (this.ocFinding || (this.ocSession && title === this.ocTitle)) return;
+    this.ocFinding = true;
+    cx.spawn(async (cx) => {
+      try {
+        const found = await OC.findSession(term, { on: where.on, pinned: this.ocPinned?.[this.term] ?? null });
+        this.ocTitle = title;
+        this.ocAsk = found?.ask ?? null;
+        this.missing = !found;
+        if (found?.id && found.id !== this.ocSession) this.startOpenCode(found.id, where, cx);
+      } catch (e) { this.error = `OpenCode: ${e.message ?? e}`; }
+      this.ocFinding = false;
+      cx.notify();
+    });
+  }
+
+  // Picked in the chat when two sessions match (D2): kept for this terminal.
+  pickOpenCode(id, cx) {
+    (this.ocPinned ??= {})[this.term] = id;
+    this.ocAsk = null;
+    this.startOpenCode(id, { on: machineOf(this.term), cwd: this.terminal()?.cwd ?? null }, cx);
+    cx.notify();
+  }
+
+  // The session read again and again (D4): once a second while it works, every 5 s
+  // while idle; the transcript built again each time, so a streaming reply grows.
+  startOpenCode(id, where, cx) {
+    const gen = ++this.gen;
+    const fresh = id !== this.ocSession;
+    this.ocSession = id;
+    this.ocWhere = where;
+    this.file = `opencode:${id}`;
+    if (fresh) { this.liveIds = {}; this.liveShown = false; this.limit = PAGE; this.grownBy = 0; this.seenCount = null; this.off = 0; }
+    cx.spawn(async (cx) => {
+      let sig = null;
+      while (gen === this.gen) {
+        try {
+          const r = await OC.readSession(id, where);
+          if (gen !== this.gen) return;
+          this.ocWorking = r.working;
+          this.ocGauge = r.gauge;
+          if (r.signature !== sig) {
+            sig = r.signature;
+            this.t = r.t;
+            this.ocCards = r.cards;
+            this.grew = true;
+            this.cacheShown(cx);
+            this.nameSpace();
+            this.nameTab();
+            cx.notify();
+            this.wakeActivity();
+          }
+          if (this.error?.startsWith("OpenCode:")) { this.error = null; cx.notify(); }
+        } catch (e) {
+          this.error = `OpenCode: ${e.message ?? e}`;
+          cx.notify();
+        }
+        await cx.sleep(this.ocWorking ? OC.POLL_WORKING_MS : OC.POLL_IDLE_MS);
+      }
+    });
+  }
+
+  // A card's answer (R4): a permission's decision, or a form's answers.
+  answerOpenCode(card, value, cx) {
+    const where = this.ocWhere ?? { on: machineOf(this.term) };
+    this.ocCards = (this.ocCards ?? []).filter((c) => c.id !== card.id);
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        if (card.kind === "permission") await OC.replyPermission(this.ocSession, card.id, value, where);
+        else await OC.replyForm(this.ocSession, card.id, value, where);
+      } catch (e) { this.error = `OpenCode: ${e.message ?? e}`; cx.notify(); }
+    });
+  }
+
+  // OpenCode's permission requests and questions, above the message box, and the
+  // session picker when two match.
+  openCodeCards(t) {
+    const btn = (id, label, primary, action) => div().id(id).flex_none().px(12).py(6).rounded(8).cursor_pointer().text_size(tsz(12.5))
+      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
+      .hover((s) => s.opacity(0.88)).on_click(action).child(label);
+    const box = (id, ...kids) => v_flex().id(id).w_full().gap(8).px(14).py(12).rounded(12).border_1().border_color(t.accent).bg(t.surface).children(kids);
+    const out = [];
+    if (this.ocAsk?.length) out.push(box("oc-ask", div().font_semibold().child("Which OpenCode session is this terminal showing?"),
+      v_flex().gap(4).children(this.ocAsk.map((s, i) => btn(`oc-ask-${i}`, s.title, i === 0, (_e, cx) => this.pickOpenCode(s.id, cx))))));
+    for (const card of this.ocCards ?? []) {
+      if (card.kind === "permission") {
+        out.push(box(`oc-${card.id}`, div().font_semibold().child(card.title),
+          div().px(10).py(6).rounded(6).bg(t.background).text_size(tsz(12.5)).font_family(settings().font_family).child(card.detail),
+          h_flex().gap(8).flex_wrap().children(card.choices.map((c, i) => btn(`oc-${card.id}-${c.decision}`, c.label, i === 0, (_e, cx) => this.answerOpenCode(card, c.decision, cx))))));
+        continue;
+      }
+      // A form: one question at a time is how OpenCode asks; each field's choices, and a
+      // written answer when the field takes one.
+      const picks = (this.ocPicks ??= {})[card.id] ??= {};
+      const ready = card.fields.every((f) => picks[f.key] != null && picks[f.key] !== "");
+      out.push(box(`oc-${card.id}`, ...card.fields.map((f) => v_flex().gap(6)
+        .child(div().font_semibold().child(f.title || card.title))
+        .when(Boolean(f.question && f.question !== f.title), (el) => el.child(div().text_color(t.muted).child(f.question)))
+        .child(h_flex().gap(8).flex_wrap().children(f.options.map((o, i) => btn(`oc-${card.id}-${f.key}-${i}`, o.label, picks[f.key] === o.value, (_e, cx) => {
+          picks[f.key] = o.value;
+          if (card.fields.length === 1) return this.answerOpenCode(card, { [f.key]: o.value }, cx);
+          cx.notify();
+        }))))
+        .when(f.custom, (el) => el.child(div().text_size(tsz(11.5)).text_color(t.dim).child("Or type your answer in the message box and send it."))))
+        , h_flex().when(card.fields.length > 1, (el) => el.child(btn(`oc-${card.id}-submit`, "Answer", ready, (_e, cx) => ready && this.answerOpenCode(card, { ...picks }, cx))))));
+    }
+    return out.length ? v_flex().w_full().gap(8).children(out) : null;
   }
 
   // Reads the session log into a new transcript. The chat keeps showing the one it has
@@ -2557,6 +2677,17 @@ export default class Chat extends View {
     }
     const message = [...paths.map(shellEscape), text].filter(Boolean).join(" ");
     if (!message) return;
+    // OpenCode (spec 054 R3): to its session through its server; a question it asks
+    // with a free answer takes the message as that answer.
+    if (this.agentKind() === "opencode" && this.ocSession) {
+      const form = (this.ocCards ?? []).find((c) => c.kind === "form" && c.fields.length === 1 && c.fields[0].custom);
+      try {
+        if (form) this.answerOpenCode(form, { [form.fields[0].key]: message }, cx);
+        else await OC.sendMessage(this.ocSession, message, Boolean(this.ocWorking), this.ocWhere ?? { on: machineOf(this.term) });
+        this.error = null;
+      } catch (e) { this.error = `OpenCode: ${e.message ?? e}`; }
+      return cx.notify();
+    }
     // ushi-naruse: text in the agent's input line (a suggestion, or something typed in
     // the terminal itself) would be sent in front of the message: empty the line first.
     if (this.suggestion) { this.suggestion = null; await hc(["keys", this.term, "ctrl+u"]).catch(() => null); }
@@ -4134,7 +4265,7 @@ export default class Chat extends View {
           .text_color(stop ? t.accent_foreground : typed || this.dialog ? t.solid_foreground : t.dim)
           .hover((s) => s.opacity(0.85))
           .tooltip(stop ? "Stop" : this.dialog ? "Start" : "Send")
-          .on_click((_e, cx) => (stop ? hc(["interrupt", this.term]) : this.send(cx)))
+          .on_click((_e, cx) => (stop ? (this.agentKind() === "opencode" && this.ocSession ? OC.interrupt(this.ocSession, this.ocWhere ?? {}).catch(() => {}) : hc(["interrupt", this.term])) : this.send(cx)))
           .child(stop ? "■" : "↑")));
     const strip = this.backgroundStrip(t);
     return v_flex().flex_none().bg(t.background).px(16).pb(14).gap(8)
@@ -4282,6 +4413,7 @@ export default class Chat extends View {
         .child(h_flex().flex_1().min_h(0)
           .child(v_flex().flex_1().min_w(0).h_full().child(this.body(t))
             .when(Boolean(this.lastExport), (el) => el.child(this.exportBar(t)))
+            .when(this.agentKind() === "opencode", (el) => el.child(div().px(16).child(this.openCodeCards(t) ?? div())))
             .child(this.footer(term, t)))
           .when(this.side.open, (el) => el.child(this.sidePane(t)))))
       .when(this.dialog, (el) => el.child(this.newChat(t)).child(this.footer(term, t)))
