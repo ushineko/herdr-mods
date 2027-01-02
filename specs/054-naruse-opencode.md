@@ -78,19 +78,49 @@ folder on the local model) found:
 
 ## Acceptance criteria
 
-- [ ] An OpenCode terminal opens as a chat showing its session's conversation: user
+- [x] An OpenCode terminal opens as a chat showing its session's conversation: user
       messages, thinking, replies, tool rows with their output.
-- [ ] A reply shows while it streams and settles when done.
-- [ ] A message typed in the chat reaches the session; the terminal shows it too.
-- [ ] Stop interrupts a turn.
-- [ ] A shell command's permission shows as a card; Allow once runs it; Allow always
+      (2027-01-01, the web host's chat on linux-desktop, a throwaway OpenCode terminal in a scratch folder on the local model: the message, thinking, `Bash · date` with its output, the reply.)
+- [x] A reply shows while it streams and settles when done.
+      (An essay grew in the chat as it was written.)
+- [x] A message typed in the chat reaches the session; the terminal shows it too.
+      (`hc read` of the terminal showed the chat's messages and their replies.)
+- [x] Stop interrupts a turn.
+      (■ stopped the essay; the terminal marked it "interrupted".)
+- [x] A shell command's permission shows as a card; Allow once runs it; Allow always
       saves its rule; Deny refuses it.
-- [ ] A question form shows as a question card and its answer continues the turn.
-- [ ] Two OpenCode terminals in one folder open their own sessions; a new, untitled
+      (`date` once; `whoami` always, its rule `whoami *` saved for the folder's project
+      and removed again after; `uname -r` denied, its row "declined".)
+- [x] A question form shows as a question card and its answer continues the turn.
+      (Tea or coffee: Tea tapped, "You picked tea.")
+- [x] Two OpenCode terminals in one folder open their own sessions; a new, untitled
       session opens too.
-- [ ] The model menu lists the set-up providers' models; picking one switches the session.
-- [ ] The context gauge shows the window used.
-- [ ] Unit tests (R1) pass on macOS, Linux and Windows; `herdr-app check` passes.
+      (The operator's two in sysadmin, read only: one showed its session, the untitled
+      one "OpenCode is ready"; the throwaway terminal's first message, typed into it,
+      started its session and the chat followed.)
+- [x] The model menu lists the set-up providers' models; picking one switches the session.
+      (The session's provider's six models with their levels; low picked, the server's
+      session at low.)
+- [x] The context gauge shows the window used.
+      ("12% · 15k / 131k context".)
+- [x] Unit tests (R1) pass on macOS, Linux and Windows; `herdr-app check` passes.
+      (At 564e604: mac-laptop and linux-desktop 663 tests, 648 pass, 0 fail; win-vm 663,
+      627 pass, 0 fail.)
+
+## Found while building (2027-01-01)
+
+- **An untitled terminal showed another terminal's session**: with the folder's newest
+  session as the fallback, the operator's idle OpenCode terminal showed the working
+  one's conversation. An untitled terminal now matches only an untitled session; with
+  none, the chat's first message is typed into the terminal, which starts the session.
+- **A declined call showed as an error**: OpenCode records it as an aborted error ("The
+  user declined this tool call"); it shows as declined, as Claude Code's.
+- **The chat's "The agent is asking" card** (read off the screen) showed beside
+  OpenCode's own cards while herdr reported it blocked: not for OpenCode.
+- **The web host's model menu threw** (every agent): a Popover's trigger called
+  `on_open_change` without `cx`.
+- **Allow always is saved per project** (`permission.saved.list` needs `projectID`).
+- Not yet: the chat in a desktop window (the web host's is the same mod).
 
 ## Test strategy
 
