@@ -166,6 +166,25 @@ found:
 - Confirmed on the iPad (operator, 2027-01-01): the icons draw, resizing refills,
   and Safari passes Cmd +/− to the page, which sizes the text.
 
+## Found on the iPhone (operator, 2027-01-01)
+
+- **No key repeat**: holding Backspace deleted one character. iOS repeats its own
+  Backspace only while the input has text, and the terminal's is always empty. The key
+  bar's ⌫ (new) and arrows repeat while held (after 400 ms, every 60 ms). Checked in
+  Chromium: held 1.2 s, ⌫ sent 14 deletes.
+- **No text size controls, the text too big**: A− and A+ at the end of the key bar
+  (per device, as Cmd +/−), and a phone starts at 11 px rather than the desktop's 15.
+  On an iPad the desktop's pane header's A− A+ (`pane.font`) size the page's terminal.
+- **No way to scroll a terminal**: a finger drag scrolls it: its history in a shell;
+  in a full-screen program the wheel (when it takes the mouse) or ↑ ↓. A tap still
+  brings the keyboard up. Checked in Chromium: a drag down moved a shell 13 rows back.
+- **The keyboard threw the page off the top**: opening it, iOS pans the visible area
+  to the input; the page followed the visible area's height but not where it starts.
+  It now follows both (`visualViewport` offset and scroll). For the iPhone to confirm.
+- **The dock over the terminal was hard to read**: the desktop's background colour is
+  translucent; over something else (the phone's dock, the iPad's list drawer) it now
+  sits on the theme's chrome at 95% (operator's suggestion).
+
 ## E2E
 
 - iPad landscape and portrait, iPhone (operator): switch tabs, open a chat with
