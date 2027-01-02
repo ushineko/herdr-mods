@@ -82,9 +82,9 @@ export default class Clips extends View {
     cx.spawn(async (cx) => this.doing("adding", cx, () => Store.add(rec, { text }, this.on)));
   }
 
-  addFile(cx, path, kind = kindOf(path)) {
+  addFile(cx, path, kind = kindOf(path), name = path) {
     cx.spawn(async (cx) => this.doing("adding", cx, async () => {
-      const rec = clipRecord({ id: clipId(), kind, name: path, size: await Store.sizeOf(path), from: this.from, at: Date.now() });
+      const rec = clipRecord({ id: clipId(), kind, name, size: await Store.sizeOf(path), from: this.from, at: Date.now() });
       await Store.add(rec, { path }, this.on);
     }));
   }
@@ -96,7 +96,7 @@ export default class Clips extends View {
       await exec("sh", ["-c", 'mkdir -p "$(dirname "$1")"', "sh", path]).catch(() => {});
       const r = await exec(...pictureIn(platform(), path)).catch((e) => ({ code: 1, stderr: String(e) }));
       if (r.code !== 0) return notify({ title: "Clips: nothing to paste", body: pictureFailure(r.code, r.stderr), level: "warning", timeout: 3000 });
-      this.addFile(cx, path, "image");
+      this.addFile(cx, path, "image", "Pasted picture.png");
     });
   }
 
