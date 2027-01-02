@@ -189,6 +189,14 @@ found:
   focus a text field on a touch screen during a tap, and the chat gives the message
   box the keyboard after an answer. Now only a tap on the field itself (or what holds
   it) may; with a hardware keyboard in use, as before (the finder, 052).
+- **In OpenCode, tapping a prompt's answer brought the keyboard up, and Allow once /
+  Allow always didn't take** (operator, iPhone): a program that takes the mouse gets a
+  tap as a click, but xterm also gives its input the keyboard, and the keyboard coming
+  up resized the terminal under the finger. While the program takes the mouse, the
+  terminal's input is now `inputmode="none"` (no on-screen keyboard); ⌨, first on the
+  key bar, brings it up or puts it away. Checked in Chromium: `text` in a shell, `none`
+  with mouse reporting on, `text` after ⌨, a press and release sent as a click
+  (`ESC[<0;11;3M`, `m`).
 - Confirmed on the iPhone (operator, 2027-01-01): the page stays on screen with the
   keyboard up.
 
